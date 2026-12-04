@@ -14,8 +14,9 @@ Projekat: hakaton
 
 | Machine | Workflow root |
 |---|---|
-| Mac mini | `/Users/scekic/workflow` |
-| Laptop (Windows) | `C:\Users\Luka\workflow` |
+| Mac mini | `/Users/scekic/workflow/hakaton-stanje` |
+| Laptop, macOS ili Linux | `~/hakaton-stanje` |
+| Laptop, Windows | `%USERPROFILE%\hakaton-stanje` |
 
 **This project's state** — `<workflow root>/projects/<Projekat>/`, called **`<state>`** in the bootstrap and the prompts:
 
@@ -93,8 +94,12 @@ Empty rows mean the preflight has not been run **in this project**.
 
 **Modeli.** Zajedničke taskove rade Fable i Astra. Pojedinačne taskove izrade rade Opus i Sol.
 
-**Autor i recenzent.** Kad model preuzme task od drugog zbog limita, upiši na karticu ko je autor plana i ko je autor isporuke. `challenge` i `review` ne radi autor. Ako nezavisnog modela nema, ta kapija čeka, i to piše na kartici. Ako recenzent nije GPT nego Gemini, piše u `gpt-pass.md` i u zaglavlju navodi koji je model.
+**Autor i recenzent.** Kad model preuzme task od drugog zbog limita, upiši na karticu ko je autor plana i ko je autor isporuke. `challenge` i `review` ne radi autor. Ako nezavisnog modela nema, ta kapija čeka, i to piše na kartici. Gemini kao zamena za GPT radi po odeljku „Substitute for GPT — Gemini" ovog fajla. Dok tog odeljka ovde nema, Gemini se na ovom projektu ne koristi.
 
 **Review taskova izrade.** Novi krug traži samo medium nalaz koji utiče na acceptance kriterijum taska. Ostali medium nalazi se upisuju u `task.md` pod `Deferred`, sa razlogom, i ne traže novi krug. Blocker, high, neispunjen kriterijum i materijalna prepravka idu po bootstrapu. Ovo je jedino odstupanje od bootstrapa.
 
 **Zajednički fajlovi stanja.** U `TASKS.md` menjaj samo red svog taska, ciljanom izmenom odmah posle svežeg čitanja; nikad ne prepisuj ceo fajl. Posle upisa pročitaj red ponovo. U `decisions.md` samo dopisuj na kraj. Ako se red u `TASKS.md` i kartica taska razlikuju, ispravi red prema kartici.
+
+**Stanje je git repo.** Workflow root na svakom računaru je clone privatnog repoa sa stanjem; putanje su u tabeli na vrhu ovog fajla. Na početku svake kapije, pre čitanja kartice: `git -C <workflow root> pull --rebase --autostash`. Opcija `--autostash` čuva ono što je čovek upisao u `luka.md`, a još nije commit-ovano. Kad staneš, jednom: commit svih izmenjenih fajlova stanja, uključujući `luka.md`, pa push. Ako push bude odbijen, ponovi `pull --rebase --autostash`, pa push. Pri konfliktu u `TASKS.md` tuđe redove ostavi kakvi jesu, a svoj red uzmi iz svoje verzije. Taj folder je van repoa sa kodom; ako u njega ne možeš da pišeš, stani i reci to onome ko vodi task.
+
+**Verzija zahteva.** U primopredaji i u nalazu review-a navedi broj taska, commit stanja po kom si radio (`git -C <workflow root> rev-parse --short HEAD`) i commit koda. Ako se kartica promenila posle tog commita, reci to pre nego što nastaviš.
