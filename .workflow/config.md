@@ -64,6 +64,18 @@ software
 
 ---
 
+## Substitute for GPT — Gemini (`agy`)
+
+When GPT/Codex is unavailable (usage limit), Luka may send a gate meant for GPT to **Gemini** (Antigravity CLI) instead: `sealed`, `recommend`, `review`, `confirm`, `challenge`, `falsify`. Gemini never takes `init` or the lead role.
+
+- Gemini writes only **`gemini-pass.md`** in the task folder, created on first use. Wherever a prompt says `gpt-pass.md`, Gemini uses `gemini-pass.md`; it never writes in `gpt-pass.md` or `claude-pass.md`. Its questions are tagged `[Gemini]`.
+- **Sealed and recommend:** Gemini takes GPT's seat; it is not a third pass. It opens neither `claude-pass.md` nor `gpt-pass.md` before its own pass ends with its sentinel. If GPT's pass for that stage already ends with `SEALED_READY` / `RECOMMEND_READY`, Gemini is not used for it. For the lead, "both pass files" are then `claude-pass.md` and `gemini-pass.md`.
+- A GPT pass or round without its sentinel is unfinished and is not used: Gemini redoes that stage in its own file. A `confirm` reads the previous round's findings from whichever pass file holds them.
+- The lead records each substitution in `task.md` — `Zamena: Gemini za GPT — <etapa>, <razlog>, <datum>`, and `Reviewer: Gemini` while Gemini reviews — names Gemini in `Sledeća kapija:`, and reads Gemini's sections from `gemini-pass.md`.
+- Same independence rule as for the other models: Gemini reviews only work it did not produce.
+
+---
+
 ## Preflight — once per project, before the first task
 
 Each agent, in its own tool, from the repo (and once from a worktree, if the project uses them):
