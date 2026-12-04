@@ -1,0 +1,19 @@
+# Hackathon repo only. Codex loads this file when the project is trusted.
+# Read access is not restricted by Codex's workspace-write sandbox; this file only widens writes and network.
+
+[sandbox_workspace_write]
+network_access = true
+writable_roots = [
+  "/Users/scekic/workflow",
+  "/Users/scekic/.gradle",
+  "/Users/scekic/.m2",
+  "/Users/scekic/.npm",
+  "/Users/scekic/.cache",
+  "/Users/scekic/.konan",
+  "/Users/scekic/.cargo",
+  "/Users/scekic/Library/Caches",
+]
+
+[features.network_proxy]
+enabled = true
+domains = { "pypi.org" = "allow", "files.pythonhosted.org" = "allow", "github.com" = "allow", "codeload.github.com" = "allow", "objects.githubusercontent.com" = "allow", "raw.githubusercontent.com" = "allow", "registry.npmjs.org" = "allow", "proxy.golang.org" = "allow", "sum.golang.org" = "allow", "plugins.gradle.org" = "allow", "services.gradle.org" = "allow", "downloads.gradle.org" = "allow", "repo.maven.apache.org" = "allow", "repo1.maven.org" = "allow", "maven.google.com" = "allow", "dl.google.com" = "allow", "download.jetbrains.com" = "allow", "cache-redirector.jetbrains.com" = "allow", "plugins.jetbrains.com" = "allow", "www.jetbrains.com" = "allow", "packages.jetbrains.team" = "allow", "api.foojay.io" = "allow", "api.adoptium.net" = "allow", "registry.yarnpkg.com" = "allow", "crates.io" = "allow", "static.crates.io" = "allow", "index.crates.io" = "allow", "huggingface.co" = "allow", "cdn-lfs.huggingface.co" = "allow", "ollama.com" = "allow", "registry.ollama.ai" = "allow" }

@@ -1,0 +1,42 @@
+{
+  "sandbox": {
+    "network": {
+      "allowLocalBinding": true,
+      "allowedDomains": [
+        "*.gradle.org",
+        "repo.maven.apache.org",
+        "*.maven.org",
+        "maven.google.com",
+        "dl.google.com",
+        "*.jetbrains.com",
+        "*.jetbrains.team",
+        "*.jetbrains.space",
+        "api.foojay.io",
+        "*.adoptium.net",
+        "cdn.azul.com",
+        "*.npmjs.org",
+        "registry.yarnpkg.com",
+        "*.pythonhosted.org",
+        "crates.io",
+        "*.crates.io",
+        "static.rust-lang.org",
+        "huggingface.co",
+        "*.huggingface.co",
+        "*.hf.co",
+        "ollama.com",
+        "*.ollama.ai"
+      ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.gradle",
+        "~/.m2",
+        "~/.npm",
+        "~/.cache",
+        "~/.konan",
+        "~/.cargo",
+        "~/Library/Caches"
+      ]
+    }
+  }
+}
