@@ -88,7 +88,7 @@ if (local) {
           const b = S.botRun(ref, shape, job.config, 36000);
           return { inputs: b.inputs, steps: b.steps, canContinue: false, result: S.replay(ref, shape, job.config, b.inputs, b.steps, false), live: b.result };
         }
-        const b = S.botRun(ref, shape, job.config, 36000, { air: true, pick: job.seed % 2 === 0 ? 'right' : 'random', seed: job.seed });
+        const b = S.botRun(ref, shape, job.config, 36000, { air: true, pick: job.kind === 'air' || job.seed % 2 === 0 ? 'right' : 'random', seed: job.seed });
         if (job.kind === 'air') return { inputs: b.inputs, steps: b.steps, canContinue: false, result: S.replay(ref, shape, job.config, b.inputs, b.steps, false), live: b.result };
         // CONTINUE as the phone does it: restore with [k, 3, 0] at k + 1, then go on stepping.
         const k = b.result.fellAtStep;

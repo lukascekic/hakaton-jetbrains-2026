@@ -40,7 +40,9 @@ function mostOften(keys: readonly number[]): number {
  */
 export function pickLesson(gateLog: readonly GateLogEntry[], pack: Pack): Lesson | null {
   // A row the pack cannot name is not shown: a wrong text is worse than none.
+  // A practice row (pairIndex < 0, sim TUTORIAL_ROWS) is never the lesson.
   const known = gateLog.filter((g) => {
+    if (g.pairIndex < 0) return false;
     const pair = pack.pairs[g.pairIndex];
     return pair !== undefined && (g.right ? g.choice === 0 : pair.traps[g.choice - 1] !== undefined);
   });

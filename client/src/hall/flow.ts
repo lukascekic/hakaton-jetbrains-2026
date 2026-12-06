@@ -130,6 +130,28 @@ export async function reviveFlow(fall: Fall, me: { playerId: string; nick: strin
   return { kind: 'continue', permit: { kind: 'revive', id: reviveId } };
 }
 
+/**
+ * The fall, from its first frame. There is no choice screen in between: the
+ * revive opens at once and the QR code is shown; "Finish round" on that screen
+ * (deps.giveUp) is the way out. Without a connection the screen says so and
+ * waits for "Finish round". Off for the round: nothing is shown.
+ */
+export async function fallFlow(
+  fall: Fall,
+  online: boolean,
+  me: () => Promise<{ playerId: string; nick: string }>,
+  deps: Deps,
+  resume?: FrozenRun,
+): Promise<FallResult> {
+  if (!fall.config.reviveEnabled) return { kind: 'end' };
+  if (!resume && !online) {
+    deps.show({ kind: 'ended', reason: 'offline', message: 'No connection, so no revive this time.' });
+    await deps.giveUp;
+    return { kind: 'end' };
+  }
+  return reviveFlow(fall, await me(), deps, resume);
+}
+
 /** The address in the QR code: this page with ?r={reviveId}. */
 export function joinUrlOf(reviveId: string): string {
   const origin = typeof location !== 'undefined' ? location.origin : '';

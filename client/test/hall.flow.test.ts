@@ -1,7 +1,7 @@
 // The revive as the phones see it, against a fake server and a fake clock.
 import { describe, expect, it } from 'vitest';
 import type { RoundDescriptor } from '@hakaton/contract';
-import { claimMission, reviveFlow, reviveIdFrom, type Deps, type FallView, type Reply } from '../src/hall/flow';
+import { claimMission, fallFlow, reviveFlow, reviveIdFrom, type Deps, type FallView, type Reply } from '../src/hall/flow';
 import { FROZEN_PREFIX, type KeyValue } from '../src/hall/frozen';
 
 class MemoryStorage implements KeyValue {
@@ -44,6 +44,43 @@ function fake(script: (method: string, path: string, body: unknown) => Reply | '
 }
 
 describe('the fallen player', () => {
+  it('opens the revive at once after a fall, with no choice screen in between', async () => {
+    const f = fake((method) => {
+      if (method === 'POST') return { status: 200, json: { reviveId: REVIVE, state: 'open', joinUrl: 'x', expiresInSec: 600 } };
+      return { status: 200, json: { state: 'ready', byNick: 'R', expiresInSec: null } };
+    });
+    let asked = 0;
+    const result = await fallFlow(FALL, true, async () => { asked += 1; return ME; }, f.deps);
+    expect(result).toEqual({ kind: 'continue', permit: { kind: 'revive', id: REVIVE } });
+    expect(asked).toBe(1);
+    // The first thing shown is the call opening, and the first request is POST /api/revive.
+    expect(f.views[0]).toEqual({ kind: 'opening' });
+    expect(f.calls[0]).toMatchObject({ method: 'POST', path: '/api/revive' });
+  });
+
+  it('without a connection: a short note, no request, and the round ends on "Finish round"', async () => {
+    const f = fake(() => { throw new Error('no request expected'); });
+    let finish: () => void = () => undefined;
+    f.deps.giveUp = new Promise<void>((ok) => { finish = ok; });
+    let done = false;
+    const result = fallFlow(FALL, false, async () => ME, f.deps).then((r) => { done = true; return r; });
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(done).toBe(false);
+    expect(f.views).toEqual([{ kind: 'ended', reason: 'offline', message: expect.any(String) }]);
+    finish();
+    expect(await result).toEqual({ kind: 'end' });
+    expect(f.calls).toHaveLength(0);
+    expect(f.store.map.size).toBe(0);
+  });
+
+  it('shows nothing when revives are off for the round', async () => {
+    const f = fake(() => { throw new Error('no request expected'); });
+    const off = { ...FALL, config: { ...FALL.config, reviveEnabled: false } };
+    expect(await fallFlow(off, true, async () => ME, f.deps)).toEqual({ kind: 'end' });
+    expect(f.views).toHaveLength(0);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it('opens, waits while the recruit plays, counts 3-2-1 and continues with the permit', async () => {
     const states = ['open', 'claimed', 'claimed', 'ready'];
     const f = fake((method, path) => {
