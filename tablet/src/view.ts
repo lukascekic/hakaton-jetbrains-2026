@@ -7,7 +7,7 @@ import type { TabletResponse } from '@hakaton/contract';
 import { IDES, KODEE_REGULAR, KOTLIN, LOGO, POSES } from './assets';
 import type { TabletState } from './logic';
 import { qrSvg } from './qr';
-import { litAt, progress, rowKey, type Rotation } from './rotation';
+import { litAt, progress, rowKey, TABLE_MS, TOWER_MS, type Rotation } from './rotation';
 import { layout, pct, sections, towerTop } from './tower';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -168,7 +168,7 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
   const viewCol = h(doc, 'div', 's-view');
   {
     const tabs = h(doc, 'div', 's-tabs');
-    tabs.append(tabTower, tabTable, h(doc, 'span', 's-every', 'every 5 s'));
+    tabs.append(tabTower, tabTable, h(doc, 'span', 's-every', `${TOWER_MS / 1000} s · ${TABLE_MS / 1000} s`));
     const progBar = h(doc, 'div', 's-prog');
     progBar.append(prog);
     viewCol.append(tabs, progBar, editor, tables);

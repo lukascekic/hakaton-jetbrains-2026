@@ -35,11 +35,12 @@ describe('memory', () => {
       const round = { seed: Math.imul(i, 2654435761) | 0, simVersion: 2 };
       const first = botRun(round, shape, config, 36000, { pick: 'random', seed: i });
       first.log.forEach((e, n) => {
-        if (e.bulb) return;
-        add(e.plates === 2 ? random2 : random3, e);
+        // Where the right plate stands does not depend on the bulb: count every row.
         const right = first.rights[n]!;
         if (e.plates === 2) side2[right]! += 1;
         else side3[right]! += 1;
+        if (e.bulb) return;
+        add(e.plates === 2 ? random2 : random3, e);
       });
       const second = botRun(round, shape, config, 36000, { pick: 'memory', remember: first.rights, seed: i + 100000 });
       for (const e of second.log) if (!e.bulb) add(memory, e);

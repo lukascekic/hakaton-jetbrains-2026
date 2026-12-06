@@ -110,7 +110,7 @@ for (const name of WANTED) {
     check(over.length === 0, `${tag}: nothing outside the screen (tower) ${over.join(', ')}`);
     check(await page.getByText('+26 more').isVisible(), `${tag}: at most 12 on the tower, "+26 more"`);
     await shoot(page, problems, `${out}/${name}-${size.width}x${size.height}-tower.png`);
-    await page.getByText('Top recruiters').waitFor({ state: 'visible', timeout: 7000 });
+    await page.getByText('Top recruiters').waitFor({ state: 'visible', timeout: 9000 }); // the tower is on for 7 s
     await page.waitForTimeout(300);
     const over2 = await layoutFits(page);
     check(over2.length === 0, `${tag}: nothing outside the screen (leaderboard) ${over2.join(', ')}`);
@@ -175,7 +175,7 @@ for (const name of WANTED) {
     };
     const { context, page, problems } = await open(browser, { width: 1024, height: 768 }, (r) => fine(r, evil));
     await page.getByText('RECORD', { exact: true }).waitFor({ timeout: 5000 });
-    await page.waitForTimeout(6000); // both views
+    await page.waitForTimeout(8000); // both views: the tower 7 s, then the table
     check((await page.locator('img[src="x"]').count()) === 0, `${name}: I8, no element made from a nick`);
     check(problems.length === 0, `${name}: I8, no dialog or error ${problems.join(' | ')}`);
     await context.close();
