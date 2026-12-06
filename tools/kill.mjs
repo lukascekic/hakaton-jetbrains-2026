@@ -121,7 +121,7 @@ try {
   check(r1.status === 200 && j1.verify === 'replay' && j1.onTable === true, `a real run is accepted: ${r1.status}, height ${j1.height}, verify ${j1.verify}, onTable ${j1.onTable}`);
   check(await onTablet(base, sent.nick, j1.height), 'the run is on the iPad page');
 
-  let before = first.body.events;
+  let before = (await health(5000))?.body.events ?? first.body.events;
   for (let i = 1; i <= rounds; i += 1) {
     const restarts = Number(docker(['inspect', '-f', '{{.RestartCount}}', run]));
     docker(['exec', run, 'pkill', '-KILL', '-x', 'node']);
