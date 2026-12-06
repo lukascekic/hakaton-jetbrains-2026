@@ -32,7 +32,8 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       runsThisHour: runs.filter((r) => r.hour === hour).length,
       // Revives of this event that reached ready (task 06).
       recruitsTotal: [...ctx.hall.revives.values()].filter((r) => r.epoch === epoch && r.readySeq !== null).length,
-      banksThisHour: 0,
+      // Booth entries of runs of this event and this hour (task 06).
+      banksThisHour: runs.filter((r) => r.hour === hour && state.banked.has(r.runId)).length,
       mismatches: runs.filter((r) => r.mismatch).length,
       notReplayed: runs.filter((r) => r.verify !== 'replay').length,
       lateRuns: runs.filter((r) => r.late).length,

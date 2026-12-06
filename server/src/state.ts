@@ -51,6 +51,8 @@ export interface State {
   lastRunTs: Map<string, number>;
   /** "epoch:hour" -> winner from hour_final (null: no winner). */
   finals: Map<string, Winner | null>;
+  /** runIds entered at the booth (task 06); the first entry of a run stands. */
+  banked: Set<string>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -81,6 +83,7 @@ export function createState(): State {
     runsByHour: new Map(),
     lastRunTs: new Map(),
     finals: new Map(),
+    banked: new Set(),
   };
 }
 
@@ -133,6 +136,11 @@ export function applyEvent(state: State, e: StoredEvent): void {
         height: out.height, verify: out.verify, mismatch: out.mismatch, why: out.why,
         late: e.ts >= hourBoundary(out.hour),
       });
+      break;
+    }
+    case 'banked': {
+      const out = (e.outcome as { body: { runId: string } }).body;
+      state.banked.add(out.runId);
       break;
     }
     case 'hour_final': {
