@@ -154,10 +154,11 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   });
 
   fastify.get('/api/op/export', async (req, reply) => {
-    const no = denied(req, reply, true);
-    if (no) return no;
+    const who = gate(ctx, req, reply, true);
+    if (!who) return reply;
     const ts = ctx.now();
-    closeHours(ctx, ts);
+    // A machine read never writes hour_final (review 10, A1).
+    if (who.kind === 'admin') closeHours(ctx, ts);
     // One JSON object a line, in id order, every line ending with a newline; empty export is an empty body.
     const lines = ctx.store.readAll().map((e) =>
       `${JSON.stringify({ id: e.id, ts: e.ts, type: e.type, key: e.key, epoch: e.epoch, body: e.body, outcome: e.outcome })}\n`);

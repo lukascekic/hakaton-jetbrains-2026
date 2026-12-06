@@ -10,7 +10,7 @@ import { MAX_PENDING, PENDING_MS, SESSION_MS } from '../src/access';
 import { buildApp } from '../src/app';
 import { DEV_OWNER_EMAIL, readEnv } from '../src/env';
 import type { GoogleEndpoints } from '../src/routes/auth';
-import { DEFAULT_SETTINGS } from '../src/state';
+import { DEFAULT_SETTINGS, hourBoundary, hourOf } from '../src/state';
 import { EventStore } from '../src/store';
 
 const ORIGIN = 'https://game.example';
@@ -411,5 +411,60 @@ describe('nothing about access in the export or the log', () => {
     stores.push(store);
     const prod = buildApp({ env, store, now: () => 1_800_000_000_000 });
     expect((await prod.fastify.inject({ method: 'GET', url: '/api/op/dev-login' })).statusCode).toBe(404);
+  });
+});
+
+describe('review 10 A — machine reads at an hour boundary', () => {
+  it.each(['/api/op/state', '/api/op/export'])('%s does not append an event for the machine caller', async (url) => {
+    const m = makeApp();
+    const hour = hourOf(m.clock.t);
+    const playerId = randomUUID();
+    const runId = randomUUID();
+    m.app.record({
+      ts: m.clock.t,
+      key: `run:${runId}`,
+      epoch: m.app.state.epoch,
+      type: 'run_accepted',
+      body: { playerId, runId, nick: 'Test' },
+      outcome: {
+        status: 200,
+        body: { epoch: m.app.state.epoch, hour, height: 100, verify: 'replay', mismatch: false },
+      },
+    });
+    m.clock.t = hourBoundary(hour);
+    const before = m.store.readAll().map((event) => event.type);
+
+    const response = await call(m, 'GET', url, { authorization: `Bearer ${OP_KEY}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(m.store.readAll().map((event) => event.type)).toEqual(before);
+  });
+});
+
+describe('review 10 A1 — the machine view shows the winner hour_final will record', () => {
+  it('before any write the machine shows the same winner the next admin read writes', async () => {
+    const m = makeApp();
+    const hour = hourOf(m.clock.t);
+    const playerId = randomUUID();
+    const runId = randomUUID();
+    m.app.record({
+      ts: m.clock.t, key: `run:${runId}`, epoch: m.app.state.epoch, type: 'run_accepted',
+      body: { playerId, runId, nick: 'Test' },
+      outcome: { status: 200, body: { epoch: m.app.state.epoch, hour, height: 100, verify: 'replay', mismatch: false } },
+    });
+    m.clock.t = hourBoundary(hour);
+    const machine = (await call(m, 'GET', '/api/op/state', { authorization: `Bearer ${OP_KEY}` })).json();
+    const seen = machine.hours.find((h: { hour: number }) => h.hour === hour);
+    expect(seen.final).toBe(true);
+    expect(m.store.readAll().filter((e) => e.type === 'hour_final')).toHaveLength(0);
+    const t = m.app.access.newSession(OWNER, m.clock.t);
+    const admin = (await call(m, 'GET', '/api/op/state', asAdmin(t))).json();
+    const finals = m.store.readAll().filter((e) => e.type === 'hour_final');
+    expect(finals).toHaveLength(1);
+    const stored = (finals[0]!.body as { winner: { playerId: string; nick: string; height: number } | null }).winner;
+    const shown = stored ? { playerId: stored.playerId, nick: stored.nick, height: stored.height } : null;
+    // Same winner before the write (machine, computed) and after it (stored), whatever the rules make it.
+    expect(seen.winner).toEqual(shown);
+    expect(admin.hours.find((h: { hour: number }) => h.hour === hour).winner).toEqual(shown);
   });
 });

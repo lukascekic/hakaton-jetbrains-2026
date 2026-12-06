@@ -55,7 +55,7 @@ Za komande važi (I1, I2):
 **Redosled obrade komande na serveru:**
 
 1. Oblik zahteva: veličina, struktura, tipovi polja. Vrste poteza se u ovom koraku ne tumače (odeljak 4).
-2. Pristup: za putanje panela ključ operatera. Bez važećeg ključa odgovor je 401, i kad je radnja ranije prihvaćena.
+2. Pristup: za putanje panela prijava admina (odeljak 8, od verzije 5); `GET /api/op/state` i `GET /api/op/export` primaju i mašinski ključ, samo za čitanje. Bez važećeg pristupa odgovor je 401, i kad je radnja ranije prihvaćena: pristup se proverava pre traženja sačuvanog ishoda.
 3. Da li je ključ radnje već prihvaćen. Ako jeste i telo je isto, vraća se sačuvan ishod, bez ijedne dalje provere. Zato runda prihvaćena pre objave nove verzije ili pre reseta dobija svoj prvobitni ishod i posle njih.
 4. Provere po trenutnom stanju: potpis, stanje oživljavanja, dozvola, učestalost.
 5. Računanje.
@@ -468,7 +468,7 @@ Ključ prikaza stranica dobija iz adrese `…/tablet/#k={ključ}`, koju daje pan
 
 **Pristup (verzija 5).** U panel ulazi admin, prijavom preko Google-a (odeljak 8a). Prijava je kolačić `op_session` (`HttpOnly; SameSite=Lax; Path=/api/op/`, uz `Secure` na https) koji šalje browser; panel ne šalje zaglavlje `Authorization`. Svaka putanja panela traži važeću prijavu admina koji je i dalje na spisku. Bez nje je odgovor 401 `unauthorized`, i za ponovljenu komandu: pristup se proverava pre sačuvanog ishoda. POST i PUT sa kolačićem moraju da nose `Origin` jednak `PUBLIC_URL`, inače 403 `origin`.
 
-**Izuzetak za alate** (odluka člana, task 10): `Authorization: Bearer {OPERATOR_KEY}` važi samo na `GET /api/op/state` i `GET /api/op/export`, samo za čitanje. Stanje tada ne sadrži `me` ni `tabletLinks`, a `tabletUrl` je `null`. Ključ ne dobija nijedan čovek; ostaje u `.env` zbog alata za proveru i zbog vraćanja na verziju 4.
+**Izuzetak za alate** (odluka člana, task 10): `Authorization: Bearer {OPERATOR_KEY}` važi samo na `GET /api/op/state` i `GET /api/op/export`, samo za čitanje. Stanje tada ne sadrži `me` ni `tabletLinks`, a `tabletUrl` je `null`. Ključ ne dobija nijedan čovek; ostaje u `.env` zbog alata za proveru i zbog vraćanja na verziju 4. Mašinsko čitanje ništa ne upisuje, ni `hour_final`: dospeo `hour_final` upisuje prvi sledeći zahtev koji nije mašinsko čitanje (odeljak 12). Do tada mašinski pogled za taj sat pokazuje dobitnika izračunatog isto kao što će ga `hour_final` upisati.
 
 **`GET /api/op/state`**
 
@@ -689,7 +689,7 @@ Jedna tabela, u koju se samo dodaje (I4):
 
 Iz `config_issued` i `pack_seen` nezavisan čitač za svaku rundu nalazi tačno ona podešavanja i onaj oblik paketa koje navode `configHash` i `packHash` u njenom opisu runde.
 
-**`GET /api/op/export`** · traži ključ operatera. Odgovor je `Content-Type: application/x-ndjson`: jedan JSON objekat po redu, redom po `id`, svaki red završen znakom novog reda. Prazan izvoz je 200 sa telom od nula bajtova.
+**`GET /api/op/export`** · traži prijavu admina ili mašinski ključ `OPERATOR_KEY` (odeljak 8). Odgovor je `Content-Type: application/x-ndjson`: jedan JSON objekat po redu, redom po `id`, svaki red završen znakom novog reda. Prazan izvoz je 200 sa telom od nula bajtova.
 
 U primeru je sat 495922 počeo u trenutku `ts` = 1785319200000, a runda je stigla 42 s kasnije.
 

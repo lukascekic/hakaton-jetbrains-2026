@@ -58,6 +58,7 @@ export function winnerOf(state: State, epoch: number, hour: number): Winner | nu
  * Writes hour_final for every hour with at least one run whose boundary has
  * passed. Every /api handler calls it with its own ts, after the access check and
  * before anything else, and the server calls it once at start (ugovor, section 12).
+ * The one exception is a machine read with OPERATOR_KEY, which only reads (task 10, review A1).
  */
 export function closeHours(ctx: Ctx, ts: number = ctx.now()): void {
   for (const [k, runs] of ctx.state.runsByHour) {

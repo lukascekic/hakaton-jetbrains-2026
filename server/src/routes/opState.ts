@@ -5,7 +5,7 @@ import { SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import { gate, tabletLinks } from './auth';
 import { hourBoundary, hourKey, hourOf, type RunRecord } from '../state';
-import { closeHours, hourLabel, hourTable, recordOf } from '../table';
+import { closeHours, hourLabel, hourTable, recordOf, winnerOf } from '../table';
 
 export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get('/api/op/state', async (req, reply) => {
@@ -14,7 +14,8 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (!who) return reply;
     const { state } = ctx;
     const ts = ctx.now();
-    closeHours(ctx, ts);
+    // The machine view only reads: it never writes hour_final; the next request that is not a machine read does (review 10, A1).
+    if (who.kind === 'admin') closeHours(ctx, ts);
     const hour = hourOf(ts);
     const epoch = state.epoch;
 
@@ -41,7 +42,10 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     const hours: OpStateResponse['hours'] = [];
     for (let h = hour - 11; h <= hour; h += 1) {
       if (h !== hour && !state.runsByHour.has(hourKey(epoch, h))) continue;
-      const w = state.finals.get(hourKey(epoch, h)) ?? null;
+      // A machine read does not close the hour, so for a due hour it shows the winner that hour_final will
+      // record: every write closes due hours before it acts, so nothing can change it in between (review 10, A1).
+      const due = ts >= hourBoundary(h) && state.runsByHour.has(hourKey(epoch, h));
+      const w = state.finals.get(hourKey(epoch, h)) ?? (due ? winnerOf(state, epoch, h) : null);
       hours.push({
         hour: h,
         label: hourLabel(h),
