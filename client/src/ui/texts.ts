@@ -55,3 +55,15 @@ export const MESSAGES = {
   updating: 'The game is updating. Refresh the page in a minute.',
   noServer: 'No connection to the server. Tap to try again.',
 } as const;
+
+/** The recruit's note after the 15 s report (ugovor, section 6). */
+export function missionLine(outcome: 'ready' | 'not_alive' | 'failed', forNick: string): string {
+  switch (outcome) {
+    case 'ready':
+      return `Done: ${forNick} is back in the game`;
+    case 'not_alive':
+      return `You fell before 15 s, so ${forNick} was not revived`;
+    case 'failed':
+      return `No connection, so ${forNick} was not revived`;
+  }
+}

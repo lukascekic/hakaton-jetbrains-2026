@@ -1,6 +1,6 @@
 import type { RunResponse } from '@hakaton/contract';
 import { describe, expect, it } from 'vitest';
-import { bankedLines, reloadsAfter, runStateLines } from '../src/ui/texts';
+import { bankedLines, MESSAGES, missionLine, reloadsAfter, runStateLines } from '../src/ui/texts';
 
 const runId = '5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f';
 const response = (why: RunResponse['why']): RunResponse => ({
@@ -41,12 +41,20 @@ describe('what the player reads (dizajn, section 4; ugovor, section 4)', () => {
     expect(bankedLines(842, false)[1]).toMatch(/not on the table/);
   });
 
+  it("the recruit's note names the player who waits", () => {
+    expect(missionLine('ready', 'ana')).toBe('Done: ana is back in the game');
+    expect(missionLine('not_alive', 'ana')).toMatch(/ana was not revived/);
+    expect(missionLine('failed', 'ana')).toMatch(/ana was not revived/);
+  });
+
   it('no text is left in Serbian', () => {
     const all = [
       ...runStateLines({ kind: 'saved', runId }), ...runStateLines({ kind: 'memory', runId }),
       ...(['needs_bank', 'late', 'old_event', 'old_version', 'permit_invalid'] as const).flatMap((w) => runStateLines({ kind: 'accepted', runId, response: response(w) })),
       ...['invalid', 'id_conflict', 'too_large', 'bad_signature', 'impossible', 'rate_limited', 'not_found', 'x'].flatMap((e) => runStateLines({ kind: 'rejected', runId, error: e })),
       ...bankedLines(1, true), ...bankedLines(1, false),
+      ...(['ready', 'not_alive', 'failed'] as const).map((o) => missionLine(o, 'ana')),
+      ...Object.values(MESSAGES),
     ];
     for (const text of all) expect(text).toMatch(/^[\x20-\x7e]+$/);
     expect(all.join(' ')).not.toMatch(/\b(runda|upisan|tabela|igra|nije|kod sa)\b/i);
