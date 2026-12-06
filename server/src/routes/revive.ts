@@ -31,7 +31,8 @@ const OpenBody = Type.Object({
 const ClaimBody = Type.Object({ playerId: Uuid, nick: Nick }, strict);
 const ReadyBody = Type.Object({
   playerId: Uuid, round: RoundDescriptor, steps: Type.Literal(RECRUIT_STEPS),
-  inputs: Type.Array(InputTuple, { maxItems: RECRUIT_STEPS }),
+  // One MOVE and one POWER per step at most (contract v4; review 06, finding B1).
+  inputs: Type.Array(InputTuple, { maxItems: 2 * RECRUIT_STEPS }),
 }, strict);
 const Params = Type.Object({ reviveId: Uuid }, strict);
 type OpenBody = Static<typeof OpenBody>;

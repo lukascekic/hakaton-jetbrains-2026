@@ -287,3 +287,38 @@ describe('run with a revive permit (I9)', () => {
     expect((await post(m2, '/api/run', body)).json()).toEqual(first);
   });
 });
+
+describe('review 06, findings B1 and B3', () => {
+  it('B1: a recruit report with a MOVE on every step and POWER on some is accepted (contract v4)', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    await post(m, '/api/revive', open);
+    const recruit = randomUUID();
+    await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: recruit, nick: 'Gusti' });
+    const r = await getRound(m, recruit);
+    const inputs: [number, number, number][] = [];
+    for (let k = 0; k < 900; k += 1) {
+      inputs.push([k, 1, (k * 7) % 1024]);
+      if (k % 10 === 0) inputs.push([k, 2, 1]);
+    }
+    expect(inputs.length).toBeGreaterThan(900);
+    const res = await post(m, `/api/revive/${open.reviveId}/ready`, { playerId: recruit, round: r.round, steps: 900, inputs });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ reviveId: open.reviveId, state: 'ready' });
+  });
+
+  it('B3: an event that is written but cannot be applied goes to onApplyError, and record throws', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hakaton-apply-'));
+    dirs.push(dir);
+    const contentDir = fileURLToPath(new URL('../../content', import.meta.url));
+    const env = readEnv({ DATA_DIR: dir, STATIC_DIR: join(dir, 'none'), CONTENT_DIR: contentDir });
+    const store = new EventStore(join(dir, 'events.sqlite'));
+    stores.push(store);
+    const seen: string[] = [];
+    const app = buildApp({ env, store, now: () => 1_000_000, onApplyError: (_err, e) => { seen.push(e.type); } });
+    // revive_claimed for a revive that was never opened cannot be applied.
+    expect(() => app.record({ ts: 1, type: 'revive_claimed', key: 'revive.claim:x:y', epoch: 1, body: { playerId: 'p', nick: 'n' }, outcome: { status: 200, body: { reviveId: 'missing' } } })).toThrow();
+    expect(seen).toEqual(['revive_claimed']);
+  });
+});

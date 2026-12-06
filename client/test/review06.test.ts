@@ -102,3 +102,23 @@ describe('A6: only a granted lock with kept storage lets the phone answer a call
     expect(await load({ request: async (_n: string, cb: () => unknown) => cb() }, broken)).toBe(false);
   });
 });
+
+describe('B2: a refusal from a server on an older contract is not final', () => {
+  it('keeps the run and does not report it as rejected', async () => {
+    vi.resetModules();
+    const storage = new MemoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'invalid', message: 'too many inputs' }), {
+      status: 400, headers: { 'X-Contract-Version': '3', 'Content-Type': 'application/json' },
+    })));
+    const net = await import('../src/net/index');
+    const states: string[] = [];
+    net.onRunState((s) => states.push(s.kind));
+    await net.initNet();
+    const r = net.submitRun({ round: ROUND, steps: 300, inputs: [[0, 1, 512]], claim: { height: 90, hash: 'aaaaaaaa' }, runId: RUN_ID });
+    expect(r.kind).toBe('saved');
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(storage.getItem(`game.cmd.run:${RUN_ID}`)).not.toBeNull();
+    expect(states).not.toContain('rejected');
+  });
+});

@@ -1,7 +1,7 @@
 // The phone's link to the server (client/src/net), against a fake fetch and a
 // fake localStorage. Each test loads the module fresh.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RunResponse } from '@hakaton/contract';
+import { CONTRACT_VERSION, type RunResponse } from '@hakaton/contract';
 import type { FinishedRun, RunState } from '../src/net/index';
 
 class MemoryStorage {
@@ -15,7 +15,8 @@ class MemoryStorage {
 }
 const broken = new Proxy({}, { get() { throw new Error('SecurityError: storage is disabled'); } });
 
-const OUR = { 'X-Contract-Version': '3', 'Content-Type': 'application/json' };
+// The server speaks the phone's own contract version; an older one is a separate case (review 06, B2).
+const OUR = { 'X-Contract-Version': String(CONTRACT_VERSION), 'Content-Type': 'application/json' };
 const reply = (status: number, body: unknown, ours = true) =>
   new Response(JSON.stringify(body), { status, headers: ours ? OUR : { 'Content-Type': 'application/json' } });
 

@@ -37,6 +37,21 @@ function isPlainHttpsOrigin(value: string): boolean {
   }
 }
 
+/**
+ * The lines printed at start outside production. A key is shown only while it
+ * is the development default; a key set from the environment is never printed
+ * (review 06, finding B4).
+ */
+export function startupLines(env: Env): string[] {
+  const devDisplay = env.displayKey === deriveDisplayKey(DEV_EVENT_SECRET);
+  const devOperator = env.operatorKey === DEV_OPERATOR_KEY;
+  return [
+    `  game:     ${env.publicUrl}/`,
+    devDisplay ? `  iPad:     ${env.publicUrl}/tablet/#k=${env.displayKey}` : `  iPad:     ${env.publicUrl}/tablet/  (key set from the environment, not shown; the panel has the link)`,
+    devOperator ? `  operator: ${env.publicUrl}/operator/  (development key: ${env.operatorKey})` : `  operator: ${env.publicUrl}/operator/  (key set from the environment, not shown)`,
+  ];
+}
+
 export function readEnv(src: NodeJS.ProcessEnv = process.env): Env {
   const production = src.NODE_ENV === 'production';
   const port = Number(src.PORT || 8080);

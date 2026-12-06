@@ -10,7 +10,7 @@
 // responses that carry X-Contract-Version count as the server's. Every
 // localStorage access is in try/catch; when storage fails, data lives in memory.
 import {
-  HEADER_CONTRACT_VERSION, NICK_RE, REQUEST_TIMEOUT_MS, RETRY_DELAYS_SEC,
+  CONTRACT_VERSION, HEADER_CONTRACT_VERSION, NICK_RE, REQUEST_TIMEOUT_MS, RETRY_DELAYS_SEC,
   type Pack, type RoundConfig, type RoundDescriptor, type RoundResponse, type RunRequest, type RunResponse,
 } from '@hakaton/contract';
 import type { Input } from '@hakaton/sim';
@@ -199,7 +199,7 @@ function identityNow(): Identity {
 class NetError extends Error {}
 
 /** One request, at most 8 s. A response without X-Contract-Version is a network error. */
-async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown; contract: number }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -218,7 +218,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promi
       if (res.status >= 200 && res.status < 300) throw new NetError(`${res.status} with an unreadable body`);
       json = null;
     }
-    return { status: res.status, json };
+    return { status: res.status, json, contract: Number(res.headers.get(HEADER_CONTRACT_VERSION)) };
   } finally {
     clearTimeout(timer);
   }
@@ -305,7 +305,10 @@ async function send(key: string): Promise<void> {
       emit({ kind: 'accepted', runId, response: res.json });
       return;
     }
-    if (res.status !== 408 && res.status !== 429 && res.status < 500) {
+    // A server on an older contract (for example right after a rollback) may refuse what a newer
+    // one accepts; that refusal is not final, so the run stays and is sent again (review 06, B2).
+    const olderServer = Number.isFinite(res.contract) && res.contract < CONTRACT_VERSION;
+    if (res.status !== 408 && res.status !== 429 && res.status < 500 && !olderServer) {
       remove(key);
       pending.delete(key);
       const error = (res.json as { error?: unknown } | null)?.error;

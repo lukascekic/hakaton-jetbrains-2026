@@ -151,3 +151,16 @@ describe('service worker', () => {
     expect(res.body).toContain('game-v-test');
   });
 });
+
+describe('review 06, finding B4: the startup log never shows a key set from the environment', () => {
+  it('shows the development keys, and hides configured ones', async () => {
+    const { startupLines } = await import('../src/env');
+    const dev = readEnv({ PUBLIC_URL: 'http://localhost:8080' });
+    expect(startupLines(dev).join('\n')).toContain(dev.operatorKey);
+    const set = readEnv({ PUBLIC_URL: 'http://localhost:8080', OPERATOR_KEY: 'op-secret-123456789', EVENT_SECRET: 'event-secret-that-is-long-enough-123' });
+    const text = startupLines(set).join('\n');
+    expect(text).not.toContain('op-secret-123456789');
+    expect(text).not.toContain(set.displayKey);
+    expect(text).toContain('/operator/');
+  });
+});

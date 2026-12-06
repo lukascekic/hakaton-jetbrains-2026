@@ -26,6 +26,13 @@ export interface AppDeps {
   env: Env;
   store: EventStore;
   now: () => number;
+  /**
+   * An event is on disk but applying it to the state in memory failed. The
+   * default stops the process: the container starts it again and the state is
+   * rebuilt from the table, so no read is ever served from a half-applied
+   * state (plan decision 11; review 06, finding B3). Tests pass their own.
+   */
+  onApplyError?: (err: unknown, event: StoredEvent) => void;
 }
 
 export interface App {
@@ -36,7 +43,12 @@ export interface App {
   record: (e: NewEvent) => StoredEvent;
 }
 
-export function buildApp({ env, store, now }: AppDeps): App {
+function stopProcess(err: unknown, event: StoredEvent): void {
+  console.error(`event ${event.id} (${event.type}) is written but could not be applied; stopping so the state is rebuilt from the table`, err);
+  process.exit(70);
+}
+
+export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
   const startedAt = now();
   const state = createState();
   const hall = createHallState();
@@ -46,8 +58,13 @@ export function buildApp({ env, store, now }: AppDeps): App {
   }
   const record = (e: NewEvent): StoredEvent => {
     const stored = store.append(e);
-    applyEvent(state, stored);
-    applyHallEvent(hall, stored);
+    try {
+      applyEvent(state, stored);
+      applyHallEvent(hall, stored);
+    } catch (err) {
+      (onApplyError ?? stopProcess)(err, stored);
+      throw err;
+    }
     return stored;
   };
 
