@@ -110,15 +110,16 @@
 //   A  banner   - the problem is announced in a banner at the top of the screen
 //   B  at-gate  - the problem hangs as a tag right under the gate row
 //   C  preview  - the banner shows the problem and a small copy of the chips
-// The page measures reading, not Kotlin knowledge: after one second it asks what
-// the problem was and where a named chip stood.
+// The page measures reading, not Kotlin knowledge: after the gates disappear it asks
+// what the problem was and where a named chip stood. The gates stay for 4 s by default
+// (as at the start of a round), for 6 s, or until the viewer lifts the thumb.
 //
 // URL parameters
 //   (none)                 run a test session
 //   shot=A|B|C             draw one still frame and nothing else (for screenshots)
 //     pair=0..8  gates=2|3  hint=1  state=hit|miss  hud=full  air=1
 //   auto=1                 self-test: run a session without touches and print results
-//     e=1000|1500|2500     exposure in ms for the self-test
+//     e=4000|6000|0        exposure in ms for the self-test; 0 means no limit
 //
 // The pairs below are test content only. Real pairs are the job of task 08.
 // ---------------------------------------------------------------------------
@@ -302,7 +303,7 @@ if (params.has("shot")) {
 function runSession() {
   const auto = params.get("auto") === "1";
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const session = { viewer: 1, knowsKotlin: null, onTeam: null, exposure: 1500, trials: [] };
+  const session = { viewer: 1, knowsKotlin: null, onTeam: null, exposure: 4000, trials: [] };
 
   // Thumb control as in the game: the character follows the sideways movement of the thumb,
   // not its position. The viewer never has to look at the thumb, so the eyes stay on the gates.
@@ -355,30 +356,42 @@ function runSession() {
   // the character's head. On a short screen that is a short way, as in the game.
   const travel = () => Math.max(80, Math.min(220, viewH - T.anchorBelow - 44 - 30 - T.gateH - 12 - T.hud));
 
-  // Show the stimulus for `session.exposure` ms. Still: one frame. Moving: the announcement
-  // comes first, then the row scrolls in and covers its whole way in exactly the exposure
-  // time, so a longer exposure is also a slower pace, as earlier in a round.
+  // Show the stimulus. `session.exposure` is the time in ms, or 0 for no limit.
+  // Still: one frame. Moving: the announcement comes first, then the row scrolls in and
+  // covers its whole way in the exposure time, so a longer exposure is also a slower pace.
+  // Without a limit the row scrolls in over 3 s and stays, and the viewer ends the trial
+  // by lifting the thumb; the page records how long the gates were looked at.
   function stimulus(trial) {
     return new Promise((resolve) => {
       const start = performance.now();
       const enterAt = trial.mode === "moving" ? 1400 : 0;
-      const total = enterAt + session.exposure;
+      const limit = session.exposure;
+      const scrollMs = limit || 3000;
       const way = travel();
       thumb.target = 70;
-      let frames = 0, down = 0, raf = 0;
+      let frames = 0, down = 0, raf = 0, done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        stage.removeEventListener("pointerup", onLift);
+        sceneEl.innerHTML = "";
+        resolve({ shownMs: Math.max(0, Math.round(performance.now() - start) - enterAt), thumbDown: frames ? Math.round((100 * down) / frames) : 0 });
+      };
+      // A lift counts only once the gates are on screen.
+      const onLift = () => { if (performance.now() - start > enterAt + 300) finish(); };
       const tick = () => {
+        if (done) return;
         const t = performance.now() - start;
-        const rowY = trial.mode === "moving" ? T.hud + ((t - enterAt) / session.exposure) * way : T.hud + way * 0.75;
+        const rowY = trial.mode === "moving" ? T.hud + Math.min(1, (t - enterAt) / scrollMs) * way : T.hud + way * 0.75;
         frames++; if (thumb.down) down++;
         drawScene({ ...trial, rowY, showAnnounce: true, bounce: 10 + 20 * Math.abs(Math.sin(t / 260)), kodeeX: thumb.target - 20 });
-        if (t < total) raf = requestAnimationFrame(tick);
+        raf = requestAnimationFrame(tick);
       };
       tick();
-      setTimeout(() => {
-        cancelAnimationFrame(raf);
-        sceneEl.innerHTML = "";
-        resolve({ shownMs: Math.round(performance.now() - start) - enterAt, thumbDown: frames ? Math.round((100 * down) / frames) : 0 });
-      }, total);
+      if (limit) setTimeout(finish, enterAt + limit);
+      else if (auto) setTimeout(finish, enterAt + 2000);
+      else stage.addEventListener("pointerup", onLift);
     });
   }
 
@@ -400,8 +413,10 @@ function runSession() {
 
   async function runTrial(trial, index, count) {
     const pair = PAIRS[trial.pair];
-    const seconds = (session.exposure / 1000).toFixed(1);
-    await ask(`<h1>${trial.practice ? "Timed practice" : `Trial ${index + 1} of ${count}`}</h1><p>Hold the phone in one hand, thumb on the lower half of the screen. Drag sideways to move the character, as in the game.</p><p class="dim">${trial.mode === "still" ? `A still picture for ${seconds} s.` : `The gates scroll in. ${seconds} s to read them.`}</p><div class="btn primary" data-v="go">READY</div>`, { auto: "go" });
+    const seconds = (session.exposure / 1000).toFixed(0);
+    const timing = !session.exposure ? "No time limit. Lift your thumb when you have read the problem and the gates."
+      : trial.mode === "still" ? `A still picture for ${seconds} s.` : `The gates scroll in. ${seconds} s to read them.`;
+    await ask(`<h1>${trial.practice ? "Practice with the timing" : `Trial ${index + 1} of ${count}`}</h1><p>Hold the phone in one hand, thumb on the lower half of the screen. Drag sideways to move the character, as in the game.</p><p>${timing}</p><div class="btn primary" data-v="go">READY</div>`, { auto: "go" });
     hide();
     await countdown();
     const seen = await stimulus(trial);
@@ -427,7 +442,9 @@ function runSession() {
       }
     }
     const score = (v) => session.trials.filter((x) => x.variant === v).reduce((s, x) => s + (x.problemOk ? 1 : 0) + (x.placeOk ? 1 : 0), 0);
-    const head = `viewer ${session.viewer} · exposure ${session.exposure} ms · knows Kotlin: ${session.knowsKotlin} · on the team: ${session.onTeam} · view ${T.width}x${viewH}\nscore of 6 per variant: A ${score("A")} · B ${score("B")} · C ${score("C")}\n\n| viewer | variant | mode | gates | pair | problem | place | thumb down | gates shown ms |\n|---|---|---|---|---|---|---|---|---|\n`;
+    // Middle value of the three viewing times of a variant. It differs between variants only without a limit.
+    const looked = (v) => session.trials.filter((x) => x.variant === v).map((x) => x.shownMs).sort((a, b) => a - b)[1];
+    const head = `viewer ${session.viewer} · exposure ${session.exposure ? session.exposure + " ms" : "no limit"} · knows Kotlin: ${session.knowsKotlin} · on the team: ${session.onTeam} · view ${T.width}x${viewH}\nscore of 6 per variant: A ${score("A")} · B ${score("B")} · C ${score("C")}\nmedian time looking at the gates, ms: A ${looked("A")} · B ${looked("B")} · C ${looked("C")}\n\n| viewer | variant | mode | gates | pair | problem | place | thumb down | gates shown ms |\n|---|---|---|---|---|---|---|---|---|\n`;
     return head + rows.join("\n");
   }
 
@@ -437,7 +454,7 @@ function runSession() {
     session.viewer = Number(v);
     session.knowsKotlin = await ask(`<h1>Do you write Kotlin?</h1><div class="row"><div class="btn" data-v="yes">YES</div><div class="btn" data-v="no">NO</div></div>`, { auto: "yes" });
     session.onTeam = await ask(`<h1>Are you on the team that builds this game?</h1><div class="row"><div class="btn" data-v="yes">YES</div><div class="btn" data-v="no">NO</div></div>`, { auto: "yes" });
-    session.exposure = Number(await ask(`<h1>How long are the gates shown?</h1><p class="dim">Start with 1.5 s. Run 1.0 s afterwards if there is time.</p><div class="btn" data-v="1500">1.5 s · late in a round</div><div class="btn" data-v="1000">1.0 s · the hardest moment</div><div class="btn" data-v="2500">2.5 s · early in a round</div>`, { auto: params.get("e") || "1500" }));
+    session.exposure = Number(await ask(`<h1>How long are the gates shown?</h1><p class="dim">Start with 4 s. "No limit" also measures how long you needed.</p><div class="btn" data-v="4000">4 s · as at the start of a round</div><div class="btn" data-v="6000">6 s</div><div class="btn" data-v="0">No limit · lift your thumb when you have read it</div>`, { auto: params.get("e") || "4000" }));
     const trials = plan(session.viewer);
     await practice(["ABC", "BCA", "CAB"][(session.viewer - 1) % 3].split(""));
     for (let i = 0; i < trials.length; i++) await runTrial(trials[i], i, trials.length);

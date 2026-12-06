@@ -165,25 +165,34 @@ Stranica `design/proba.html` meri čitanje, a ne znanje Kotlina. Posle slike pit
 
 - **Prvo vežba, koja se ne boduje:** tri rasporeda bez ograničenja vremena, pa jedan pokušaj na vreme. Igrač u igri zna gde da gleda; bez vežbe prva sekunda ode na traženje.
 - Zatim devet pokušaja po gledaocu, oko dva minuta: mirna slika, kapije u pokretu, pa kapije u pokretu sa tri kapije. U svakom bloku po jednom svaka varijanta.
-- **Trajanje se bira na početku:** 1,5 s (kasno u rundi; odatle se kreće), 1,0 s (najteži trenutak: najmanji ekran i najbrži tempo) ili 2,5 s (rano u rundi). U pokretu red kapija pređe put od vrha ekrana do Kodee-ja za tačno to vreme, pa je duže trajanje ujedno i sporiji tempo.
-- Po računu, red kapija je na najmanjem ekranu pri najbržem tempu vidljiv 1,46 s pre nego što stigne do Kodee-jevih nogu (2,1 s na 640 px). Za odluku ostaje manje, oko jedne sekunde, jer do kapije treba i stići.
+- **Trajanje se bira na početku:** 4 s (odatle se kreće; toliko igrač ima na početku runde), 6 s, ili bez ograničenja. U pokretu red kapija pređe put od vrha ekrana do Kodee-ja za izabrano vreme.
+- **Bez ograničenja** gledalac sam podigne palac kad pročita, a stranica beleži koliko je gledao. To je mera koja razlikuje varijante, jer na 4 s verovatno svi pročitaju sve.
+- **Kratko trajanje nije u probi.** Lukina odluka, 2026-12-06 oko 02:00: proba od jedne sekunde nema smisla. Po računu igrač na početku runde ima oko 4 s, a pri najbržem tempu na najmanjem ekranu oko 1 do 1,5 s. Čitanje pri tom tempu se zato meri tek na igrivoj verziji (task 05), a ne ovde.
 - Gledalac drži telefon jednom rukom i palcem vuče Kodee-ja levo-desno, kao u igri. Palac ne mora da gleda. Stranica beleži koliko je palac bio na ekranu.
 - Redosled varijanti se menja sa brojem gledaoca (1, 2, 3), i nijedan par se ne ponavlja istom gledaocu.
 - Parovi na stranici su probni. Prave parove piše task 08.
 
 **Kako se radi:** iz korena repoa pokreni `npx --yes http-server -p 8123 -c-1`, pa na telefonu otvori `http://<adresa laptopa>:8123/design/proba.html`. Telefon i laptop moraju biti na istoj mreži. Svako bira svoj broj gledaoca. Na kraju stranica daje tabelu; prepiši je ovde.
 
-**Prolaz:** varijanta prolazi ako na 1,5 s dva od tri gledaoca imaju bar 5 od 6 tačnih odgovora za nju. Ishod na 1,0 s se upisuje posebno; to je mera iz kriterijuma 4. Tri gledaoca razlikuju „ne čita se" od „čita se", a ne rangiraju dve dobre varijante; između onih koje prođu bira tim.
+**Prolaz:** varijanta prolazi ako na 4 s dva od tri gledaoca imaju bar 5 od 6 tačnih odgovora za nju. Između onih koje prođu gleda se vreme gledanja u režimu bez ograničenja, pa sud tima. Tri gledaoca daju grubu sliku, a ne rang. Kriterijum 4 je pisan za jednu sekundu; po Lukinoj odluci meri se na dužem vremenu.
 
-**Prvi pokušaj, ne boduje se** (Luka, 2026-12-06 oko 01:50, prva verzija stranice): mirna slika na 1 s, bez vežbe i uz praćenje kruga palcem, bila je prebrza da se pročita. Stranica je posle toga promenjena: dodata je vežba, krug je izbačen, a trajanje se bira. Jedno zapažanje, nivo 5; kaže da hladno čitanje za jednu sekundu ne ide, a ne koja je varijanta bolja.
+**Prvi pokušaj, ne boduje se** (Luka, 2026-12-06 oko 01:50, prva verzija stranice): mirna slika na 1 s, bez vežbe i uz praćenje kruga palcem, bila je prebrza da se pročita. Stranica je posle toga promenjena: dodata je vežba, krug je izbačen, a trajanje je 4 s ili duže. Jedno zapažanje, nivo 5; kaže da hladno čitanje za jednu sekundu ne ide, a ne koja je varijanta bolja.
 
 **Ishod probe:** *(nije rađena na novoj verziji)*
 
 | Gledalac | Trajanje | Piše Kotlin | U timu | A (od 6) | B (od 6) | C (od 6) | Palac na ekranu |
 |---|---|---|---|---|---|---|---|
-| 1 | 1,5 s | | | | | | |
-| 2 | 1,5 s | | | | | | |
-| 3 | 1,5 s | | | | | | |
+| 1 | 4 s | | | | | | |
+| 2 | 4 s | | | | | | |
+| 3 | 4 s | | | | | | |
+
+Vreme gledanja bez ograničenja, srednja vrednost po varijanti u ms:
+
+| Gledalac | A | B | C |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+| 3 | | | |
 
 Tim zna parove, pa ova proba meri prepoznavanje. Prvo čitanje mere ljudi van tima; ta proba se ponavlja ujutru i upisuje ispod ove tabele.
 
