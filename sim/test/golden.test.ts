@@ -6,7 +6,7 @@
 // a file of the same SIM_VERSION whose hashes differ: raise SIM_VERSION first.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { configFor, shapeOf, SIM_VERSION } from '../src/index';
+import { configFor, restore, result, shapeOf, SIM_VERSION, step, view, type Input } from '../src/index';
 import { botRun } from './bot';
 import { measure, type Golden } from './golden';
 
@@ -17,14 +17,22 @@ function record(): Golden {
   const round = { seed: 1830492211, simVersion: SIM_VERSION };
   const shape = shapeOf({ pairs: [{ traps: [{}] }, { traps: [{}, {}] }] });
   const config = { ...configFor(2) };
-  const bot = botRun(round, shape, config, GOLDEN_STEPS);
+  // A right-picking player that uses Air: gates, the swarm and Air stairs are all in the run.
+  const bot = botRun(round, shape, config, GOLDEN_STEPS, { air: true });
   // Like the recorder on the phone: a MOVE only when the target changes.
-  const inputs = bot.inputs.filter((x, i, all) => x[2] !== (i === 0 ? 512 : all[i - 1]![2]));
+  let sent = 512;
+  const inputs = bot.inputs.filter((x) => {
+    if (x[1] !== 1) return true;
+    if (x[2] === sent) return false;
+    sent = x[2];
+    return true;
+  });
   const steps = bot.steps;
   const m = measure(round, shape, config, inputs, steps);
   const full = measure(round, shape, config, bot.inputs, steps);
   if (full.result.hash !== m.result.hash) throw new Error('dropping repeated MOVEs changed the run');
   if (m.landing === null) throw new Error('the golden run never lands on a platform');
+  if (!inputs.some((x) => x[1] === 2)) throw new Error('the golden run never uses Air');
   return { simVersion: SIM_VERSION, round, shape, config, steps, inputs, checkpoints: m.checkpoints, landing: m.landing, result: m.result };
 }
 
@@ -70,5 +78,21 @@ describe('golden recorded run', () => {
     expect(m.landing, why).toEqual(g.landing);
     expect(m.checkpoints, why).toEqual(g.checkpoints);
     expect(m.result, why).toEqual(g.result);
+  });
+
+  it('has gate rows and Air, and restore in the middle gives the same end', () => {
+    const g = golden!;
+    expect(g.inputs.some((x) => x[1] === 2)).toBe(true);
+    const mid = g.steps >> 1;
+    const run = restore(g.round, g.shape, g.config, g.inputs, mid);
+    let i = g.inputs.findIndex((x) => x[0] >= mid);
+    if (i < 0) i = g.inputs.length;
+    for (let k = mid; k < g.steps; k += 1) {
+      const now: Input[] = [];
+      while (i < g.inputs.length && g.inputs[i]![0] === k) now.push(g.inputs[i++]!);
+      step(run, now);
+    }
+    expect(result(run)).toEqual(g.result);
+    expect(view(run).gateLog.length).toBeGreaterThan(4);
   });
 });
