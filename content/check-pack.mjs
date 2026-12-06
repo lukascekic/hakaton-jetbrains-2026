@@ -19,6 +19,8 @@ const MIN_PAIRS = { default: 4, kotlin: 8 };
 const MIN_TWO_TRAP_PAIRS = 4;
 const MAX_LAST_CHAR_PAIRS = 2;
 const LANG = 'en'; // decisions.md, 2026-12-06: pack texts are in English.
+// Packs whose claims are proven by running code (task 08, criterion 2): the proof folder must exist.
+const PROOF_REQUIRED = ['kotlin'];
 
 const len = (s) => [...s].length;
 
@@ -45,6 +47,29 @@ function checkChip(chip, where, problems) {
   if (chip.chip !== undefined) checkText(chip.chip, chip.icon !== undefined ? 4 : 6, `${where}.chip`, problems);
 }
 
+// Kotlin source without comments, so a chip named only in a comment does not count as used.
+// Skips "..." and '...' literals; a quote nested inside a ${...} template is not handled.
+function stripComments(src) {
+  let out = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j;
+    } else if (src.startsWith('//', i)) {
+      while (i < src.length && src[i] !== '\n') i++;
+      out += '\n';
+    } else if (src.startsWith('/*', i)) {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 1;
+      out += ' ';
+    } else out += c;
+  }
+  return out;
+}
+
 // "?." vs "?:" or "as" vs "as?": the hardest traps to read (docs/dizajn.md, section 9).
 function differsOnlyAtEnd(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a === b) return false;
@@ -55,7 +80,11 @@ function differsOnlyAtEnd(a, b) {
 
 function checkProof(pack, packFile, problems, notes) {
   const proofDir = path.join(path.dirname(packFile), pack.packId, 'proof');
-  if (typeof pack.packId !== 'string' || !fs.existsSync(proofDir)) return;
+  if (typeof pack.packId !== 'string') return;
+  if (!fs.existsSync(proofDir)) {
+    if (PROOF_REQUIRED.includes(pack.packId)) problems.push(`proof: ${path.relative(process.cwd(), proofDir)} is missing`);
+    return;
+  }
   const expect = JSON.parse(fs.readFileSync(path.join(proofDir, 'expect.json'), 'utf8'));
   const rezultatPath = path.join(proofDir, 'REZULTAT.md');
   const rezultat = fs.existsSync(rezultatPath) ? fs.readFileSync(rezultatPath, 'utf8') : '';
@@ -70,6 +99,7 @@ function checkProof(pack, packFile, problems, notes) {
     const p = path.join(proofDir, id, file);
     return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
   };
+  const code = (id, file) => stripComments(read(id, file) ?? '');
   for (const pair of pack.pairs) {
     const id = pair.id;
     if (!expect[id]) {
@@ -88,12 +118,12 @@ function checkProof(pack, packFile, problems, notes) {
     }
     if (!new RegExp(`^\\| ${id} \\| (\\d+)/\\1 \\| PASS \\|$`, 'm').test(rezultat)) problems.push(`proof ${id}: pair has no PASS in REZULTAT.md`);
 
-    const after = read(id, 'after.kt') ?? '';
-    if (typeof pair.fixed === 'string' && !after.includes(pair.fixed)) problems.push(`proof ${id}: fixed "${pair.fixed}" is not in after.kt`);
-    if (pair.right?.chip && !after.includes(pair.right.chip)) problems.push(`proof ${id}: right chip "${pair.right.chip}" is not in after.kt`);
+    const after = code(id, 'after.kt');
+    if (typeof pair.fixed === 'string' && !after.includes(pair.fixed)) problems.push(`proof ${id}: fixed "${pair.fixed}" is not in the code of after.kt`);
+    if (pair.right?.chip && !after.includes(pair.right.chip)) problems.push(`proof ${id}: right chip "${pair.right.chip}" is not in the code of after.kt`);
     traps.forEach((t, i) => {
       const file = `trap-${i + 1}.kt`;
-      if (t?.chip && !(read(id, file) ?? '').includes(t.chip)) problems.push(`proof ${id}: trap "${t.chip}" is not in ${file}`);
+      if (t?.chip && !code(id, file).includes(t.chip)) problems.push(`proof ${id}: trap "${t.chip}" is not in the code of ${file}`);
     });
   }
   const extra = Object.keys(expect).filter((id) => !pack.pairs.some((p) => p.id === id));
@@ -154,6 +184,8 @@ function checkPack(packFile) {
         checkText(t?.why, 80, `${where}.traps[${j}].why`, problems);
       });
       if (pair.traps.some((t) => differsOnlyAtEnd(t?.chip, pair.right?.chip))) lastChar.push(pair.id);
+      const keys = [pair.right, ...pair.traps].map((c) => `${c?.chip ?? ''}|${c?.icon ?? ''}`);
+      if (new Set(keys).size !== keys.length) problems.push(`${where}: two chips in the pair are the same`);
     }
     checkText(pair.fixed, 24, `${where}.fixed`, problems);
     checkText(pair.ask, 60, `${where}.ask`, problems);
