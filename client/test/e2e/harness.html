@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1e1f22">
+  <title>Kodee Jump: game harness</title>
+  <!-- Helper page of order 05-2: the game alone, on a fake simulation.
+       ?state=announce|row|hit|miss|air|airReady shows a still picture; without it the bare jumper
+       runs with scripted gates. ?fps turns on the frame meter of the game. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #1e1f22; color: #dfe1e5; font-family: system-ui, sans-serif; overscroll-behavior: none; touch-action: none; }
+    #app { position: fixed; inset: 0; background: #1e1f22; touch-action: none; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./harness.ts"></script>
+</body>
+</html>

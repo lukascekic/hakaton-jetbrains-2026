@@ -4,12 +4,14 @@
 // node:sqlite is synchronous: two equal requests at the same moment are
 // handled one after the other, like two requests one after the other.
 import type { FastifyInstance } from 'fastify';
-import { canonicalJson, INPUT_CONTINUE, INPUT_MOVE, inputsInOrder, MOVE_MAX, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
+import { canonicalJson, INPUT_CONTINUE, inputsInOrder, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
 import { replay, SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
+import { revivePermitValid } from '../hall/revive';
 import { roundSigOk } from '../sign';
 import { hourBoundary } from '../state';
-import { closeHours } from '../table';
+import { inputsKnown } from '../inputs';
+import { closeHourOf, closeHours } from '../table';
 
 /** One run per player every 5 s (ugovor, section 1). */
 export const RUN_EVERY_MS = 5000;
@@ -23,8 +25,11 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (!inputsInOrder(body.inputs, body.steps)) {
       return fail(reply, 400, 'invalid', 'Inputs must be ordered by step, each step in 0 .. steps - 1.');
     }
-    if (body.permit && !body.inputs.some((input) => input[1] === INPUT_CONTINUE)) {
-      return fail(reply, 400, 'invalid', 'A permit comes only with a CONTINUE input.');
+    // A permit comes with exactly one CONTINUE, and a CONTINUE only with a permit (ugovor, section 4).
+    const continues = body.inputs.filter((input) => input[1] === INPUT_CONTINUE);
+    if (continues.length > 1) return fail(reply, 400, 'invalid', 'At most one CONTINUE in a run.');
+    if ((continues.length === 1) !== (body.permit !== undefined)) {
+      return fail(reply, 400, 'invalid', 'A run has a permit exactly when it has a CONTINUE.');
     }
 
     // Hours whose boundary has passed are closed before the command (ugovor, section 12).
@@ -49,6 +54,11 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       return fail(reply, 429, 'rate_limited', 'One run every 5 s.', { retryAfterSec: Math.ceil((last + RUN_EVERY_MS - ts) / 1000) });
     }
 
+    // The permit (I9, task 06): a revive that is ready, opened for this run and for this fall step.
+    // It is spent in the run_accepted event below, so a second run finds it used.
+    const permitOk = body.permit !== undefined && body.permit.kind === 'revive'
+      && revivePermitValid(ctx.hall, { runId: body.runId, permitId: body.permit.id, continueStep: continues[0]![0] });
+
     // 4. Computing. Input kinds are read only for a run of this sim version.
     const sameVersion = r.simVersion === SIM_VERSION;
     const config = state.configs.get(r.configHash);
@@ -56,18 +66,19 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     let verify: RunResponse['verify'];
     let mismatch = false;
     if (sameVersion) {
-      if (body.inputs.some((input) => input[1] !== INPUT_MOVE || input[2] < 0 || input[2] > MOVE_MAX)) {
-        return fail(reply, 400, 'invalid', 'This sim version knows only MOVE inputs, with a value in 0 .. 1023.');
+      if (!inputsKnown(body.inputs, true)) {
+        return fail(reply, 400, 'invalid', 'This sim version knows MOVE (0 .. 1023), POWER (>= 0) and CONTINUE (0) inputs.');
       }
       const pack = state.packShapes.get(r.packHash);
       if (!config || !pack) {
         // A valid signature over hashes this table never recorded: the table is not the one that issued the round.
         return fail(reply, 422, 'bad_signature', 'The round names a config or pack this server never issued.');
       }
-      const end = replay({ seed: r.seed, simVersion: r.simVersion }, pack.shape, config.sim, body.inputs, body.steps, false);
+      // Without a valid permit the replay ends where the player fell.
+      const end = replay({ seed: r.seed, simVersion: r.simVersion }, pack.shape, config.sim, body.inputs, body.steps, permitOk);
       height = end.height;
       verify = 'replay';
-      mismatch = end.height !== body.claim.height || end.hash !== body.claim.hash;
+      mismatch = (continues.length === 1 && !permitOk) || end.height !== body.claim.height || end.hash !== body.claim.hash;
     } else {
       height = body.claim.height;
       verify = 'none';
@@ -81,11 +92,12 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
             : config?.bankRequired ? 'needs_bank'
               : null;
     const out: RunResponse = {
-      runId: body.runId, status: 'accepted', height, verify, mismatch, permitUsed: false,
+      runId: body.runId, status: 'accepted', height, verify, mismatch, permitUsed: permitOk,
       epoch: r.epoch, hour: r.hour, onTable: why === null, why,
     };
 
     // 6. One event, then the reply.
+    closeHourOf(ctx, ts, r.epoch, r.hour);
     ctx.record({ ts, type: 'run_accepted', key, epoch: r.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });

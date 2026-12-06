@@ -2,15 +2,95 @@
   "formatVersion": 1,
   "packId": "kotlin",
   "title": "Kotlin",
-  "lang": "sr",
+  "lang": "en",
   "pairs": [
     {
-      "id": "null-safe-call",
-      "enemy": { "icon": "ghost", "label": "null" },
+      "id": "null-user",
+      "enemy": { "icon": "ghost", "label": "null user" },
       "right": { "chip": "?." },
-      "traps": [ { "chip": "!!", "why": "Baca NullPointerException kad je vrednost null." } ],
+      "traps": [
+        { "chip": "!!", "why": "Throws NullPointerException when user is null." },
+        { "chip": "as", "why": "Casting null to User throws NullPointerException." }
+      ],
       "fixed": "user?.name",
-      "ask": "Kada je !! ipak u redu?"
+      "ask": "When is !! still the right call?"
+    },
+    {
+      "id": "bad-cast",
+      "enemy": { "icon": "mask", "label": "bad cast" },
+      "right": { "chip": "is" },
+      "traps": [
+        { "chip": "as", "why": "Throws ClassCastException when it isn't a Cat." },
+        { "chip": "!!", "why": "!! only checks for null; Animal still has no meow()." }
+      ],
+      "fixed": "if (a is Cat) a.meow()",
+      "ask": "When would you use as? instead of is?"
+    },
+    {
+      "id": "missed-case",
+      "enemy": { "icon": "maze", "label": "missed case" },
+      "right": { "chip": "sealed" },
+      "traps": [
+        { "chip": "else", "why": "else swallows new subtypes; the compiler can't warn." },
+        { "chip": "open", "why": "An open class can gain subclasses, so a when expression needs else." }
+      ],
+      "fixed": "sealed interface Shape",
+      "ask": "sealed or enum: which would you pick here?"
+    },
+    {
+      "id": "twins-differ",
+      "enemy": { "icon": "clone", "label": "twins differ" },
+      "right": { "chip": "data" },
+      "traps": [
+        { "chip": "==", "why": "== calls equals(), which a plain class inherits as identity." },
+        { "chip": "===", "why": "=== compares references; two separate objects never match." }
+      ],
+      "fixed": "data class P(val x: Int)",
+      "ask": "What else does a data class generate?"
+    },
+    {
+      "id": "leaked-file",
+      "enemy": { "icon": "leak", "label": "leaked file" },
+      "right": { "chip": ".use" },
+      "traps": [
+        { "chip": ".let", "why": "let only runs the block; nothing closes the reader." },
+        { "chip": ".apply", "why": "apply returns the reader open; nothing closes it." }
+      ],
+      "fixed": "reader.use { it.read() }",
+      "ask": "Does use close the reader if read() throws?"
+    },
+    {
+      "id": "reassigned",
+      "enemy": { "icon": "lock", "label": "reassigned" },
+      "right": { "chip": "val" },
+      "traps": [
+        { "chip": "var", "why": "var allows the mistaken reassignment." },
+        { "chip": "final", "why": "In Kotlin, final stops overriding, not reassignment." }
+      ],
+      "fixed": "val limit = 3",
+      "ask": "Can a val list still change?"
+    },
+    {
+      "id": "loop-removal",
+      "enemy": { "icon": "bomb", "label": "loop removal" },
+      "right": { "chip": "filter" },
+      "traps": [
+        { "chip": "for", "why": "Removing inside a for-in loop throws ConcurrentModificationException." },
+        { "chip": "map", "why": "map transforms every item; it never removes one." }
+      ],
+      "fixed": "xs.filter { it > 0 }",
+      "ask": "How would you remove items in place?"
+    },
+    {
+      "id": "stuck-thread",
+      "enemy": { "icon": "clock", "label": "stuck thread" },
+      "right": { "chip": "delay" },
+      "traps": [
+        { "chip": "sleep", "why": "Thread.sleep blocks the thread; coroutines sharing it wait." },
+        { "chip": "while", "why": "A busy loop holds the thread; coroutines sharing it wait." }
+      ],
+      "fixed": "launch { delay(300) }",
+      "ask": "Why doesn't marking a function suspend help?"
     }
   ]
 }

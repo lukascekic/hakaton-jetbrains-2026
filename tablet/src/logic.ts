@@ -19,6 +19,8 @@ export interface TabletState {
   status: TabletStatus;
   /** The last picture that counted; kept through every failure. */
   snapshot: TabletResponse | null;
+  /** X-Contract-Version of the last answer that counted. */
+  contract?: number;
 }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -47,17 +49,28 @@ function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
 
-/** Enough of a shape check that rendering cannot throw on a wrong body. */
+/** Every field the page reads is checked, so rendering cannot throw on a wrong body. */
 export function isTabletResponse(x: unknown): x is TabletResponse {
   if (!isObject(x)) return false;
-  if (typeof x.joinUrl !== 'string' || (x.verifyMode !== 'replay' && x.verifyMode !== 'lenient')) return false;
-  if (!isObject(x.hour) || typeof x.hour.label !== 'string') return false;
-  if (!Array.isArray(x.table) || !x.table.every((r) => isObject(r) && typeof r.rank === 'number' && isEntry(r))) return false;
+  if (!isInt(x.v) || typeof x.joinUrl !== 'string' || (x.verifyMode !== 'replay' && x.verifyMode !== 'lenient')) return false;
+  if (!isObject(x.event) || typeof x.event.name !== 'string' || typeof x.event.prizes !== 'string') return false;
+  if (!isObject(x.hour) || typeof x.hour.label !== 'string' || !isInt(x.hour.closesInSec)) return false;
+  const b = x.bank;
+  if (!isObject(b) || typeof b.required !== 'boolean' || !isInt(b.symbols) || !isInt(b.changesInSec)) return false;
+  if (b.code !== null && !(Array.isArray(b.code) && b.code.every(isInt))) return false;
+  if (!Array.isArray(x.tower) || !x.tower.every((p) => isObject(p) && typeof p.nick === 'string' && isInt(p.height))) return false;
+  if (!Array.isArray(x.table) || !x.table.every((r) => isObject(r) && isInt(r.rank) && isEntry(r))) return false;
+  if (!Array.isArray(x.recruiters) || !x.recruiters.every((r) => isObject(r) && isInt(r.rank) && typeof r.nick === 'string' && isInt(r.count))) return false;
+  if (!isObject(x.stats) || !isInt(x.stats.playingNow) || !isInt(x.stats.playersThisHour)) return false;
   return x.record === null || isEntry(x.record);
 }
 
+function isInt(x: unknown): x is number {
+  return Number.isInteger(x);
+}
+
 function isEntry(x: unknown): boolean {
-  return isObject(x) && typeof x.nick === 'string' && typeof x.height === 'number' && typeof x.verify === 'string';
+  return isObject(x) && typeof x.nick === 'string' && isInt(x.height) && typeof x.verify === 'string';
 }
 
 /** One read of GET /api/tablet. Never throws; failures keep the last picture. */
@@ -71,7 +84,9 @@ export async function poll(fetchFn: Fetch, key: string | null, prev: TabletState
     if (kind === 'unauthorized') return { status: 'unauthorized', snapshot: prev.snapshot };
     if (kind === 'offline') return offline;
     const body: unknown = await res.json();
-    return isTabletResponse(body) ? { status: 'ok', snapshot: body } : offline;
+    if (!isTabletResponse(body)) return offline;
+    const contract = Number(res.headers.get(HEADER_CONTRACT_VERSION));
+    return Number.isInteger(contract) ? { status: 'ok', snapshot: body, contract } : { status: 'ok', snapshot: body };
   } catch {
     return offline;
   }

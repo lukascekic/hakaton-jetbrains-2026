@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { TabletResponse } from '@hakaton/contract';
 import { chooseKey, classify, poll, readKeyFromHash, recordView, rows, type TabletState } from '../src/logic';
-import { renderTablet } from '../src/view';
-import { FakeEl, fakeDoc } from './fake-dom';
+import { start, type View } from '../src/rotation';
+import { createBooth } from '../src/view';
+import { FakeEl, fakeDoc, visibleText } from './fake-dom';
 
 // The example from docs/ugovor.md, section 7.
 const SAMPLE: TabletResponse = {
@@ -28,10 +29,12 @@ function json(body: unknown, status = 200, headers: Record<string, string> = OUR
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-function render(state: TabletState): FakeEl {
+/** Visible text of the booth screen for one state, in one view. */
+function render(state: TabletState, view: View = 'tower'): string {
   const root = new FakeEl('div');
-  renderTablet(fakeDoc as unknown as Document, root as unknown as HTMLElement, state);
-  return root;
+  const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+  booth.update(state, { ...start(0), view }, 0, 0);
+  return visibleText(root);
 }
 
 describe('display key', () => {
@@ -99,7 +102,7 @@ describe('poll', () => {
       return json(SAMPLE);
     }, 'k1', start);
     expect(sent?.get('X-Display-Key')).toBe('k1');
-    expect(next).toEqual({ status: 'ok', snapshot: SAMPLE });
+    expect(next).toEqual({ status: 'ok', snapshot: SAMPLE, contract: 3 });
   });
 
   it('502 with HTML and no contract header is "no connection" and the last picture stays', async () => {
@@ -142,54 +145,101 @@ describe('poll', () => {
   });
 });
 
-describe('renderTablet', () => {
-  it('without a picture shows "Povezivanje", never an empty page', () => {
-    expect(render({ status: 'connecting', snapshot: null }).textContent).toBe('Povezivanje');
-    expect(render({ status: 'offline', snapshot: null }).textContent).toBe('Povezivanje');
+describe('booth screen', () => {
+  it('without a picture shows "Connecting…", never an empty page', () => {
+    expect(render({ status: 'connecting', snapshot: null })).toContain('Connecting…');
+    expect(render({ status: 'offline', snapshot: null })).toContain('Connecting…');
   });
 
   it('401 without a picture says the key is not valid', () => {
-    expect(render({ status: 'unauthorized', snapshot: null }).textContent).toContain('Ključ prikaza ne važi');
+    expect(render({ status: 'unauthorized', snapshot: null })).toContain('Display key not valid');
   });
 
-  it('shows the table, the record, the hour label and joinUrl', () => {
-    const text = render({ status: 'ok', snapshot: SAMPLE }).textContent;
-    expect(text).toContain('10:00–11:00');
-    expect(text).toContain('Mika');
+  it('shows the event, the record, the code and the short join address', () => {
+    const text = render({ status: 'ok', snapshot: SAMPLE });
+    expect(text).toContain('Hakaton 2026');
+    expect(text).toContain('RECORD');
     expect(text).toContain('1290');
-    expect(text).toContain('https://hakaton.autoservisx.rs/');
-    expect(text).not.toContain('nema veze');
+    expect(text).toContain('Mika');
+    expect(text).toContain('305');
+    expect(text).toContain('hakaton.autoservisx.rs');
+    expect(text).toContain('KODEE JUMP');
+    expect(text).toContain('Kodee by JetBrains s.r.o. · CC BY 4.0');
+    expect(text).not.toContain('offline — showing last data');
   });
 
-  it('keeps the last picture with a "nema veze" mark', () => {
-    const text = render({ status: 'offline', snapshot: SAMPLE }).textContent;
-    expect(text).toContain('nema veze');
+  it('the leaderboard view shows the hour label and the rows', () => {
+    const text = render({ status: 'ok', snapshot: SAMPLE }, 'table');
+    expect(text).toContain('10:00–11:00');
+    expect(text).toContain('Top recruiters');
+    expect(text).toContain('Kodee-4821');
+  });
+
+  it('keeps the last picture with an "offline" mark', () => {
+    const text = render({ status: 'offline', snapshot: SAMPLE });
+    expect(text).toContain('offline — showing last data');
     expect(text).toContain('Mika');
   });
 
   it('marks a row that was not replayed', () => {
     const data: TabletResponse = { ...SAMPLE, table: [{ rank: 1, nick: 'Jana', height: 900, verify: 'bounds' }] };
-    const marked = render({ status: 'ok', snapshot: data }).all().filter((e) => e.className.includes('flagged'));
-    expect(marked.length).toBeGreaterThan(0);
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    booth.update({ status: 'ok', snapshot: data }, { ...start(0), view: 'table' }, 0, 0);
+    expect(root.all().filter((e) => e.className.includes('flagged')).length).toBe(1);
+    expect(visibleText(root)).toContain('received');
   });
 
-  it('a nick with markup reaches the page as plain text', () => {
-    const nick = '<img src=x onerror=alert(1)>';
+  it('no code: the booth code is hidden and the QR takes its place', () => {
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    booth.update({ status: 'ok', snapshot: { ...SAMPLE, bank: { ...SAMPLE.bank, code: null } } }, start(0), 0, 0);
+    expect(root.all().some((e) => e.className.includes('nocode'))).toBe(true);
+  });
+
+  it('no recruiters: the hour table takes the full width', () => {
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    booth.update({ status: 'ok', snapshot: { ...SAMPLE, recruiters: [] } }, { ...start(0), view: 'table' }, 0, 0);
+    expect(root.all().some((e) => e.className.split(' ').includes('solo'))).toBe(true);
+    expect(visibleText(root)).not.toContain('Top recruiters');
+  });
+
+  it('no record and an empty tower do not throw', () => {
+    expect(() => render({ status: 'ok', snapshot: { ...SAMPLE, record: null, tower: [], table: [] } })).not.toThrow();
+  });
+
+  it('the QR is built once while joinUrl stays the same (no rebuild every second)', () => {
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    booth.update({ status: 'ok', snapshot: SAMPLE }, start(0), 0, 0);
+    const qr = root.all().find((e) => e.tagName === 'svg' && e.attrs['aria-label'] !== undefined);
+    for (let i = 1; i <= 10; i++) booth.update({ status: 'ok', snapshot: { ...SAMPLE, v: SAMPLE.v + i } }, start(0), i * 1000, i * 1000);
+    expect(qr).toBeDefined();
+    expect(root.all().find((e) => e.tagName === 'svg' && e.attrs['aria-label'] !== undefined)).toBe(qr);
+  });
+
+  it('a nick with markup reaches the page as plain text, in every text field', () => {
+    const bad = '<img src=x onerror=alert(1)>';
     const data: TabletResponse = {
       ...SAMPLE,
-      table: [{ rank: 1, nick, height: 5, verify: 'replay' }],
-      record: { nick, height: 5, verify: 'replay' },
+      event: { name: bad, prizes: bad },
+      tower: [{ nick: bad, height: 5 }],
+      table: [{ rank: 1, nick: bad, height: 5, verify: 'replay' }],
+      recruiters: [{ rank: 1, nick: bad, count: 1 }],
+      record: { nick: bad, height: 5, verify: 'replay' },
     };
-    const root = render({ status: 'ok', snapshot: data });
-    const all = root.all();
-    expect(all.some((e) => e.tagName === 'img')).toBe(false);
-    expect(all.filter((e) => e.children.length === 0 && e.textContent === nick).length).toBeGreaterThan(0);
-    expect(root.textContent).toContain(nick);
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    booth.update({ status: 'ok', snapshot: data }, start(0), 0, 0);
+    const leaves = root.all().filter((e) => e.children.length === 0 && e.textContent.includes(bad));
+    expect(leaves.length).toBeGreaterThanOrEqual(5);
+    expect(root.all().filter((e) => e.tagName === 'img').every((e) => !e.src.includes('x onerror'))).toBe(true);
   });
 });
 
 describe('source', () => {
-  const FORBIDDEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
+  const FORBIDDEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\(|new Function|javascript:/;
   const src = fileURLToPath(new URL('../src', import.meta.url));
 
   it('the pattern catches a markup write', () => {
@@ -199,6 +249,7 @@ describe('source', () => {
 
   it('tablet/src never writes markup from text (I8)', () => {
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    files.push('../index.html');
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
       expect(FORBIDDEN.test(readFileSync(join(src, f), 'utf8')), f).toBe(false);

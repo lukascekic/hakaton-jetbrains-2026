@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INPUT_POWER, type RoundResponse, type RunRequest } from '@hakaton/contract';
+import { INPUT_POWER, RUN_BODY_LIMIT, type RoundResponse, type RunRequest } from '@hakaton/contract';
 import { replay, shapeOf, SIM_VERSION } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
@@ -81,7 +81,7 @@ describe('GET /api/round', () => {
     const b = await getRound(m, randomUUID());
     expect(a.round).toEqual(b.round);
     expect(a.round).toMatchObject({ epoch: 1, hour: HOUR, variant: 0, simVersion: SIM_VERSION, packId: 'kotlin' });
-    expect(a.config).toMatchObject({ difficulty: 2, reviveEnabled: false, bankRequired: false, bankSymbols: 10 });
+    expect(a.config).toMatchObject({ difficulty: 2, reviveEnabled: true, bankRequired: false, bankSymbols: 10 });
     expect(a).not.toHaveProperty('lives');
     expect(a.nick).toBeNull();
     expect(a.hourClosesInSec).toBe(3600 - 60);
@@ -145,14 +145,14 @@ describe('POST /api/run', () => {
     expect(res.json().error).toBe('id_conflict');
   });
 
-  it('a bad signature is 422, a 200 KB body is 413', async () => {
+  it('a bad signature is 422, a body over RUN_BODY_LIMIT is 413', async () => {
     const m = makeApp();
     const body = await botBody(m, randomUUID());
     const sig = (body.round.sig[0] === 'a' ? 'b' : 'a') + body.round.sig.slice(1);
     const bad = await postRun(m, { ...body, round: { ...body.round, sig } });
     expect(bad.statusCode).toBe(422);
     expect(bad.json().error).toBe('bad_signature');
-    const big = await postRun(m, JSON.stringify({ ...body, pad: 'x'.repeat(200 * 1024) }));
+    const big = await postRun(m, JSON.stringify({ ...body, pad: 'x'.repeat(RUN_BODY_LIMIT + 1024) }));
     expect(big.statusCode).toBe(413);
     expect(big.json().error).toBe('too_large');
   });
@@ -167,13 +167,18 @@ describe('POST /api/run', () => {
     expect(res.json()).toMatchObject({ error: 'rate_limited', retryAfterSec: 3 });
   });
 
-  it('POWER in a run of this sim version is 400; in a run of another version it is kept as received', async () => {
+  it('POWER in a run of this sim version is accepted (task 05, sim version 2); a negative one is 400; another version keeps it as received', async () => {
     const m = makeApp();
     const same = await botBody(m, randomUUID());
     same.inputs.push([same.steps - 1, INPUT_POWER, 1]);
     const r1 = await postRun(m, same);
-    expect(r1.statusCode).toBe(400);
-    expect(r1.json().error).toBe('invalid');
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json()).toMatchObject({ verify: 'replay' });
+    const negative = await botBody(m, randomUUID());
+    negative.inputs.push([negative.steps - 1, INPUT_POWER, -1]);
+    const r0 = await postRun(m, negative);
+    expect(r0.statusCode).toBe(400);
+    expect(r0.json().error).toBe('invalid');
 
     const other = await botBody(m, randomUUID());
     other.inputs.push([other.steps - 1, INPUT_POWER, 1]);

@@ -17,8 +17,9 @@ export default tseslint.config({
       { selector: "BinaryExpression[operator='**']", message: 'No powers in sim/.' },
       { selector: "BinaryExpression[operator='*']", message: 'Use Math.imul().' },
       { selector: "AssignmentExpression[operator='*=']", message: 'Use Math.imul().' },
-      { selector: 'Literal[raw=/\\./]', message: 'No fractional literals in sim/.' },
-      { selector: 'ImportDeclaration', message: 'sim/ imports nothing.' },
+      { selector: 'Literal[raw=/\\./]:not(ImportDeclaration > Literal.source)', message: 'No fractional literals in sim/.' },
+      // sim/ imports nothing, except the numbers of the rules (order 05-1): that one path only.
+      { selector: "ImportDeclaration[source.value!='../../design/tuning.json']", message: 'sim/ imports nothing.' },
     ],
   },
 });

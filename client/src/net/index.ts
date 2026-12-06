@@ -10,7 +10,7 @@
 // responses that carry X-Contract-Version count as the server's. Every
 // localStorage access is in try/catch; when storage fails, data lives in memory.
 import {
-  HEADER_CONTRACT_VERSION, NICK_RE, REQUEST_TIMEOUT_MS, RETRY_DELAYS_SEC,
+  CONTRACT_VERSION, HEADER_CONTRACT_VERSION, NICK_RE, REQUEST_TIMEOUT_MS, RETRY_DELAYS_SEC,
   type Pack, type RoundConfig, type RoundDescriptor, type RoundResponse, type RunRequest, type RunResponse,
 } from '@hakaton/contract';
 import type { Input } from '@hakaton/sim';
@@ -139,16 +139,35 @@ function readOrMakePlayer(): string {
   return again !== null && UUID_RE.test(again) ? again : made;
 }
 
+/** True only when this page read or made game.player under a lock the browser granted, and keeps it (task 06, review A6). */
+let lockedIdentity = false;
+
 async function playerUnderLock(): Promise<string> {
   const locks = typeof navigator !== 'undefined' ? (navigator as Navigator).locks : undefined;
   if (locks && typeof locks.request === 'function') {
     try {
-      return await locks.request('game.player', async () => readOrMakePlayer());
+      let granted = false;
+      const id = await locks.request('game.player', async () => {
+        granted = true;
+        return readOrMakePlayer();
+      });
+      // Under a lock but without storage, two tabs could still hold two ids in memory.
+      lockedIdentity = granted && storageWorks(id);
+      return id;
     } catch {
       // the lock failed; same as no lock
     }
   }
   return readOrMakePlayer();
+}
+
+/**
+ * Task 06: may this phone answer a revive call? Only an identity made under a
+ * granted browser lock and kept in storage counts (ugovor, sections 6 and 11).
+ * Call after initNet.
+ */
+export function identityLocked(): boolean {
+  return lockedIdentity;
 }
 
 function storageWorks(playerId: string): boolean {
@@ -180,7 +199,7 @@ function identityNow(): Identity {
 class NetError extends Error {}
 
 /** One request, at most 8 s. A response without X-Contract-Version is a network error. */
-async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown; contract: number }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -199,7 +218,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promi
       if (res.status >= 200 && res.status < 300) throw new NetError(`${res.status} with an unreadable body`);
       json = null;
     }
-    return { status: res.status, json };
+    return { status: res.status, json, contract: Number(res.headers.get(HEADER_CONTRACT_VERSION)) };
   } finally {
     clearTimeout(timer);
   }
@@ -286,7 +305,10 @@ async function send(key: string): Promise<void> {
       emit({ kind: 'accepted', runId, response: res.json });
       return;
     }
-    if (res.status !== 408 && res.status !== 429 && res.status < 500) {
+    // A server on an older contract (for example right after a rollback) may refuse what a newer
+    // one accepts; that refusal is not final, so the run stays and is sent again (review 06, B2).
+    const olderServer = Number.isFinite(res.contract) && res.contract < CONTRACT_VERSION;
+    if (res.status !== 408 && res.status !== 429 && res.status < 500 && !olderServer) {
       remove(key);
       pending.delete(key);
       const error = (res.json as { error?: unknown } | null)?.error;
@@ -329,7 +351,21 @@ export async function initNet(): Promise<Identity> {
     if (!me) me = makeIdentity(playerId);
   }
   startSending();
+  registerServiceWorker();
   return me;
+}
+
+/**
+ * Task 06: the service worker keeps the game for a phone without a network
+ * (docs/arhitektura.md, section 4). An add-on (I7): registered only where it
+ * exists, and nothing waits for it.
+ */
+let swAsked = false;
+function registerServiceWorker(): void {
+  if (swAsked || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  swAsked = true;
+  // /sw, not /sw.js: Cloudflare would give a .js path four hours in the browser cache.
+  void navigator.serviceWorker.register('/sw', { scope: '/' }).catch(() => undefined);
 }
 
 /** The round to play next. Throws only when there is neither a server nor a saved round. */
@@ -371,6 +407,12 @@ export function submitRun(run: FinishedRun): RunState {
     ...(run.permit ? { permit: { kind: run.permit.kind, id: run.permit.id } } : {}),
   };
   const key = K_RUN + runId;
+  // The first body kept under a runId stands (task 06, review A1): a frozen run
+  // resumed after a refresh must not replace the run that is already waiting.
+  if (get(key) !== null) {
+    void send(key);
+    return { kind: 'saved', runId };
+  }
   // Kept before the first send (ugovor, section 11).
   const kept = put(key, JSON.stringify({ path: '/api/run', body }));
   void send(key);
@@ -379,11 +421,45 @@ export function submitRun(run: FinishedRun): RunState {
 
 /**
  * Task 06: report the height for the iPad tower every 2 s while a run lasts
- * (POST /api/pos, ugovor, section 5). Never retried, never stored. Task 04
- * does not send positions; task 06 fills in the body.
+ * (POST /api/pos, ugovor, section 5). Never retried, never stored. Calls
+ * more often than every 2 s are dropped here, so the game may call it every frame.
  */
-export function reportPosition(_height: number): void {
-  // Intentionally empty until task 06.
+let lastPositionAt = -Infinity;
+export function reportPosition(height: number): void {
+  const now = Date.now();
+  if (now - lastPositionAt < 2000) return;
+  lastPositionAt = now;
+  if (!me) return; // no identity yet: nothing to report
+  const saved = parse<RoundResponse>(get(K_ROUND));
+  if (!saved) return;
+  const body = { playerId: me.playerId, nick: me.nick, hour: saved.round.hour, height: Math.max(0, Math.floor(height)) };
+  // Fire and forget: a lost position is replaced by the next one in 2 s.
+  void call('POST', '/api/pos', body).catch(() => undefined);
+}
+
+export type NickChange = 'saved' | 'invalid' | 'failed';
+
+/**
+ * Changes the nickname (ugovor, section 2): POST /api/player with a new
+ * changeId, sent while the entry screen edits the name (Luka, 2026-12-06).
+ * The phone keeps the new name only after the server saved it; on 'failed'
+ * the player may try again, which is a new change.
+ */
+export async function changeNick(nick: string): Promise<NickChange> {
+  const name = nick.trim();
+  if (!NICK_RE.test(name)) return 'invalid';
+  const id = identityNow();
+  try {
+    const res = await call('POST', '/api/player', { changeId: uuid4(), playerId: id.playerId, nick: name });
+    if (res.status === 200) {
+      put(K_NICK, name);
+      id.nick = name;
+      return 'saved';
+    }
+    return res.status === 400 ? 'invalid' : 'failed';
+  } catch {
+    return 'failed';
+  }
 }
 
 /** Subscribes to state changes of every run this page sends. Returns an unsubscribe function. */

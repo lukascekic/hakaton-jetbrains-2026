@@ -27,11 +27,11 @@ function run(): void {
   rows.push(['kraj', golden.result.hash, m.result.hash]);
   const same = golden.simVersion === SIM_VERSION && rows.every(([, want, got]) => want === got);
 
-  const verdict = el('p', `margin:0 0 8px;font:700 64px/1.1 system-ui,sans-serif;color:${same ? '#2e7d32' : '#c62828'}`, same ? 'isto' : 'RAZLIKUJE SE');
-  const final = el('p', 'margin:0 0 20px;font:600 22px/1.4 monospace', `otisak ${m.result.hash} · očekivano ${golden.result.hash}`);
+  const verdict = el('p', `margin:0 0 8px;font:700 64px/1.1 system-ui,sans-serif;color:${same ? '#2e7d32' : '#c62828'}`, same ? 'SAME' : 'DIFFERENT');
+  const final = el('p', 'margin:0 0 20px;font:600 22px/1.4 monospace', `hash ${m.result.hash} · expected ${golden.result.hash}`);
   const table = el('table', 'border-collapse:collapse;font:14px/1.6 monospace');
   const head = el('tr', '');
-  for (const h of ['', 'očekivano', 'ovde']) head.append(el('th', 'text-align:left;padding:2px 12px 2px 0', h));
+  for (const h of ['', 'expected', 'here']) head.append(el('th', 'text-align:left;padding:2px 12px 2px 0', h));
   table.append(head);
   for (const [name, want, got] of rows) {
     const tr = el('tr', want === got ? '' : 'color:#c62828;font-weight:700');
@@ -46,5 +46,5 @@ function run(): void {
 try {
   run();
 } catch (e) {
-  out.replaceChildren(el('p', 'font:700 48px/1.1 system-ui,sans-serif;color:#c62828', 'RAZLIKUJE SE'), el('pre', '', String(e)));
+  out.replaceChildren(el('p', 'font:700 48px/1.1 system-ui,sans-serif;color:#c62828', 'DIFFERENT'), el('pre', '', String(e)));
 }
