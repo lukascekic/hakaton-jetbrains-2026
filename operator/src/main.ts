@@ -3,7 +3,7 @@
 // the address. Commands: SAVE SETTINGS and START NEW EVENT; a retry after a
 // lost answer carries the same changeId.
 import './style.css';
-import { Pending, RESET_PATH, sendCommand, SETTINGS_PATH, settingsBody, settingsProblem, COMMAND_TIMEOUT_MS, type CommandResult } from './command';
+import { fetchPlayers, filterPlayers, HIDE_PATH, Pending, RESET_PATH, sendCommand, SETTINGS_PATH, settingsBody, settingsProblem, COMMAND_TIMEOUT_MS, type CommandResult, type OpPlayer } from './command';
 import { OP_KEY_STORAGE, OP_POLL_MS, OP_TIMEOUT_MS, pollState, type OpState } from './logic';
 import { buildPanel } from './view';
 
@@ -37,6 +37,9 @@ let dirty = false;
 let filledOnce = false;
 const settingsPending = new Pending();
 const resetPending = new Pending();
+const hidePending = new Pending();
+let playerList: OpPlayer[] = [];
+let hiding = false;
 
 function show(): void {
   panel.render(state);
@@ -69,6 +72,15 @@ async function refresh(): Promise<void> {
   if (next.status === 'unauthorized') return lostKey();
   state = next;
   show();
+  if (next.status === 'ok') {
+    const list = await fetchPlayers(doFetch, key, abort.signal);
+    if (mine !== generation) return;
+    if (list === 'unauthorized') return lostKey();
+    if (list) {
+      playerList = list;
+      showPlayers();
+    }
+  }
   timer = setTimeout(() => void refresh(), OP_POLL_MS);
 }
 
@@ -175,6 +187,30 @@ panel.confirm.addEventListener('click', async () => {
   panel.resetMsg.textContent = `New event started${typeof epoch === 'number' ? ` (event ${epoch})` : ''}.`;
   void refresh();
 });
+
+function showPlayers(): void {
+  panel.renderPlayers(filterPlayers(playerList, panel.search.value), (p, hidden) => void hide(p, hidden));
+}
+
+async function hide(p: OpPlayer, hidden: boolean): Promise<void> {
+  if (!key || hiding) return;
+  hiding = true;
+  const what = { playerId: p.playerId, hidden };
+  const body = { changeId: hidePending.idFor(HIDE_PATH, what), ...what };
+  panel.playersMsg.textContent = hidden ? `Hiding ${p.nick}…` : `Showing ${p.nick} again…`;
+  const result = await run('POST', HIDE_PATH, body);
+  hiding = false;
+  if (result.kind === 'unauthorized') return lostKey();
+  if (result.kind === 'retry') {
+    panel.playersMsg.textContent = 'No answer from the server. Press the button again; it sends the same change.';
+    return;
+  }
+  hidePending.done();
+  panel.playersMsg.textContent = result.kind === 'ok' ? (hidden ? `${p.nick} is hidden.` : `${p.nick} is shown again.`) : `Not changed: ${result.error}.`;
+  void refresh();
+}
+
+panel.search.addEventListener('input', showPlayers);
 
 panel.keyInput.value = key ?? '';
 void refresh();

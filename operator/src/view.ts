@@ -3,7 +3,7 @@
 // only while the operator is not editing it. Server text goes in through
 // textContent only, never as markup (I8).
 import type { OpStateResponse } from '@hakaton/contract';
-import type { Settings } from './command';
+import type { OpPlayer, Settings } from './command';
 import { opView, statusText, type OpState } from './logic';
 
 type Doc = Pick<Document, 'createElement'>;
@@ -131,6 +131,13 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
   // hours and winners
   const hours = h(doc, 'div', 'op-hours');
 
+  // players: search and hide (moderation of nicks on the booth screen)
+  const search = h(doc, 'input');
+  search.type = 'search';
+  search.autocomplete = 'off';
+  const players = h(doc, 'div', 'op-players');
+  const playersMsg = h(doc, 'div', 'op-msg');
+
   // checklist
   const list = h(doc, 'ol', 'op-list');
   for (const step of CHECKLIST) list.append(h(doc, 'li', undefined, step));
@@ -160,6 +167,11 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     h(doc, 'h3', undefined, 'Hours and winners'),
     hours,
     h(doc, 'div', 'op-note dim', 'The winner is picked only from rounds the server replayed.'),
+    h(doc, 'h3', undefined, 'Players'),
+    field(doc, 'Search nickname', search),
+    players,
+    h(doc, 'div', 'op-note dim', 'Hides the player everywhere, also after a nickname change.'),
+    playersMsg,
     h(doc, 'h3', undefined, 'How to run'),
     list,
     reset,
@@ -232,7 +244,26 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     );
   }
 
+  /** Rows with a Hide or Unhide button; `onHide` gets the player and the wanted state. */
+  function renderPlayers(list: readonly OpPlayer[], onHide: (p: OpPlayer, hidden: boolean) => void): void {
+    players.replaceChildren(
+      ...list.slice(0, 50).map((p) => {
+        const row = h(doc, 'div', p.hidden ? 'op-player is-hidden' : 'op-player');
+        const info = h(doc, 'div', 'op-pinfo');
+        const name = h(doc, 'b', undefined, p.nick);
+        if (p.hidden) name.append(h(doc, 'i', 'op-tag', 'hidden'));
+        info.append(name, h(doc, 'span', undefined, `${p.runs} ${p.runs === 1 ? 'round' : 'rounds'}${p.best ? ` · best ${p.best.height}` : ''}`));
+        const b = button(doc, p.hidden ? 'Unhide' : 'Hide');
+        b.addEventListener('click', () => onHide(p, !p.hidden));
+        row.append(info, b);
+        return row;
+      }),
+    );
+    if (list.length === 0) players.replaceChildren(h(doc, 'div', 'op-note dim', 'No players.'));
+  }
+
   return {
+    search, playersMsg, renderPlayers,
     keyInput, keyForm, connect, lock, settingsForm, eventName, prizes, diffs, pack, revive: revive.box, bank: bank.box,
     save, saveMsg, reset, confirmRow, cancel, confirm, resetMsg, readForm, fillForm, render,
   };

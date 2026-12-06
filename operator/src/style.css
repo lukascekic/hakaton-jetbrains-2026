@@ -47,3 +47,10 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .op-danger { min-height: 64px; margin-top: 18px; font-size: 17px; letter-spacing: 0.02em; }
 .op-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; padding: 10px; border: 1px solid var(--error); border-radius: 8px; }
 .op-confirm .op-note { grid-column: 1 / -1; margin: 0 0 4px; }
+.op-player { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.op-player .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
+.op-pinfo { display: flex; flex-direction: column; min-width: 0; }
+.op-pinfo b { font-size: 16px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-pinfo span { font-size: 13px; line-height: 1.25; color: var(--dim); }
+.op-player.is-hidden .op-pinfo b { color: var(--dim); text-decoration: line-through; }
+.op-tag { font-style: normal; font-size: 13px; font-weight: 700; color: var(--dim); border: 1px dashed var(--dim); border-radius: 6px; padding: 0 6px; margin-left: 6px; }

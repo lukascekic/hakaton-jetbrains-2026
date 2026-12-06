@@ -27,6 +27,8 @@ function server() {
     resets: [],
     authFail: false,
     bad: false,
+    hides: [],
+    hidden: new Set(),
   };
   const bad = '<img src=x onerror=alert(1)>';
   s.state = () => ({
@@ -63,6 +65,16 @@ async function open(browser, s) {
     if (url.pathname.startsWith('/api/op/')) {
       if (s.authFail || req.headers()['authorization'] !== `Bearer ${OP_KEY}`) {
         return route.fulfill({ status: 401, body: JSON.stringify({ error: 'unauthorized', message: 'x' }), headers: OURS });
+      }
+      if (url.pathname === '/api/op/players') {
+        const players = [['p-1', s.bad ? '<img src=x onerror=alert(1)>' : 'Mika'], ['p-2', 'Troll']].map(([playerId, nick]) => ({ playerId, nick, hidden: s.hidden.has(playerId), runs: 3, best: { height: 900, verify: 'replay' }, bestReplay: 900 }));
+        return route.fulfill({ status: 200, body: JSON.stringify({ players }), headers: OURS });
+      }
+      if (url.pathname === '/api/op/hide' && req.method() === 'POST') {
+        const body = JSON.parse(req.postData() ?? '{}');
+        s.hides.push(body);
+        if (body.hidden) s.hidden.add(body.playerId); else s.hidden.delete(body.playerId);
+        return route.fulfill({ status: 200, body: JSON.stringify(body), headers: OURS });
       }
       if (url.pathname === '/api/op/state') return route.fulfill({ status: 200, body: JSON.stringify(s.state()), headers: OURS });
       if (url.pathname === '/api/op/settings' && req.method() === 'PUT') {
@@ -116,6 +128,12 @@ for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefo
     check((await link.getAttribute('rel'))?.includes('noopener') ?? false, `${name}: the link opens with noopener`);
     // 5. The awake note is on the panel.
     check(await page.getByText('caffeinate -d', { exact: false }).first().isVisible(), `${name}: checklist 5, the keep-awake note is on the panel`);
+    // Hide a player found by search.
+    await page.getByLabel('Search nickname').fill('tro');
+    await page.locator('.op-player', { hasText: 'Troll' }).getByRole('button', { name: 'Hide' }).click();
+    await page.getByText('Troll is hidden.').waitFor({ timeout: 5000 });
+    check(s.hides.length === 1 && s.hides[0].playerId === 'p-2' && s.hides[0].hidden === true && typeof s.hides[0].changeId === 'string', `${name}: Hide sends one command for the player found by search`);
+    check(!(await page.locator('.op-player', { hasText: 'Mika' }).isVisible()), `${name}: search filters the list`);
     // The key never leaves the header.
     const leaked = await page.evaluate((k) => location.href.includes(k) || document.body.innerText.includes(k) || [...document.querySelectorAll('a')].some((a) => a.href.includes(k)), OP_KEY);
     check(!leaked, `${name}: the operator key is not in the address, the text or a link`);

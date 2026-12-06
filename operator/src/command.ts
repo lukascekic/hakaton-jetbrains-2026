@@ -7,6 +7,8 @@ import type { Fetch } from './logic';
 
 export const SETTINGS_PATH = '/api/op/settings';
 export const RESET_PATH = '/api/op/reset';
+export const HIDE_PATH = '/api/op/hide';
+export const PLAYERS_PATH = '/api/op/players';
 export const COMMAND_TIMEOUT_MS = 8000;
 
 export interface Settings {
@@ -113,4 +115,42 @@ export async function sendCommand(fetchFn: Fetch, key: string, method: 'PUT' | '
   } catch {
     return { kind: 'retry' };
   }
+}
+
+export interface OpPlayer {
+  playerId: string;
+  nick: string;
+  hidden: boolean;
+  runs: number;
+  best: { height: number; verify: string } | null;
+}
+
+/** GET /api/op/players, checked field by field; null when the answer does not count. */
+export async function fetchPlayers(fetchFn: Fetch, key: string, signal?: AbortSignal): Promise<OpPlayer[] | 'unauthorized' | null> {
+  try {
+    const res = await fetchFn(PLAYERS_PATH, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store', signal });
+    if (!res.headers.has(HEADER_CONTRACT_VERSION)) return null;
+    if (res.status === 401) return 'unauthorized';
+    if (!res.ok) return null;
+    const body: unknown = await res.json();
+    if (typeof body !== 'object' || body === null || !Array.isArray((body as { players?: unknown }).players)) return null;
+    const out: OpPlayer[] = [];
+    for (const p of (body as { players: unknown[] }).players) {
+      if (typeof p !== 'object' || p === null) return null;
+      const r = p as Record<string, unknown>;
+      if (typeof r.playerId !== 'string' || typeof r.nick !== 'string' || typeof r.hidden !== 'boolean' || !Number.isInteger(r.runs)) return null;
+      const b = r.best as Record<string, unknown> | null | undefined;
+      const best = b && Number.isInteger(b.height) && typeof b.verify === 'string' ? { height: b.height as number, verify: b.verify } : null;
+      out.push({ playerId: r.playerId, nick: r.nick, hidden: r.hidden, runs: r.runs as number, best });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Players whose nick contains the search, case-insensitive; the list order stays. */
+export function filterPlayers(players: readonly OpPlayer[], search: string): OpPlayer[] {
+  const q = search.trim().toLowerCase();
+  return q ? players.filter((p) => p.nick.toLowerCase().includes(q)) : [...players];
 }

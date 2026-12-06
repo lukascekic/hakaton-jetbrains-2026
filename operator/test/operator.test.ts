@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { OpStateResponse } from '@hakaton/contract';
 import { classify, isOpState, opView, pollState, safeHttpUrl, type OpState } from '../src/logic';
-import { Pending, sendCommand, settingsBody, settingsProblem, uuidV4, type Settings } from '../src/command';
+import { fetchPlayers, filterPlayers, Pending, sendCommand, settingsBody, settingsProblem, uuidV4, type Settings } from '../src/command';
 
 // The example from docs/ugovor.md, section 8.
 const SAMPLE: OpStateResponse = {
@@ -170,5 +170,25 @@ describe('commands', () => {
     }, 'secret-op-key', 'POST', '/api/op/reset', { changeId: 'x' });
     expect(url).toBe('/api/op/reset');
     expect(auth).toBe('Bearer secret-op-key');
+  });
+});
+
+describe('players', () => {
+  const list = [
+    { playerId: 'a', nick: 'Mika', hidden: false, runs: 9, best: { height: 1290, verify: 'replay' } },
+    { playerId: 'b', nick: 'Kodee-4821', hidden: true, runs: 1, best: null },
+  ];
+
+  it('search is case-insensitive and keeps the order', () => {
+    expect(filterPlayers(list, 'kodee').map((p) => p.playerId)).toEqual(['b']);
+    expect(filterPlayers(list, '  ').map((p) => p.playerId)).toEqual(['a', 'b']);
+  });
+
+  it('an answer without our header, or with a wrong field, does not count', async () => {
+    expect(await fetchPlayers(async () => new Response('{}', { status: 200 }), 'k')).toBeNull();
+    expect(await fetchPlayers(async () => json({ players: [{ playerId: 1 }] }), 'k')).toBeNull();
+    expect(await fetchPlayers(async () => json({ error: 'unauthorized' }, 401), 'k')).toBe('unauthorized');
+    const ok = await fetchPlayers(async () => json({ players: [{ playerId: 'a', nick: 'Mika', hidden: false, runs: 9, best: { height: 1290, verify: 'replay' }, bestReplay: 1290 }] }), 'k');
+    expect(ok).toEqual([list[0]]);
   });
 });
