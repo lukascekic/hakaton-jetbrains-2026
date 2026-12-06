@@ -57,7 +57,7 @@ export async function loadRound(): Promise<RoundInfo> {
       epoch: 1, hour: 0, variant: 0, seed: 1830492211, simVersion: SIM_VERSION,
       packId: 'kotlin', packHash: '00000000', configHash: '00000000', sig: '0'.repeat(64),
     },
-    config: { difficulty: 2, reviveEnabled: false, bankRequired: false, bankSymbols: 8, sim: { ...configFor(2) } },
+    config: { difficulty: 2, reviveEnabled: false, bankRequired: false, bankSymbols: 10, sim: { ...configFor(2) } },
     pack: {
       formatVersion: 1, packId: 'kotlin', title: 'Kotlin', lang: 'sr',
       pairs: [{ id: 'null-safe-call', enemy: { icon: 'ghost', label: 'null' }, right: { chip: '?.' }, traps: [{ chip: '!!', why: 'NPE' }], fixed: 'user?.name', ask: '?' }],

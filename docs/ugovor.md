@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 2** · 2026-12-06 · task 04 (tri izmene, dnevnik na dnu); pre toga nacrt 5, posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 3** · 2026-12-06 · task 04 (izmene u verzijama 2 i 3, dnevnik na dnu); pre toga nacrt 5, posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -144,13 +144,12 @@ Dve različite izmene važe redom kojim prvi put stignu na server; taj red ne mo
     "difficulty": 2,
     "reviveEnabled": true,
     "bankRequired": true,
-    "bankSymbols": 8,
+    "bankSymbols": 10,
     "sim": { "speedStart": 180, "speedMax": 520 }
   },
   "packUrl": "/content/kotlin.3f9a1c2e.json",
   "hourClosesInSec": 1740,
-  "nick": "Kodee-4821",
-  "lives": [ { "lifeId": "0d9b7f3a-2c44-4e8b-a1f0-5b6c7d8e9f00" } ]
+  "nick": "Kodee-4821"
 }
 ```
 
@@ -160,7 +159,6 @@ Dve različite izmene važe redom kojim prvi put stignu na server; taj red ne mo
 - `configHash` je prvih 8 heksadecimalnih znakova SHA-256 nad `config` zapisanim sa sortiranim ključevima i bez razmaka. `packHash` je isto to nad bajtovima fajla paketa.
 - Server trajno pamti svaki `config` i oblik svakog paketa koji je izdao, u događajima `config_issued` i `pack_seen` (odeljak 12). Opis runde izdaje tek pošto su oba događaja za njegove otiske upisana. Zato rundu sa potpisanim opisom može da ponovi i posle izmene podešavanja, izmene paketa ili restarta.
 - `nick` je nadimak koji server trenutno ima za tog igrača; `null` ako ga još ne poznaje.
-- `lives` su neiskorišćene dozvole `life` tog igrača u tekućem događaju (odeljak 6).
 - Telefon ceo odgovor i paket čuva kod sebe. **Bez mreže koristi poslednji sačuvan odgovor.** Sa istim opisom runde sme da se odigra više rundi; svaka ima svoj `runId`.
 - Ako se `round.simVersion` razlikuje od verzije simulacije na telefonu, telefon pre runde ponovo učita stranicu.
 
@@ -188,7 +186,7 @@ Dve različite izmene važe redom kojim prvi put stignu na server; taj red ne mo
 - `steps`: koliko je koraka simulacija izvršila do kraja runde.
 - `inputs`: potezi kao `[korak, vrsta, vrednost]`, sve celi brojevi. Poređani su po koraku; pri istom koraku važi redosled u nizu. `korak` je od 0 do `steps - 1`.
 - `claim`: visina i otisak završnog stanja kako ih je izračunao telefon. Otisak ima 8 heksadecimalnih znakova.
-- `permit`: postoji samo ako među potezima ima vrsta 3. `kind` je `revive` ili `life`.
+- `permit`: postoji samo ako među potezima ima vrsta 3. `kind` je `revive` (verzija 3: dozvole `life` nema).
 
 | Vrsta | Ime | Vrednost |
 |---|---|---|
@@ -334,35 +332,27 @@ Ovaj odeljak može da se iseče bez promene ostalih: vidi odeljak 13.
 Odgovor 200:
 
 ```json
-{ "bankId": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928", "status": "banked", "runId": "5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f", "onTable": true, "life": { "lifeId": "0d9b7f3a-2c44-4e8b-a1f0-5b6c7d8e9f00" } }
+{ "bankId": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928", "status": "banked", "runId": "5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f", "onTable": true }
 ```
 
-- **Jedna runda se upisuje jednom i donosi najviše jednu dozvolu `life`.** Prvi uspešan upis runde zauvek određuje nagradu.
-- Upis runde koja je već upisana, sa novim `bankId`, dobija 200 sa `"life": null`. Tako izgubljen prvi odgovor i nov pokušaj ne donose drugi život.
-- `life` je `null` i pri prvom upisu ako igrač već ima neiskorišćenu dozvolu `life`.
+- **Jedna runda se upisuje jednom.** Upis donosi samo mesto na tabeli; dodatnog života nema (verzija 3, Lukina odluka u tasku 02). Upis runde koja je već upisana, sa novim `bankId`, dobija 200 i ne menja ništa.
 - `onTable` se računa po pravilima iz odeljka 4.
 
 Greške: 404 `not_found` (nepoznata runda) · 422 `wrong_code`, sa poljem `attemptsLeft` · 422 `not_your_run` · 422 `hour_closed` (upis je stigao na granici sata te runde ili posle nje; odeljak 4) · 422 `old_event` · 429 `rate_limited`.
 
 ### Dozvola za nastavak
 
-Runda sme da se nastavi posle pada samo jednom, i samo uz dozvolu koju je izdao server (I9). Postoje dve:
+Runda sme da se nastavi posle pada samo jednom, i samo uz dozvolu koju je izdao server (I9). Od verzije 3 postoji samo jedna, `revive`, iz oživljavanja regrutom; za nju treba mreža u trenutku pada.
 
-| `kind` | Odakle | Treba li mreža u trenutku pada |
-|---|---|---|
-| `life` | iz upisa na štandu; stoji u `lives` | ne |
-| `revive` | iz oživljavanja regrutom | da |
-
-Telefon u oba slučaja doda potez `[korak pada, 3, 0]` i nastavi rundu. Server dozvolu proverava kad runda stigne.
+Telefon doda potez `[korak pada, 3, 0]` i nastavi rundu. Server dozvolu proverava kad runda stigne.
 
 | Dozvola | Važi ako | Troši se |
 |---|---|---|
-| `life` | pripada tom igraču, iz istog je događaja kao runda, i neiskorišćena je | u događaju koji prihvata rundu |
 | `revive` | oživljavanje je u stanju `ready`, otvoreno je za taj `runId` i taj korak pada | u događaju koji prihvata rundu |
 
 - Prihvatanje runde i potrošnja dozvole su jedan događaj. Druga runda sa istom dozvolom zatiče je potrošenu.
 - **Dozvola koja je jednom stigla do `ready` ne ističe.** Vezana je za svoju rundu i čeka njeno prvo prihvatanje, ma koliko runda kasnila. Rok od 600 s važi samo za put do `ready`.
-- Dozvole pripadaju događaju u kom su nastale. Posle reseta `life` iz starog događaja više ne važi; `lives` u `GET /api/round` nosi samo važeće.
+- Dozvole pripadaju događaju u kom su nastale. Posle reseta dozvola iz starog događaja više ne važi.
 
 ### Oživljavanje regrutom
 
@@ -451,7 +441,7 @@ Ponovljen zahtev koji je prihvaćen pre reseta dobija svoj prvobitni odgovor i p
   "event": { "name": "Hakaton 2026", "prizes": "Kodee za rekord sata" },
   "joinUrl": "https://hakaton.autoservisx.rs/",
   "hour": { "hour": 495922, "label": "10:00–11:00", "closesInSec": 1740 },
-  "bank": { "required": true, "symbols": 8, "code": [3, 0, 5], "changesInSec": 41 },
+  "bank": { "required": true, "symbols": 10, "code": [3, 0, 5], "changesInSec": 41 },
   "tower": [ { "nick": "Kodee-4821", "height": 412 } ],
   "table": [ { "rank": 1, "nick": "Mika", "height": 1290, "verify": "replay" } ],
   "recruiters": [ { "rank": 1, "nick": "Kodee-4821", "count": 3 } ],
@@ -641,7 +631,6 @@ Ključevi u `localStorage`. Jedan vlasnik po ključu.
 | `game.pack.{packHash}` | paket | `client/src/net/` |
 | `game.cmd.{ključ radnje}` | jedna komanda koja čeka: putanja i telo | `client/src/net/` |
 | `game.frozen.{runId}` | runda u toku koja čeka oživljavanje | `client/src/hall/` |
-| `game.life.{lifeId}` | jedna neiskorišćena dozvola `life` | `client/src/hall/` |
 | `game.displayKey` | ključ prikaza | `tablet/` |
 | `game.opKey` | ključ operatera | `operator/` |
 
@@ -663,7 +652,7 @@ Jedna tabela, u koju se samo dodaje (I4):
 | `body` | za komandu telo zahteva; za događaj bez komande sadržaj iz tabele ispod |
 | `outcome` | `{ "status": 200, "body": { … } }`; `null` za događaje bez komande |
 
-**Događaji komandi:** `player_named` · `run_accepted` · `banked` · `revive_opened` · `revive_claimed` · `revive_ready` · `settings_changed` · `event_reset` · `player_hidden`. Prelaz oživljavanja u `used` i potrošnja dozvole `life` stoje u `run_accepted`.
+**Događaji komandi:** `player_named` · `run_accepted` · `banked` · `revive_opened` · `revive_claimed` · `revive_ready` · `settings_changed` · `event_reset` · `player_hidden`. Prelaz oživljavanja u `used` stoji u `run_accepted`.
 
 **Događaji bez komande** imaju `key: null` i `outcome: null`, a u `body` nose ovo:
 
@@ -682,7 +671,7 @@ U primeru je sat 495922 počeo u trenutku `ts` = 1785319200000, a runda je stigl
 
 ```
 {"id":1,"ts":1785319200000,"type":"server_started","key":null,"epoch":1,"body":{"simVersion":1,"verifyMode":"replay"},"outcome":null}
-{"id":2,"ts":1785319201500,"type":"config_issued","key":null,"epoch":1,"body":{"configHash":"b71d04aa","config":{"difficulty":2,"reviveEnabled":true,"bankRequired":true,"bankSymbols":8,"sim":{"speedStart":180,"speedMax":520}}},"outcome":null}
+{"id":2,"ts":1785319201500,"type":"config_issued","key":null,"epoch":1,"body":{"configHash":"b71d04aa","config":{"difficulty":2,"reviveEnabled":true,"bankRequired":true,"bankSymbols":10,"sim":{"speedStart":180,"speedMax":520}}},"outcome":null}
 {"id":3,"ts":1785319201501,"type":"pack_seen","key":null,"epoch":1,"body":{"packId":"kotlin","packHash":"3f9a1c2e","shape":{"trapsPerPair":[1]}},"outcome":null}
 {"id":4,"ts":1785319242113,"type":"run_accepted","key":"run:5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","epoch":1,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","playerId":"a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10","nick":"Kodee-4821","round":{"epoch":1,"hour":495922,"variant":0,"seed":1830492211,"simVersion":1,"packId":"kotlin","packHash":"3f9a1c2e","configHash":"b71d04aa","sig":"9c1f0a…"},"steps":4980,"inputs":[[0,1,512],[37,1,640]],"claim":{"height":842,"hash":"5d41402a"}},"outcome":{"status":200,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","status":"accepted","height":842,"verify":"replay","mismatch":false,"permitUsed":false,"epoch":1,"hour":495922,"onTable":false,"why":"needs_bank"}}}
 ```
@@ -692,7 +681,7 @@ Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod, redosled, 
 **`GET /healthz`** ne traži ključ:
 
 ```json
-{ "ok": true, "simVersion": 1, "contractVersion": 2, "commit": "3f8893d", "startedSecAgo": 512, "events": 2210 }
+{ "ok": true, "simVersion": 1, "contractVersion": 3, "commit": "3f8893d", "startedSecAgo": 512, "events": 2210 }
 ```
 
 `commit` (verzija 2) je doslovno vrednost promenljive `APP_VERSION`, koju image dobija pri gradnji (`--build-arg VERSION=`). Alat za objavu iz taska 03 prihvata novu verziju tek kad javna adresa vrati baš taj `commit`.
@@ -718,7 +707,7 @@ Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod, redosled, 
 
 - Šta znače vrednosti poteza MOVE i brojevi moći.
 - Šta je tačno visina koju igrač vidi.
-- Koliko sličica ima kod za upis (`bankSymbols`) i koje su.
+- Kod za upis: odgovoreno u verziji 3. Tri cifre od 0 do 9, `bankSymbols` je 10.
 - Skup imena sličica za pakete, i koliko parova paket treba da ima.
 
 Nijedan odgovor ne menja oblik poruka u ovom fajlu.
@@ -731,5 +720,6 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | 1, nacrt 2 | 2026-12-06 | Posle falsifier-a: sačuvan ishod se vraća pre provera po trenutnim pravilima · runda sa starom verzijom, od pre reseta ili zakasnela se potvrđuje · način provere se pamti uz rundu · 408 se ponavlja; računa se samo odgovor sa našim zaglavljem · jedan ključ po komandi na telefonu · 6000 poteza i 128 KB |
 | 1, nacrt 3 | 2026-12-06 | Posle prvog kruga pregleda: ključ radnje sadrži vrstu komande · promena nadimka ima `changeId`, a runde i položaji više ne menjaju nadimak · `restore`, `shapeOf`, `PackShape` i `View` u interfejsu simulacije · izvoz je NDJSON, sa primerom · pravila za tabelu sata, izjednačenje i rekord · tabela „šta server radi sa rundom"; `verify` ima i vrednost `none`; `why` ima `old_version` i `permit_invalid` · pristup se proverava pre sačuvanog ishoda · dozvola u stanju `ready` ne ističe · jedna runda donosi najviše jedan život · otvaranje oživljavanja nosi opis runde · sakrivanje po `playerId`; `GET /api/op/players` · poreklo svakog polja statistike · adresa u primerima nije goli domen; `Cache-Control: no-store` |
 | 1, nacrt 4 | 2026-12-06 | Posle drugog kruga pregleda: sadržaj događaja `config_issued`, `pack_seen` i `hour_final`, sa primerima u izvozu; vreme u primeru usklađeno sa satom · ocena runde je odvojena od mesta na tabeli · tabela je konačna 120 s posle kraja sata; dobitnik sata se bira samo među ponovljenim rundama i pamti se · `verify` uz `me` i u panelu; `hours` u stanju panela · vrsta poteza se tumači samo za rundu iste verzije · reset završava oživljavanja u stanjima `open` i `claimed` · identitet se pravi pod bravom · promene nadimka važe redom prijema |
+| 3 | 2026-12-06 | Task 04, po Lukinoj odluci u tasku 02 (oko 04:05 i 04:08; `decisions.md`, „Bez dodatnog života; kod za upis su cifre"): nema dodatnog života, pa nema `lives`, dozvole `life`, polja `life` u odgovoru na upis ni ključa `game.life.*`; nastavak posle pada samo uz oživljavanje · `bankSymbols` je 10, kod su tri cifre |
 | 2 | 2026-12-06 | Task 04, Lukina odluka B (03:34): `/healthz` vraća `commit` · stranice nose `no-cache`, a fajlovi pod `/assets/` otisak u imenu · snimač upisuje najviše jedan MOVE na šest koraka; runda na granici ima `alive: true`. Uz to: zaglavlja i na `/healthz`; nadimak „slova" znači latinicu sa našim slovima i ćirilicu (`contract/`, `NICK_PATTERN`) |
 | 1, nacrt 5 | 2026-12-06 | Posle trećeg kruga pregleda: jedna granica sata za rundu, upis i dobitnika, sa strogim poređenjem; `hour_final` se upisuje pre prve radnje na granici ili posle nje · sakrivanje posle granice ne menja dobitnika · izjednačenje za `me` i `best` · telefon bez brave browsera se ne javlja kao regrut · rezervni režim je na spisku onoga što sme da se iseče |
