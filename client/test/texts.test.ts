@@ -1,6 +1,6 @@
 import type { RunResponse } from '@hakaton/contract';
 import { describe, expect, it } from 'vitest';
-import { reloadsAfter, runStateLines } from '../src/ui/texts';
+import { bankedLines, reloadsAfter, runStateLines } from '../src/ui/texts';
 
 const runId = '5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f';
 const response = (why: RunResponse['why']): RunResponse => ({
@@ -8,19 +8,20 @@ const response = (why: RunResponse['why']): RunResponse => ({
   permitUsed: false, epoch: 1, hour: 495922, onTable: why === null, why,
 });
 
-describe('what the player reads (ugovor, section 4)', () => {
+// The UI is in English: docs/dizajn.md, section 4, has the table of these texts.
+describe('what the player reads (dizajn, section 4; ugovor, section 4)', () => {
   it('saved and memory', () => {
-    expect(runStateLines({ kind: 'saved', runId })).toEqual(['Sačuvano na telefonu, šalje se']);
-    expect(runStateLines({ kind: 'memory', runId })).toEqual(['Ne zatvaraj stranicu dok se rezultat ne pošalje']);
+    expect(runStateLines({ kind: 'saved', runId })).toEqual(['Saved on this phone, sending']);
+    expect(runStateLines({ kind: 'memory', runId })).toEqual(['Keep this page open until your score is sent']);
   });
 
   it('accepted carries the height from the response, and the text for why', () => {
-    expect(runStateLines({ kind: 'accepted', runId, response: response(null) })).toEqual(['Upisano: 842']);
-    expect(runStateLines({ kind: 'accepted', runId, response: response('needs_bank') })).toEqual(['Upisano: 842', 'Unesi kod sa štanda']);
-    expect(runStateLines({ kind: 'accepted', runId, response: response('late') })[1]).toBe('Tabela za taj sat je zatvorena');
-    expect(runStateLines({ kind: 'accepted', runId, response: response('old_event') })[1]).toBe('Ovaj događaj je završen');
-    expect(runStateLines({ kind: 'accepted', runId, response: response('old_version') })[1]).toBe('Igra je ažurirana, pa ova runda nije na tabeli');
-    expect(runStateLines({ kind: 'accepted', runId, response: response('permit_invalid') })[1]).toBe('Nastavak nije važio, pa ova runda nije na tabeli');
+    expect(runStateLines({ kind: 'accepted', runId, response: response(null) })).toEqual(['Saved: 842']);
+    expect(runStateLines({ kind: 'accepted', runId, response: response('needs_bank') })).toEqual(['Saved: 842', "Enter the booth code to get on this hour's table"]);
+    expect(runStateLines({ kind: 'accepted', runId, response: response('late') })[1]).toBe("This hour's table is closed");
+    expect(runStateLines({ kind: 'accepted', runId, response: response('old_event') })[1]).toBe('This event has ended');
+    expect(runStateLines({ kind: 'accepted', runId, response: response('old_version') })[1]).toBe('The game was updated, so this round is not on the table');
+    expect(runStateLines({ kind: 'accepted', runId, response: response('permit_invalid') })[1]).toBe('The continue was not valid, so this round is not on the table');
   });
 
   it('only old_version reloads the page', () => {
@@ -30,7 +31,24 @@ describe('what the player reads (ugovor, section 4)', () => {
   });
 
   it('a refusal shows a text by its code, also for an unknown code', () => {
-    expect(runStateLines({ kind: 'rejected', runId, error: 'impossible' })[0]).toMatch(/nije moguća/);
+    expect(runStateLines({ kind: 'rejected', runId, error: 'impossible' })[0]).toMatch(/not possible/);
     expect(runStateLines({ kind: 'rejected', runId, error: 'something_new' })[0]).toContain('something_new');
+  });
+
+  it('after the booth code: on the table, or entered without a place', () => {
+    expect(bankedLines(842, true)).toEqual(['Saved: 842', "You are on this hour's table"]);
+    expect(bankedLines(842, false)[0]).toBe('Saved: 842');
+    expect(bankedLines(842, false)[1]).toMatch(/not on the table/);
+  });
+
+  it('no text is left in Serbian', () => {
+    const all = [
+      ...runStateLines({ kind: 'saved', runId }), ...runStateLines({ kind: 'memory', runId }),
+      ...(['needs_bank', 'late', 'old_event', 'old_version', 'permit_invalid'] as const).flatMap((w) => runStateLines({ kind: 'accepted', runId, response: response(w) })),
+      ...['invalid', 'id_conflict', 'too_large', 'bad_signature', 'impossible', 'rate_limited', 'not_found', 'x'].flatMap((e) => runStateLines({ kind: 'rejected', runId, error: e })),
+      ...bankedLines(1, true), ...bankedLines(1, false),
+    ];
+    for (const text of all) expect(text).toMatch(/^[\x20-\x7e]+$/);
+    expect(all.join(' ')).not.toMatch(/\b(runda|upisan|tabela|igra|nije|kod sa)\b/i);
   });
 });
