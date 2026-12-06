@@ -9,7 +9,7 @@
 // 15 s of protection, the IDE bulb, Air stairs and CONTINUE after a fall.
 import tuning from '../../design/tuning.json' with { type: 'json' };
 
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
 
 export type Input = readonly [step: number, kind: number, value: number];
 export interface RoundRef { seed: number; simVersion: number }
@@ -551,6 +551,14 @@ function trigger(s: RunState, row: Row, lineY: number): void {
     p.state = i === pos ? (right ? 'right' : 'wrong') : 'faded';
   });
   s.y = lineY;
+  // The exit above the chosen plate counts as the highest platform touched: a
+  // grace return never goes back under a used row, where no jump reaches it.
+  const exitY = row.y + c.band + c.exitAbove;
+  if (exitY >= s.touchY) {
+    const exitW = platWidth(c, exitY);
+    s.touchY = exitY;
+    s.touchX = plate.x + ((plate.w - exitW) >> 1) + (exitW >> 1);
+  }
   if (right) {
     s.vy = c.launch;
     s.correct += 1;
@@ -678,6 +686,14 @@ export function createRun(round: RoundRef, shape: PackShape, config: SimConfig):
   return s;
 }
 
+/**
+ * Which of two platforms at the same height the feet take: an Air stair first,
+ * then any other real platform, an invented stair last.
+ */
+function landRank(p: Plat): number {
+  return p.kind === 'fake' ? 0 : p.kind === 'stair' ? 2 : 1;
+}
+
 function land(s: RunState, p: Plat): void {
   const c = s.cfg;
   if (p.kind === 'fake') {
@@ -705,15 +721,66 @@ function end(s: RunState): void {
   emit(s, 'fell');
 }
 
+/**
+ * The first 15 s: a fall puts Kodee back on the highest platform he touched,
+ * standing there until the next MOVE. If that platform is gone (an Air start
+ * took it), he goes to the highest real platform below it, nearest to where
+ * it stood; if there is none, onto a safe platform at its height.
+ */
+function graceReturn(s: RunState): void {
+  const c = s.cfg;
+  let x = clamp(s.touchX, c.minX, c.maxX);
+  let y = s.touchY;
+  let best: Plat | null = null;
+  let bestD = 0;
+  for (const p of s.platforms) {
+    if (p.gone || p.kind === 'fake' || p.y > y) continue;
+    const d = Math.abs(clamp(x, p.x, p.x + p.w) - x);
+    if (best === null || p.y > best.y || (p.y === best.y && d < bestD)) {
+      best = p;
+      bestD = d;
+    }
+  }
+  if (best === null) {
+    addSafe(s, x, y);
+  } else {
+    y = best.y;
+    if (bestD >= c.feetReach) x = clamp(best.x + (best.w >> 1), c.minX, c.maxX);
+  }
+  s.x = x;
+  s.targetX = x;
+  s.y = y;
+  s.vy = c.jumpVel;
+  s.anchorY = y;
+  s.touchY = y;
+  s.touchX = x;
+  if (s.swarmOn && s.swarmY > s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
+  emit(s, 'land');
+}
+
+/** A safe platform (CONTINUE width) centred on x at height y. */
+function addSafe(s: RunState, x: number, y: number): void {
+  const c = s.cfg;
+  const left = clamp(x - (c.safeW >> 1), 0, c.worldW - c.safeW);
+  addPlat(s, left, y, c.safeW, 'continue');
+  sortPlats(s);
+}
+
 function applyContinue(s: RunState): void {
   const c = s.cfg;
   s.continueUsed = true;
   s.alive = true;
   s.fellAtStep = null;
+  // Kodee continues from the height of the fall. Under the exits of a used
+  // gate row no jump reaches them any more (the row works once), so there he
+  // continues from the height of those exits.
+  for (const r of s.rows) {
+    const exitY = r.y + c.band + c.exitAbove;
+    if (r.triggered && s.y < exitY) s.y = exitY;
+  }
   const half = c.safeW >> 1;
   const x = clamp(s.x - half, 0, c.worldW - c.safeW);
-  addPlat(s, x, s.y, c.safeW, 'continue');
-  sortPlats(s);
+  addSafe(s, s.x, s.y);
   s.vy = c.jumpVel;
   s.anchorY = s.y;
   s.touchY = s.y;
@@ -760,7 +827,7 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void {
     for (const p of s.platforms) {
       if (p.gone || prevY < p.y || s.y > p.y) continue;
       if (s.x + c.feetReach <= p.x || s.x - c.feetReach >= p.x + p.w) continue;
-      if (hit === null || p.y > hit.y) hit = p;
+      if (hit === null || p.y > hit.y || (p.y === hit.y && landRank(p) > landRank(hit))) hit = p;
     }
     if (hit !== null) land(s, hit);
   } else if (s.pending !== null) {
@@ -790,13 +857,7 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void {
   const inGrace = k < c.graceSteps;
   if (s.y < s.anchorY - c.fallDepth) {
     if (inGrace) {
-      // The first 15 s: back to the highest platform Kodee touched.
-      s.x = clamp(s.touchX, c.minX, c.maxX);
-      s.y = s.touchY;
-      s.vy = c.jumpVel;
-      s.anchorY = s.touchY;
-      if (s.swarmOn && s.swarmY > s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
-      emit(s, 'land');
+      graceReturn(s);
     } else {
       end(s);
     }
@@ -848,8 +909,10 @@ export function view(run: Run): View {
   const pending = s.pending;
   let swarm: ViewSwarm | null = null;
   if (s.swarmOn) {
-    const elapsed = s.step - c.swarmStart;
-    swarm = { y: s.swarmY, speed: s.swarmSpeed, nextStepIn: s.swarmSpeed >= c.swarmMax ? 0 : c.swarmEvery - (elapsed % c.swarmEvery) };
+    // The next step to run is s.step; the speed rises in a step k with
+    // (k - swarmStart) a multiple of swarmEvery. 1 = the next step speeds up.
+    const since = (s.step - c.swarmStart) % c.swarmEvery;
+    swarm = { y: s.swarmY, speed: s.swarmSpeed, nextStepIn: s.swarmSpeed >= c.swarmMax ? 0 : since === 0 ? 1 : c.swarmEvery - since + 1 };
   }
   return {
     step: s.step,
