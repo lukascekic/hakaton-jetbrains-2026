@@ -1,0 +1,118 @@
+{
+  "formatVersion": 1,
+  "about": "Starting values for the simulation, not measured ones. Every value is an integer in design units and converts to simulation units without a remainder. sim/ configFor(difficulty) is built from this file: the shared blocks plus one entry of 'difficulty'. Checked by design/check-tuning.mjs. Explained in docs/dizajn.md, section 1.",
+  "units": {
+    "length": "px of a world that is 360 px wide; simulation units = px * 256",
+    "time": "ms, always a multiple of 50; steps = ms * 3 / 50",
+    "speed": "px/s, always a multiple of 15; units per step = speed * 64 / 15",
+    "accel": "px/s^2, always a multiple of 225; units per step^2 = accel * 16 / 225",
+    "subpixel": 256,
+    "stepsPerSecond": 60
+  },
+  "world": {
+    "widthPx": 360,
+    "linePx": 12,
+    "moveRange": 1024,
+    "anchorBelowPx": 240
+  },
+  "kodee": {
+    "widthPx": 40,
+    "heightPx": 44,
+    "feetWidthPx": 28,
+    "jumpSpeed": 720,
+    "gravity": 1800,
+    "maxFallSpeed": 1080,
+    "steerSpeed": 900,
+    "landForgivePx": 6
+  },
+  "platforms": {
+    "thicknessPx": 12,
+    "widthStartPx": 72,
+    "widthEndPx": 52,
+    "gapStartPx": 56,
+    "gapEndPx": 104,
+    "rampOverPx": 6000,
+    "maxSidewaysPx": 200,
+    "extraPlatformPct": 30
+  },
+  "gates": {
+    "firstAtPx": 600,
+    "everyPx": 840,
+    "thicknessPx": 44,
+    "marginPx": 8,
+    "twoWidthPx": 164,
+    "twoGapPx": 16,
+    "threeWidthPx": 108,
+    "threeGapPx": 10,
+    "launchSpeed": 1260,
+    "enemyAbovePx": 150,
+    "announceAtPx": 600,
+    "pairsPerRound": 4
+  },
+  "swarm": {
+    "leashPx": 320,
+    "wrongGateJumpPx": 96,
+    "speedStepUp": 15,
+    "speedMax": 360
+  },
+  "ide": {
+    "hintRowsOnUnlock": 3,
+    "hintRowsAfterWrong": 1
+  },
+  "air": {
+    "durationMs": 5000,
+    "stairEveryPx": 168,
+    "stairWidthPx": 96,
+    "stairJumpSpeed": 900,
+    "fakeOneIn": 5,
+    "noGateAfterPx": 600
+  },
+  "grace": {
+    "ms": 15000
+  },
+  "continue": {
+    "safeWidthPx": 200,
+    "graceMs": 2000
+  },
+  "difficulty": {
+    "1": {
+      "label": "Easy",
+      "swarmStartMs": 20000,
+      "swarmStartSpeed": 30,
+      "swarmStepEveryMs": 15000,
+      "threeGatesFromRow": 0,
+      "ideAtCorrect": 1,
+      "airAtCorrect": 2,
+      "airEveryCorrect": 3
+    },
+    "2": {
+      "label": "Normal",
+      "swarmStartMs": 15000,
+      "swarmStartSpeed": 45,
+      "swarmStepEveryMs": 10000,
+      "threeGatesFromRow": 5,
+      "ideAtCorrect": 2,
+      "airAtCorrect": 4,
+      "airEveryCorrect": 3
+    },
+    "3": {
+      "label": "Hard",
+      "swarmStartMs": 10000,
+      "swarmStartSpeed": 60,
+      "swarmStepEveryMs": 8000,
+      "threeGatesFromRow": 3,
+      "ideAtCorrect": 2,
+      "airAtCorrect": 5,
+      "airEveryCorrect": 4
+    }
+  },
+  "display": {
+    "chipFontPx": 26,
+    "chipMaxChars": 6,
+    "enemyLabelFontPx": 22,
+    "enemyLabelMaxChars": 12,
+    "fixedMaxChars": 24,
+    "minViewHeightPx": 528,
+    "hudHeightPx": 40
+  }
+}
