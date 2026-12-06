@@ -1,11 +1,11 @@
 // Admin sign-in, admins and iPad links (task 10, contract v5, section 8),
 // through app.fastify.inject, with a fake Google token endpoint and no network.
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PENDING, PENDING_MS, SESSION_MS } from '../src/access';
 import { buildApp } from '../src/app';
 import { DEV_OWNER_EMAIL, readEnv } from '../src/env';
@@ -466,5 +466,44 @@ describe('review 10 A1 — the machine view shows the winner hour_final will rec
     // Same winner before the write (machine, computed) and after it (stored), whatever the rules make it.
     expect(seen.winner).toEqual(shown);
     expect(admin.hours.find((h: { hour: number }) => h.hour === hour).winner).toEqual(shown);
+  });
+});
+
+describe('review 10 B — privacy across errors and backup restore', () => {
+  // Review 10, B1 and B2: risk accepted by kaludev for the submission ("samo blockere"); kept as the reproduction for the fix.
+  it.skip('does not record callback query values in the application log', async () => {
+    const m = makeApp();
+    const marker = 'review-b-private-marker';
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await call(m, 'GET', `/api/op/callback?error=${marker}`, {});
+      expect(response.headers.location).toBe('/operator/#login=denied');
+      expect(log.mock.calls.flat().join(' ')).not.toContain(marker);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it.skip('keeps previously revoked access out of a restored backup', async () => {
+    const m = makeApp();
+    const owner = m.app.access.newSession(OWNER, m.clock.t);
+    const email = 'backup-review@gmail.com';
+    await call(m, 'POST', '/api/op/admins', asAdmin(owner), { email });
+    const member = sessionOf(await signIn(m, good(email, 'sub-backup-review')))!;
+    const link = (await call(m, 'POST', '/api/op/links', asAdmin(owner), { label: 'Backup review' })).json();
+    const tabletHeaders = { 'x-display-key': new URL(link.url).hash.slice(3) };
+    const snapshot = mkdtempSync(join(tmpdir(), 'hakaton-access-snapshot-'));
+    dirs.push(snapshot);
+    copyFileSync(join(m.dir, 'events.sqlite'), join(snapshot, 'events.sqlite'));
+
+    expect((await call(m, 'POST', '/api/op/admins/remove', asAdmin(owner), { email })).statusCode).toBe(200);
+    expect((await call(m, 'POST', '/api/op/links/revoke', asAdmin(owner), { id: link.id })).statusCode).toBe(200);
+    expect((await call(m, 'GET', '/api/op/state', asAdmin(member))).statusCode).toBe(401);
+    expect((await call(m, 'GET', '/api/tablet', tabletHeaders)).statusCode).toBe(401);
+
+    // restore-data replaces the entire file before restarting the same image.
+    const restored = makeApp({ dir: snapshot, clock: m.clock });
+    expect.soft((await call(restored, 'GET', '/api/op/state', asAdmin(member))).statusCode).toBe(401);
+    expect.soft((await call(restored, 'GET', '/api/tablet', tabletHeaders)).statusCode).toBe(401);
   });
 });
