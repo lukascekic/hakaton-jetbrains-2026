@@ -49,8 +49,11 @@ function buildPatterns() {
     { name: 'token-in-url', re: /[#?&](?:t|token|access_token|key|api_key|apikey|secret)=([A-Za-z0-9._~-]{16,})/ },
     // A header or field whose name ends in token, key or secret, followed by
     // a long value that contains a digit (so property paths do not match).
-    // No "/" in the value: a file path after such a word is not a secret.
+    // No "/" in the value: a file path after such a generic word is not a secret.
     { name: 'token-field', re: /\b[A-Za-z-]*(?:token|api-key|apikey|secret)["']?\s*[:=]\s*["']?(?=[A-Za-z0-9._~+-]*\d)([A-Za-z0-9._~+-]{16,})(?![A-Za-z0-9._~+/-])/i },
+    // A known header that carries a credential: "Name: value", with the whole
+    // Base64 alphabet, "/" and "=" included.
+    { name: 'token-header', re: /\b(?:x-probe-token|x-api-key|x-auth-token|api-key|x-[a-z-]*-token)\s*:\s*([A-Za-z0-9._~+/=-]{16,})/i },
     // A URL that carries user and password before the host; the password
     // part must look like a value, and a few documentation words are skipped.
     { name: 'url-with-password', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`<>{}$]+:(?!(?:password|passwd|secret|changeme|example|placeholder)@)[^\s@/'"`<>{}$*.]{6,}@[A-Za-z0-9.-]+/ },
@@ -174,6 +177,7 @@ function selfTest(patterns) {
     'url-with-password': 'postgres' + '://user:' + fill(12, 'p') + '@db.internal/app',
     'token-in-url': 'https://example.rs/#' + 't=' + fill(32, '5'),
     'token-field': 'X-Probe-' + 'Token: ' + fill(31, 'c') + '7',
+    'token-header': 'X-Api-' + 'Key: ' + 'ab12/cd34+ef56/gh78==',
   };
   for (const name of envNames()) planted[`env:${name}`] = `${name}=` + fill(16, 'k');
 

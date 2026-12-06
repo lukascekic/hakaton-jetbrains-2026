@@ -36,14 +36,16 @@ services:
         max-file: "3"
 
   # Copies the data every five minutes. No network at all; it shares only the
-  # data volume with the game. The script is deploy/backup/backup.js.
+  # data volume with the game. The script is deploy/backup/backup.js; on the
+  # server it is tools/backup.js. A folder is mounted, never a single file, so
+  # that a deploy can replace the script by rename.
   backup:
     image: node:22.23.5-alpine
     container_name: hakaton-backup
     init: true
     restart: unless-stopped
     user: node
-    command: ["node", "/backup.js"]
+    command: ["node", "/tools/backup.js"]
     environment:
       DATA_DIR: /data
       BACKUP_DIR: /backups
@@ -52,7 +54,7 @@ services:
     volumes:
       - hakaton-data:/data
       - ./backups:/backups
-      - ./backup.js:/backup.js:ro
+      - ./tools:/tools:ro
     network_mode: none
     mem_limit: 128m
     cpus: 0.25

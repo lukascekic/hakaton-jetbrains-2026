@@ -51,36 +51,44 @@ export async function lock(remote, what) {
 
 export const unlock = (remote) => remote.run(`rm -rf '${remote.dir}/state/lock'`);
 
-// Files that a running container has mounted one by one. They are replaced
-// in place, keeping the inode the container sees; the others by rename.
-const MOUNTED_SINGLY = new Set(['backup.js']);
 const sha256 = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
 
 // Copies our files to the server. Call only while holding the lock.
 // Each file is first sent next to its live copy as <name>.new and checked by
-// SHA-256; only when all of them arrived whole are they put in place, in one
-// command on the server. A transfer cut short leaves the files in use as they
-// were, so status, rollback and the next deploy still work.
+// SHA-256; only when all of them arrived whole are they put in place, each by
+// one rename. A rename cannot leave half a file: whatever stops the run, every
+// file in use is either the complete old one or the complete new one. No file
+// is mounted into a container on its own (only folders are), so a rename is
+// seen by the containers. Status, rollback and the next deploy keep working.
 export async function ship(remote, files) {
   const dir = remote.dir;
+  const folders = [...new Set(files.map(([name]) => path.posix.dirname(name)).filter((d) => d !== '.'))];
+  if (folders.length) await remote.run(folders.map((d) => `mkdir -p '${dir}/${d}'`).join(' && '));
+  const cleanup = () => remote.run(files.map(([name]) => `rm -f '${dir}/${name}.new'`).join('; '));
   for (const [name, content] of files) {
     // Dry run only: send half of one file, as when the connection drops.
     const body = local && process.env.HAKATON_TEST_SHIP_TRUNCATE === name ? content.subarray(0, Math.floor(content.length / 2)) : content;
     const res = await remote.run(`cat > '${dir}/${name}.new'`, { input: body });
-    if (res.code !== 0) throw new Error(`could not send ${name} to the server: ${res.out}`);
+    if (res.code !== 0) {
+      await cleanup();
+      throw new Error(`could not send ${name} to the server: ${res.out}`);
+    }
   }
   const sums = await remote.run(files.map(([name]) => `(sha256sum '${dir}/${name}.new' 2>/dev/null || shasum -a 256 '${dir}/${name}.new') | cut -d' ' -f1`).join('; '));
   const got = sums.out.split(/\s+/);
   const broken = files.filter(([, content], i) => got[i] !== sha256(content)).map(([name]) => name);
   if (sums.code !== 0 || broken.length) {
-    await remote.run(files.map(([name]) => `rm -f '${dir}/${name}.new'`).join('; '));
+    await cleanup();
     throw new Error(`${broken.join(', ') || 'the files'} did not arrive intact. The files in use on the server were not touched. Nothing was changed.`);
   }
-  const install = files.map(([name]) => (MOUNTED_SINGLY.has(name)
-    ? `cat '${dir}/${name}.new' > '${dir}/${name}' && rm '${dir}/${name}.new'`
-    : `mv '${dir}/${name}.new' '${dir}/${name}'`)).join(' && ');
-  const installed = await remote.run(install);
-  if (installed.code !== 0) throw new Error(`could not put the new files in place: ${installed.out}`);
+  const renames = files.map(([name]) => `mv '${dir}/${name}.new' '${dir}/${name}'`);
+  // Dry run only: stop after the first rename, as when the connection drops there.
+  if (local && process.env.HAKATON_TEST_FAIL_INSTALL_AFTER_FIRST) renames.splice(1, 0, 'exit 7');
+  const installed = await remote.run(renames.join(' && '));
+  if (installed.code !== 0) {
+    await cleanup();
+    throw new Error(`could not put all new files in place (${installed.out || `exit ${installed.code}`}). Each file in use is complete, old or new; no version was changed. Run the deploy again.`);
+  }
   const prepared = await remote.tool('prepare-backups');
   if (prepared.code !== 0) throw new Error(`could not prepare the backups folder: ${prepared.out}`);
 }
@@ -134,7 +142,9 @@ export function unknownRecord(tag) {
     '  It finds out what was recorded and brings the server to a checked version either way.';
 }
 
-// The three checks. Returns { ok, failed: [names], seen: {...} }.
+let checkThrownOnce = false;
+
+// The three checks. Returns { ok, failed: [names], seen: {...} }. Never throws.
 export async function verify(remote, tag, spec, { waitMs = 60000, listText } = {}) {
   const failed = [];
   const seen = { path: spec.healthPath };
@@ -161,8 +171,19 @@ export async function verify(remote, tag, spec, { waitMs = 60000, listText } = {
   }
   if (!ready) failed.push('health');
 
-  // 3. Everything that was on the server before us still works.
-  const existing = await checkExisting({ listText });
+  // 3. Everything that was on the server before us still works. A check that
+  // stops with an error is a failed check: verify itself never throws.
+  let existing;
+  try {
+    // Dry run only: the first check of this run stops with an error.
+    if (local && process.env.HAKATON_TEST_THROW_IN_CHECK_ONCE && !checkThrownOnce) {
+      checkThrownOnce = true;
+      throw new Error('the check was made to stop by the dry run');
+    }
+    existing = await checkExisting({ listText });
+  } catch (err) {
+    existing = { passed: false, lines: [`FAIL: the check of the existing services stopped with an error: ${err.message}`] };
+  }
   seen.existing = existing.passed ? 'pass' : 'FAIL';
   // Drill switch for checkpoint K2: pretend this check failed.
   const forced = process.env.HAKATON_FORCE_FAIL === 'existing';

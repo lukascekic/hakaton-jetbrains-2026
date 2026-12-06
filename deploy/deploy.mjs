@@ -80,8 +80,8 @@ try {
   await ship(remote, [
     ['remote.sh', fromCommit('remote.sh')],
     ['compose.yml', fromCommit('compose.yml')],
-    ['backup.js', fromCommit('backup/backup.js')],
-    ['inspect.js', fromCommit('backup/inspect.js')],
+    ['tools/backup.js', fromCommit('backup/backup.js')],
+    ['tools/inspect.js', fromCommit('backup/inspect.js')],
   ]);
 
   const reserve = await remote.tool(`reserve ${config.minFreeDiskGb} ${config.minAvailableMemoryMb}`);
@@ -112,13 +112,15 @@ try {
   if (current === tag) {
     // The accepted version is asked for again. Do not trust the record alone:
     // after an interrupted run the server may serve something else.
+    // Until the checks say otherwise the server may run something else, so any
+    // error from here on ends with the way back or a held lock.
+    switched = true;
     const accepted = (await recordedSpec(remote, current)) || specOf(config);
     const now = await verify(remote, current, accepted, { waitMs: 10000, listText });
     if (now.ok) {
       say(`${tag} is already the current version and passes its checks. Nothing to do.`);
     } else {
       say(`${tag} is the accepted version, but the server does not pass its checks with it:\n${describe(now, tag)}`);
-      switched = true;
       if (await goBack('the server did not run the accepted version')) say(`\nRECONCILED: the server runs ${tag} again and passes its checks.`);
     }
   } else {

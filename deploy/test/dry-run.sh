@@ -40,6 +40,8 @@ sum()     { shasum -a 256 "$1" | cut -d' ' -f1; }
 deploy aaa1111; expect "first deploy is accepted" 0 $? "DEPLOYED aaa1111"
 is aaa1111 "" && ok "current and public version are aaa1111" || bad "state after first deploy"
 [ -f "$W/srv/remote.sh" ] && [ ! -e /srv/hakaton/remote.sh ] && ok "the dry run wrote only into its own temporary folder" || bad "where the dry run wrote"
+[ -f "$W/srv/tools/backup.js" ] && [ -f "$W/srv/tools/inspect.js" ] && grep -q "./tools:/tools:ro" "$W/srv/compose.yml" && ! grep -q "backup.js:/" "$W/srv/compose.yml" \
+  && ok "scripts live in a mounted folder; no single file is mounted" || bad "tools folder on the server"
 
 curl -s -m 3 -X POST -H 'X-Probe-Token: test' -d '{"value":777}' "$HAKATON_BASE_URL/number" > /dev/null
 DATA_DIR="$W/docker/data" BACKUP_DIR="$W/srv/backups" node deploy/backup/backup.js --once > /dev/null 2>&1
@@ -89,6 +91,14 @@ expect "a file that does not arrive whole stops the deploy before anything chang
 node deploy/status.mjs > "$W/out" 2>&1; expect "status still works after a cut transfer" 0 $? "current:   kkk1111"
 is kkk1111 iii9999 && ok "versions unchanged after a cut transfer" || bad "state after a cut transfer"
 
+# Confirm round 3, D2: the connection drops between the renames that put the files in place.
+export HAKATON_TEST_FAIL_INSTALL_AFTER_FIRST=1; deploy mmm3333; code=$?; unset HAKATON_TEST_FAIL_INSTALL_AFTER_FIRST
+expect "a stop between the renames is reported and changes no version" 1 $code "could not put all new files in place"
+sh -n "$W/srv/remote.sh" && node --check "$W/srv/tools/backup.js" && node --check "$W/srv/tools/inspect.js" && ! ls "$W/srv"/*.new "$W/srv"/tools/*.new > /dev/null 2>&1 \
+  && ok "every file in use is complete, and nothing half-placed is left" || bad "files after a stop between renames"
+is kkk1111 iii9999 && ok "versions unchanged after a stop between renames" || bad "state after a stop between renames"
+node deploy/status.mjs > "$W/out" 2>&1; expect "status works after a stop between renames" 0 $? "current:   kkk1111"
+
 remote lock "someone else, test" > /dev/null
 deploy eee5555; expect "a second deploy at the same time stops" 3 $? "holds the lock"
 grep -q "marker: must survive" "$W/srv/compose.yml" && [ "$(state current)" = kkk1111 ] && ok "the refused deploy changed no byte on the server" || bad "refused deploy wrote to the server"
@@ -104,7 +114,10 @@ export HAKATON_TEST_DIE_AFTER_UP=1; deploy hhh8888; code=$?; unset HAKATON_TEST_
 node deploy/status.mjs > "$W/out" 2>&1; expect "status shows the mismatch after an interrupted deploy" 0 $? "MISMATCH"
 node deploy/unlock.mjs --i-checked > /dev/null 2>&1
 # C2, second part: recovery by sending the accepted version again.
-deploy kkk1111; expect "deploying the accepted version again repairs the server instead of doing nothing" 0 $? "RECONCILED: the server runs kkk1111 again"
+# Confirm round 3, D1: while the server runs another image, the first check stops with an error.
+export HAKATON_TEST_THROW_IN_CHECK_ONCE=1; deploy kkk1111; code=$?; unset HAKATON_TEST_THROW_IN_CHECK_ONCE
+expect "deploying the accepted version again repairs the server, even when a check stops with an error" 0 $code "RECONCILED: the server runs kkk1111 again"
+grep -q "stopped with an error: the check was made to stop" "$W/out" && ok "the error in the check was reported as a failed check" || bad "error in the check"
 is kkk1111 iii9999 && ok "current kkk1111 and that is what runs" || bad "state after reconciling"
 deploy hhh8888; expect "the interrupted version can then be deployed normally" 0 $? "DEPLOYED hhh8888"
 is hhh8888 kkk1111 && ok "current hhh8888, previous kkk1111" || bad "state after deploying the interrupted version"

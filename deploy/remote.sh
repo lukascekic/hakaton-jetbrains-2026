@@ -163,8 +163,8 @@ case "$cmd" in
     # Keep the exit status of the check itself, not of the filter after it.
     status=0
     out=$(docker run --rm --network none --read-only --user 1000:1000 \
-      -v "$DIR/backups/$name:/data:ro" -v "$DIR/inspect.js:/inspect.js:ro" \
-      node:22.23.5-alpine node /inspect.js 2>&1) || status=$?
+      -v "$DIR/backups/$name:/data:ro" -v "$DIR/tools:/tools:ro" \
+      node:22.23.5-alpine node /tools/inspect.js 2>&1) || status=$?
     printf '%s\n' "$out" | grep -v -e ExperimentalWarning -e trace-warnings || true
     exit "$status"
     ;;
