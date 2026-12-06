@@ -4,15 +4,16 @@
 // client/src/ui (order 04-1) call only these. Whoever must change one tells
 // the lead of task 04 first.
 //
-// Phase 0 body: works without a server. loadRound falls back to a local round
-// and submitRun pretends the server accepted the run, so order 04-1 can build
-// the whole loop before order 04-2 is done. Order 04-2 replaces the bodies:
-// identity under navigator.locks, GET /api/round with the cached copy as
-// fallback, runs kept in localStorage under game.cmd.run:{runId} and resent by
-// the phone rule (ugovor, sections 1 and 11), and only responses that carry
-// X-Contract-Version count as the server's.
-import type { Pack, RoundConfig, RoundDescriptor, RunResponse } from '@hakaton/contract';
-import { configFor, SIM_VERSION, type Input } from '@hakaton/sim';
+// Identity under navigator.locks, GET /api/round with the saved copy as the
+// fallback, runs kept in localStorage under game.cmd.run:{runId} before the
+// first send and resent by the phone rule (ugovor, sections 1 and 11). Only
+// responses that carry X-Contract-Version count as the server's. Every
+// localStorage access is in try/catch; when storage fails, data lives in memory.
+import {
+  HEADER_CONTRACT_VERSION, NICK_RE, REQUEST_TIMEOUT_MS, RETRY_DELAYS_SEC,
+  type Pack, type RoundConfig, type RoundDescriptor, type RoundResponse, type RunRequest, type RunResponse,
+} from '@hakaton/contract';
+import type { Input } from '@hakaton/sim';
 
 export interface Identity {
   playerId: string;
@@ -44,42 +45,320 @@ export type RunState =
   | { kind: 'accepted'; runId: string; response: RunResponse } // "Upisano: {height}", plus the text for `why`
   | { kind: 'rejected'; runId: string; error: string }; // text by error code
 
+// ---- storage: localStorage, or memory for the keys it would not take ----
+
+const K_PLAYER = 'game.player';
+const K_NICK = 'game.nick';
+const K_ROUND = 'game.round';
+const K_PACK = 'game.pack.';
+const K_RUN = 'game.cmd.run:';
+
+/** Keys that localStorage refused; they live only as long as the page. */
+const memory = new Map<string, string>();
+
+function put(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    memory.delete(key);
+    return true;
+  } catch {
+    memory.set(key, value);
+    return false;
+  }
+}
+
+function get(key: string): string | null {
+  if (memory.has(key)) return memory.get(key)!;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function remove(key: string): void {
+  memory.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // nothing to remove
+  }
+}
+
+function keysWith(prefix: string): string[] {
+  const out = new Set([...memory.keys()].filter((k) => k.startsWith(prefix)));
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k !== null && k.startsWith(prefix)) out.add(k);
+    }
+  } catch {
+    // memory only
+  }
+  return [...out];
+}
+
+function parse<T>(raw: string | null): T | null {
+  if (raw === null) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+// ---- identity ----
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** UUID v4 from crypto.getRandomValues (ugovor, section 1); randomUUID needs a secure context. */
+function uuid4(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function newNick(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 9000;
+  return `Kodee-${1000 + n}`;
+}
+
+/** Reads game.player or makes it; without a lock, writes and reads again (ugovor, section 11). */
+function readOrMakePlayer(): string {
+  const found = get(K_PLAYER);
+  if (found !== null && UUID_RE.test(found)) return found;
+  const made = uuid4();
+  put(K_PLAYER, made);
+  const again = get(K_PLAYER);
+  return again !== null && UUID_RE.test(again) ? again : made;
+}
+
+async function playerUnderLock(): Promise<string> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as Navigator).locks : undefined;
+  if (locks && typeof locks.request === 'function') {
+    try {
+      return await locks.request('game.player', async () => readOrMakePlayer());
+    } catch {
+      // the lock failed; same as no lock
+    }
+  }
+  return readOrMakePlayer();
+}
+
+function storageWorks(playerId: string): boolean {
+  try {
+    localStorage.setItem(K_PLAYER, playerId);
+    return localStorage.getItem(K_PLAYER) === playerId;
+  } catch {
+    return false;
+  }
+}
+
+let me: Identity | null = null;
+
+function makeIdentity(playerId: string): Identity {
+  const saved = get(K_NICK);
+  const nick = saved !== null && NICK_RE.test(saved) ? saved : newNick();
+  if (saved !== nick) put(K_NICK, nick);
+  return { playerId, nick, storageOk: storageWorks(playerId) };
+}
+
+/** For submitRun before initNet: no lock, but the same rule as a browser without locks. */
+function identityNow(): Identity {
+  if (!me) me = makeIdentity(readOrMakePlayer());
+  return me;
+}
+
+// ---- requests ----
+
+class NetError extends Error {}
+
+/** One request, at most 8 s. A response without X-Contract-Version is a network error. */
+async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!res.headers.has(HEADER_CONTRACT_VERSION)) throw new NetError(`${res.status} without ${HEADER_CONTRACT_VERSION}`);
+    let json: unknown = null;
+    try {
+      json = await res.json();
+    } catch {
+      json = null;
+    }
+    return { status: res.status, json };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---- round ----
+
+async function packFor(data: RoundResponse): Promise<Pack> {
+  const key = K_PACK + data.round.packHash;
+  const saved = parse<Pack>(get(key));
+  if (saved) return saved;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(data.packUrl, { signal: ctrl.signal });
+    if (!res.ok) throw new NetError(`pack ${res.status}`);
+    const text = await res.text();
+    const pack = JSON.parse(text) as Pack;
+    if (pack.packId !== data.round.packId) throw new NetError('pack does not match the round');
+    put(key, text);
+    return pack;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---- commands ----
+
+interface Command { path: string; body: { runId: string } & Record<string, unknown> }
+interface Pending { attempts: number; timer: ReturnType<typeof setTimeout> | null; busy: boolean }
+
+const pending = new Map<string, Pending>();
+const listeners = new Set<(s: RunState) => void>();
+
+function emit(s: RunState): void {
+  for (const l of listeners) {
+    try {
+      l(s);
+    } catch {
+      // a listener's failure is not the network's
+    }
+  }
+}
+
+function retryLater(key: string, p: Pending, atLeastSec: number): void {
+  const step = RETRY_DELAYS_SEC[Math.min(p.attempts, RETRY_DELAYS_SEC.length - 1)]!;
+  p.attempts += 1;
+  p.timer = setTimeout(() => void send(key), Math.max(step, atLeastSec) * 1000);
+}
+
+/** Sends one stored command. 2xx and other 4xx end it; 408, 429, 5xx and network errors keep it. */
+async function send(key: string): Promise<void> {
+  let p = pending.get(key);
+  if (!p) pending.set(key, (p = { attempts: 0, timer: null, busy: false }));
+  if (p.busy) return;
+  if (p.timer !== null) clearTimeout(p.timer);
+  p.timer = null;
+
+  const raw = get(key);
+  const cmd = parse<Command>(raw);
+  if (!cmd || typeof cmd.path !== 'string' || typeof cmd.body?.runId !== 'string') {
+    // Another tab finished it, or it is unreadable.
+    if (raw !== null) remove(key);
+    pending.delete(key);
+    return;
+  }
+  const runId = cmd.body.runId;
+  p.busy = true;
+  let waitSec = 0;
+  try {
+    const res = await call('POST', cmd.path, cmd.body);
+    if (res.status >= 200 && res.status < 300) {
+      remove(key);
+      pending.delete(key);
+      emit({ kind: 'accepted', runId, response: res.json as RunResponse });
+      return;
+    }
+    if (res.status !== 408 && res.status !== 429 && res.status < 500) {
+      remove(key);
+      pending.delete(key);
+      const error = (res.json as { error?: unknown } | null)?.error;
+      emit({ kind: 'rejected', runId, error: typeof error === 'string' ? error : String(res.status) });
+      return;
+    }
+    const after = (res.json as { retryAfterSec?: unknown } | null)?.retryAfterSec;
+    if (typeof after === 'number' && after > 0) waitSec = after;
+  } catch {
+    // timeout, network error, or not our server
+  } finally {
+    p.busy = false;
+  }
+  retryLater(key, p, waitSec);
+}
+
+function sendAllNow(): void {
+  for (const key of keysWith(K_RUN)) void send(key);
+}
+
+let started = false;
+function startSending(): void {
+  if (started) return;
+  started = true;
+  if (typeof addEventListener === 'function') addEventListener('online', sendAllNow);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') sendAllNow();
+    });
+  }
+  sendAllNow(); // runs kept by an earlier page load
+}
+
+// ---- the frozen interface ----
+
 /** Identity of this browser profile. Never throws, also without storage. */
 export async function initNet(): Promise<Identity> {
-  const playerId = crypto.randomUUID();
-  return { playerId, nick: `Kodee-${String(Math.floor(Math.random() * 9000) + 1000)}`, storageOk: false };
+  if (!me) {
+    const playerId = await playerUnderLock();
+    if (!me) me = makeIdentity(playerId);
+  }
+  startSending();
+  return me;
 }
 
 /** The round to play next. Throws only when there is neither a server nor a saved round. */
 export async function loadRound(): Promise<RoundInfo> {
-  return {
-    round: {
-      epoch: 1, hour: 0, variant: 0, seed: 1830492211, simVersion: SIM_VERSION,
-      packId: 'kotlin', packHash: '00000000', configHash: '00000000', sig: '0'.repeat(64),
-    },
-    config: { difficulty: 2, reviveEnabled: false, bankRequired: false, bankSymbols: 10, sim: { ...configFor(2) } },
-    pack: {
-      formatVersion: 1, packId: 'kotlin', title: 'Kotlin', lang: 'sr',
-      pairs: [{ id: 'null-safe-call', enemy: { icon: 'ghost', label: 'null' }, right: { chip: '?.' }, traps: [{ chip: '!!', why: 'NPE' }], fixed: 'user?.name', ask: '?' }],
-    },
-    hourClosesInSec: 3600,
-    fromCache: true,
-  };
+  const id = await initNet();
+  try {
+    const res = await call('GET', `/api/round?player=${encodeURIComponent(id.playerId)}`);
+    if (res.status === 200) {
+      const data = res.json as RoundResponse;
+      const pack = await packFor(data);
+      put(K_ROUND, JSON.stringify(data));
+      if (data.nick !== null && NICK_RE.test(data.nick)) {
+        id.nick = data.nick;
+        put(K_NICK, data.nick);
+      }
+      return { round: data.round, config: data.config, pack, hourClosesInSec: data.hourClosesInSec, fromCache: false };
+    }
+  } catch {
+    // fall back to the saved round
+  }
+  const saved = parse<RoundResponse>(get(K_ROUND));
+  const pack = saved ? parse<Pack>(get(K_PACK + saved.round.packHash)) : null;
+  if (!saved || !pack) throw new Error('No server and no saved round.');
+  return { round: saved.round, config: saved.config, pack, hourClosesInSec: saved.hourClosesInSec, fromCache: true };
 }
-
-const listeners = new Set<(s: RunState) => void>();
 
 /** Keeps the run and starts sending it. Returns the first state at once; later states go to onRunState. */
 export function submitRun(run: FinishedRun): RunState {
-  const runId = crypto.randomUUID();
-  setTimeout(() => {
-    const response: RunResponse = {
-      runId, status: 'accepted', height: run.claim.height, verify: 'none', mismatch: false,
-      permitUsed: false, epoch: run.round.epoch, hour: run.round.hour, onTable: false, why: 'old_version',
-    };
-    for (const l of listeners) l({ kind: 'accepted', runId, response });
-  }, 300);
-  return { kind: 'memory', runId };
+  const id = identityNow();
+  const runId = uuid4();
+  const body: RunRequest = {
+    runId,
+    playerId: id.playerId,
+    nick: id.nick,
+    round: run.round,
+    steps: run.steps,
+    inputs: run.inputs.map((x) => [x[0], x[1], x[2]] as [number, number, number]),
+    claim: { height: run.claim.height, hash: run.claim.hash },
+  };
+  const key = K_RUN + runId;
+  // Kept before the first send (ugovor, section 11).
+  const kept = put(key, JSON.stringify({ path: '/api/run', body }));
+  void send(key);
+  return kept ? { kind: 'saved', runId } : { kind: 'memory', runId };
 }
 
 /** Subscribes to state changes of every run this page sends. Returns an unsubscribe function. */

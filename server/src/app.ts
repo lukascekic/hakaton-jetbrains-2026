@@ -1,13 +1,18 @@
-// The HTTP side. Task 04, phase 0: headers, errors, pages, packs, /healthz.
-// Order 04-2 adds GET /api/round, POST /api/run, GET /api/tablet and
-// GET /api/op/state in routes of their own, registered from buildApp.
+// The HTTP side: headers, errors, pages, packs, /healthz, and the /api routes
+// (order 04-2), each in its own file under routes/, registered from buildApp.
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { CONTRACT_VERSION, HEADER_CONTRACT_VERSION, HEADER_SIM_VERSION, SMALL_BODY_LIMIT, type HealthResponse } from '@hakaton/contract';
 import { SIM_VERSION } from '@hakaton/sim';
+import type { Ctx } from './ctx';
 import type { Env } from './env';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
+import { opStateRoutes } from './routes/opState';
+import { roundRoutes } from './routes/round';
+import { runRoutes } from './routes/run';
+import { tabletRoutes } from './routes/tablet';
 import { applyEvent, createState, type State } from './state';
 import type { EventStore, NewEvent, StoredEvent } from './store';
+import { closeHours } from './table';
 
 export interface AppDeps {
   env: Env;
@@ -35,6 +40,9 @@ export function buildApp({ env, store, now }: AppDeps): App {
 
   const pages = loadStatic(env.staticDir);
   const packs = loadPacks(env.contentDir);
+  const ctx: Ctx = { env, store, state, packs, now, record, runtime: { startedAt, rejected: 0 } };
+  // Hours whose boundary passed while the server was down get hour_final before the first request.
+  closeHours(ctx);
 
   const fastify = Fastify({
     logger: false,
@@ -47,6 +55,15 @@ export function buildApp({ env, store, now }: AppDeps): App {
       reply.header(HEADER_SIM_VERSION, String(SIM_VERSION));
       reply.header(HEADER_CONTRACT_VERSION, String(CONTRACT_VERSION));
       reply.header('Cache-Control', 'no-store');
+      // Every processing step starts by closing hours whose boundary has passed (ugovor, section 4).
+      if (!req.url.startsWith('/healthz')) closeHours(ctx);
+    }
+  });
+
+  fastify.addHook('onResponse', async (req, reply) => {
+    // A rejected command leaves no event; only this memory counter (ugovor, section 8).
+    if ((req.method === 'POST' || req.method === 'PUT') && req.url.startsWith('/api/') && reply.statusCode >= 400 && reply.statusCode < 500) {
+      ctx.runtime.rejected += 1;
     }
   });
 
@@ -65,6 +82,11 @@ export function buildApp({ env, store, now }: AppDeps): App {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not_found', message: 'Unknown path.' });
     return reply.code(404).type('text/plain; charset=utf-8').send('Not found');
   });
+
+  roundRoutes(fastify, ctx);
+  runRoutes(fastify, ctx);
+  tabletRoutes(fastify, ctx);
+  opStateRoutes(fastify, ctx);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({
     ok: true,
