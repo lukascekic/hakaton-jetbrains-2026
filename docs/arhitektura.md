@@ -1,6 +1,6 @@
 # Arhitektura
 
-**Stanje:** nacrt 1, 2026-12-06. Pre falsifier-a i pregleda. Ugovor je u `docs/ugovor.md`.
+**Stanje:** nacrt 2, 2026-12-06. Posle falsifier-a, pre pregleda. Ugovor je u `docs/ugovor.md`.
 
 Nivo dokaza uz svaku odluku: **A** ugovor ili standard · **H** odluka tima · **1** izvršena provera · **2** zvanična dokumentacija · **3** istraživanje · **4** nezavisna kritika drugog modela · **5** obrazloženje bez provere.
 
@@ -12,7 +12,7 @@ Igra se cela vrti na telefonu, a server ništa ne veruje telefonu na reč: iz se
 flowchart LR
   subgraph Telefon
     UI[Canvas i ekrani] --> SIM1[sim/]
-    UI --> RED[red čekanja u čuvanju telefona]
+    UI --> RED[komande koje čekaju, u čuvanju telefona]
     SW[service worker: dodatak]
   end
   subgraph Server["Node proces u Docker kontejneru"]
@@ -41,6 +41,7 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 | I7 | **Dodaci su dodaci.** Bez service worker-a, Wake Lock-a i trajnog čuvanja igra se i dalje igra i šalje rezultat dok je stranica otvorena. |
 | I8 | **Tuđ tekst je tekst.** Nadimak ima ograničenu dužinu i skup znakova i prikazuje se isključivo kao tekst. |
 | I9 | **Nastavak samo uz dozvolu servera.** Runda se nastavlja posle pada samo uz dozvolu koju je izdao server i koja se troši jednom. |
+| I10 | **Potvrda i tabela su odvojene.** Svaka ispravno poslata runda dobija potvrdu i ostaje zapisana. Na tabelu sata ulazi samo ona koja je proverena po pravilu koje za tabelu trenutno važi. |
 
 ## 1. Stack
 
@@ -63,10 +64,14 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 1. Zapis runde nosi opis runde koji je izdao server: seme, sat, verziju simulacije, otisak paketa i otisak podešavanja, sa potpisom servera. Telefon seme nikad ne izmišlja. Server opis ne pamti, nego mu proveri potpis, pa i ovo preživljava restart bez upisa. Podrazumevano svi u istom satu dobijaju isto seme; `docs/dizajn.md` može da traži više staza po satu bez promene ugovora.
 2. **Paket i podešavanja su podaci.** Server čuva svaku verziju koju je izdao i rundu ponavlja sa onom koju runda navodi. Operater zato sme da menja težinu usred događaja.
-3. **Kod simulacije mora da se poklopi.** Runda sa drugom verzijom simulacije se odbija sa razlogom koji igrač vidi, a telefon preuzima novu verziju. To pogađa samo runde oko objave nove verzije.
+3. **Runda sa drugom verzijom koda simulacije se ne ponavlja, ali se ne gubi** (I10). Server je potvrdi i zapiše sa javljenom visinom i oznakom da nije proverena. Na tabelu ne ulazi. Telefon zatim preuzima novu verziju. To pogađa samo runde koje su bile u toku ili na čekanju kad je objavljena nova verzija.
 4. **Neslaganje pri istoj verziji:** upisuje se serverova visina, runda nosi oznaku `mismatch`, telefon prikaže serverov broj, a operater vidi brojač neslaganja.
-5. **Prekidač `VERIFY_MODE=lenient`** je rezerva. Tada server prima javljenu visinu ako je moguća za taj broj koraka. Tvrdnja u demou se tada sužava.
-6. **Nastavak posle pada** nije deo ponavljanja. Server zasebno proverava dozvolu (I9). Ako dozvole nema, runda se završava na mestu pada.
+5. **Uz svaki rezultat se pamti kako je proveren:** `replay` (server je ponovio rundu) ili `bounds` (server je samo proverio da je visina moguća za taj broj koraka). To preživljava restart.
+6. **Prekidač `VERIFY_MODE=lenient`** je rezerva za slučaj da se simulacija razilazi, a ne možemo brzo da je popravimo. Pravilo za tabelu je jedno i zapisano:
+   - u režimu `replay` na tabeli su samo rezultati provereni kao `replay`;
+   - u režimu `lenient` na tabeli su svi, a stranica za iPad i panel operatera pokazuju da tabela nije proverena. Tvrdnja u demou se tada sužava;
+   - posle povratka na `replay`, rezultati provereni kao `bounds` silaze sa tabele i ostaju u statistici.
+7. **Nastavak posle pada** nije deo ponavljanja. Server zasebno proverava dozvolu (I9). Ako dozvole nema, runda se završava na mestu pada.
 
 **Pravila za `sim/`** (I6):
 
@@ -79,11 +84,11 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 - Otisak stanja se računa na svakih 600 koraka i na kraju.
 - `SIM_VERSION` je ceo broj. Ko promeni ponašanje simulacije, povećava ga. Test sa snimljenom rundom pada ako se otisak promeni, a broj nije.
 - Lint na folderu `sim/` zabranjuje `Math.random`, `Date`, `performance` i funkcije sa razlomcima.
-- Granice: najviše 36.000 koraka (deset minuta), najviše 20.000 poteza, zahtev do 64 KB.
+- Granice: najviše 36.000 koraka (deset minuta), najviše 6.000 poteza, zahtev do 128 KB. Najgori slučaj je 16 bajtova po potezu, to jest 96 KB. Snimač poteza na telefonu završava rundu kad stigne do bilo koje granice, pa ne postoji završena runda koja ne može da se pošalje. Prvi nacrt je dozvoljavao 20.000 poteza u 64 KB; falsifier je izmerio da već 6.000 poteza zauzima 70.148 bajtova.
 
 **Razlog.** Uz jedan jezik ponavljanje je skoro besplatno, a daje i nastavak zamrznute runde iz zapisa i „duha". Tvrdnja „lažan rezultat ne prolazi" može da se pokaže jednim zahtevom.
 
-**Odbačeno.** Samo provera mogućeg: prolazi lažan zahtev sa najvećom mogućom visinom. Čuvanje starih verzija koda simulacije na serveru: nijedan slučaj koji se ocenjuje ga ne traži. Primanje stare verzije kao neproverene: ko javi staru verziju, izbegne ponavljanje.
+**Odbačeno.** Samo provera mogućeg kao glavni put: prolazi lažan zahtev sa najvećom mogućom visinom. Čuvanje starih verzija koda simulacije na serveru: nijedan slučaj koji se ocenjuje ga ne traži. Odbijanje runde sa starom verzijom (prvi nacrt): telefon bi posle objave izgubio rundu za koju je već prikazao „sačuvano" (falsifier, nalaz 1). Rupa „javi staru verziju i izbegni ponavljanje" je zatvorena time što neproverena runda ne ulazi na tabelu.
 
 **Svesno ne pokrivamo.** Bot koji igra savršeno i igru usporenu alatom: oba daju ispravan zapis poteza.
 
@@ -93,13 +98,24 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 **Odluka.** Jedna SQLite tabela događaja u koju se samo dodaje, u trajnom Docker volumenu. Stanje je u memoriji i pri startu se izračuna iz tabele (I4).
 
-1. **Redosled za svaku komandu:** provera ulaza · da li je ID već viđen · računanje (ponavljanje runde) · upis događaja i `COMMIT` · izmena stanja u memoriji · odgovor. Sve u jednom neprekinutom koraku procesa. Zato dva ista zahteva u istom trenutku ne mogu da se preteknu (I1, I2).
-2. **Uz događaj se pamti ishod.** Ponovljen zahtev dobija isti ishod, doslovno.
-3. **Mesto čuvanja ima tri operacije:** dodaj događaj, nađi po ID-ju, pročitaj sve. Ako ugrađeni modul `node:sqlite` zakaže u kontejneru, zamenjuje se dnevnikom u fajlu bez izmene ostatka servera.
+1. **Redosled za svaku komandu,** u jednom neprekinutom koraku procesa:
+   1. provera oblika zahteva;
+   2. da li je ID već prihvaćen. Ako jeste i telo je isto, vraća se sačuvan ishod i tu je kraj. Ovo ide pre svake provere po trenutnim pravilima, pa runda prihvaćena pre objave ili reseta dobija svoj prvobitni ishod i posle njih;
+   3. provere po trenutnom stanju: potpis, događaj, verzija, dozvola;
+   4. računanje (ponavljanje runde);
+   5. upis jednog događaja i `COMMIT`;
+   6. izmena stanja u memoriji;
+   7. odgovor.
+
+   Zato dva ista zahteva u istom trenutku ne mogu da se preteknu (I1, I2).
+2. **Jedan događaj nosi ceo prelaz.** Prihvatanje runde i potrošnja dozvole za nastavak su isti događaj. Dve različite runde sa istom dozvolom zato ne mogu obe da je potroše: druga je u koraku 3 zatekne potrošenu (I9).
+3. **Uz događaj se pamti ishod.** Ponovljen zahtev dobija isti ishod, doslovno.
+4. **Pad između koraka 5 i 6 nije poseban slučaj.** Posle restarta se stanje izračuna iz tabele, pa memorija, panel operatera i nezavisno čitanje događaja pokazuju isto.
+5. **Mesto čuvanja ima tri operacije:** dodaj događaj, nađi po ID-ju, pročitaj sve. Ako ugrađeni modul `node:sqlite` zakaže u kontejneru, zamenjuje se dnevnikom u fajlu bez izmene ostatka servera. Zamena prenosi već potvrđene događaje i mora da prođe provere P2 i P3.
 
 | Šta | Preživljava restart | Kako |
 |---|---|---|
-| Potvrđena runda | da | događaj `run_accepted`, sa zapisom poteza |
+| Potvrđena runda | da | događaj `run_accepted`, sa zapisom poteza i načinom provere |
 | Zamrznuta runda | da | na serveru događaji oživljavanja; na telefonu opis runde i potezi do pada |
 | Kod za upis | da, bez upisa | računa se iz tajne i tekućeg minuta |
 | Podešavanja operatera | da | događaj `settings_changed`; svaka verzija ostaje |
@@ -126,12 +142,14 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 | Javljanje | položaj za kulu | Šalje se na 2 s. Nikad se ne ponavlja i ne ide na disk. |
 | Čitanje | opis runde, tabela, stanje oživljavanja, stranica za iPad | Sme da se ponovi bilo kad. |
 
-1. **Odgovor odlučuje sudbinu komande.** 2xx: gotovo. 4xx osim 429: komanda izlazi iz reda i igrač vidi razlog. 429, 5xx, istek vremena i greška mreže: komanda ostaje i šalje se ponovo. Tako jedan trajno odbijen zapis ne blokira red.
+1. **Odgovor odlučuje sudbinu komande.** 2xx: gotovo. 408, 429, 5xx, istek vremena i greška mreže: komanda ostaje i šalje se ponovo. Ostali 4xx: komanda se briše i igrač vidi razlog. Tako jedan trajno odbijen zapis ne zadržava ostale.
+   - **Računa se samo odgovor našeg servera.** Odgovor bez zaglavlja `X-Contract-Version` ili bez JSON tela dolazi od nekog između, na primer od stranice za prijavu na Wi-Fi sale. Telefon ga tretira kao grešku mreže, i kad je status 200 i kad je 4xx.
+   - **Svaka komanda ima svoj ključ u čuvanju telefona.** Nema zajedničke liste koja se čita, menja i piše, pa dve kartice istog browsera ne mogu jedna drugoj da pregaze zapis. Briše se samo komanda koja je potvrđena ili konačno odbijena.
 2. **Šta igrač vidi.** „Sačuvano na telefonu, šalje se" tek kad lokalni upis uspe · „Upisano: 842" kad stigne 2xx · razlog kad stigne odbijanje. Ako telefon ne dozvoljava čuvanje: „Ne zatvaraj stranicu dok se rezultat ne pošalje".
 3. **Tvrdnja za rad bez mreže.** Telefon koji je igru već otvorio može bez mreže da odigra još jednu rundu, a potvrdu dobija kad se veza vrati. Koristi poslednji opis runde koji ima. Telefon koji adresu prvi put otvara bez mreže ne može ništa. Oživljavanje i upis na štandu čekaju mrežu.
-4. **Runda koja stigne kasno** se prima i računa u statistiku. Na tabelu sata ne ulazi ako je taj sat zatvoren.
+4. **Runda koja stigne kasno, posle reseta događaja ili sa starom verzijom simulacije** se prima, potvrđuje i računa u statistiku svog događaja. Na tabelu ne ulazi, a igrač vidi zašto (I10).
 5. **Service worker je dodatak** (I7). Stranicu traži prvo sa mreže, a keš koristi kad mreže nema, pa telefon sa mrežom uvek dobije novu verziju.
-6. **Čuvanje na telefonu** je `localStorage`: identitet, poslednji opis runde, red čekanja i runda u toku. Zapis runde je 2 do 16 KB.
+6. **Čuvanje na telefonu** je `localStorage`: identitet, poslednji opis runde, komande koje čekaju i runda u toku. Zapis runde je obično 2 do 16 KB, a najviše oko 100 KB.
 
 **Razlog.** Gledano sa telefona, loš Wi-Fi, pad servera i rad bez mreže su isti događaj: zahtev nije potvrđen. Jedan mehanizam pokriva sva tri.
 
@@ -175,12 +193,13 @@ Ugovor je `docs/ugovor.md`: zapis runde, sve putanje sa primerima, greške, prel
 
 | Deo merila | Mehanizam | Provera |
 |---|---|---|
-| Mnogo igrača zaredom | Jedan proces, stanje u memoriji, položaj ne ide na disk; stranica za iPad bez pamćenja (I5) | **P1.** `tools/load`: N igrača odigra po K rundi pravom simulacijom i pamti svaku potvrdu. Meri vreme odgovora, memoriju pre i posle, trajanje upisa i trajanje ponavljanja najduže runde. Stranica za iPad ostaje otvorena tokom opterećenja i meri se rast memorije |
-| Loš Wi-Fi | Komande sa ID-jem, red čekanja, pravilo za odgovore (I1, I2) | **P2.** Server u probnom režimu upiše događaj pa prekine vezu bez odgovora. Zatim restart, pa dva ista zahteva u istom trenutku. Prolaz: oba odgovora nose isti ishod, telefon prikaže potvrdu, u tabeli je tačno jedan događaj |
-| Pad i restart bez gubitka | Tabela događaja, potvrda posle `COMMIT`, kontejner se sam vraća (I1, I4) | **P3.** `tools/kill`: usred opterećenja `kill -9`, pet puta. Posle toga `tools/verify` samostalno pročita događaje i uporedi: sve potvrđeno je tu, ničeg nema dvaput, tabela koju server prikazuje jednaka je izračunatoj |
-| Rad bez mreže (bonus) | Čuvanje na telefonu, poslednji opis runde, service worker (odeljak 4) | **P4.** Playwright: učitaj, isključi mrežu, osveži, odigraj rundu, vidi „Sačuvano", uključi mrežu, vidi „Upisano", tačno jedan događaj |
+| Mnogo igrača zaredom | Jedan proces, stanje u memoriji, položaj ne ide na disk; stranica za iPad bez pamćenja (I5) | **P1.** `tools/load`: N igrača odigra po K rundi pravom simulacijom i pamti svaku potvrdu. Meri vreme odgovora, memoriju pre i posle, trajanje upisa i trajanje ponavljanja najduže runde. Kroz pravi snimač poteza prolazi i najduža dozvoljena runda sa najgušćim potezima: ceo zahtev mora da stane i dobije ishod. Stranica za iPad ostaje otvorena tokom opterećenja i meri se rast memorije |
+| Loš Wi-Fi | Komande sa ID-jem, čuvanje na telefonu, pravilo za odgovore (I1, I2) | **P2.** Server u probnom režimu upiše događaj pa prekine vezu bez odgovora. Zatim restart, pa dva ista zahteva u istom trenutku. Prolaz: oba odgovora nose isti ishod, telefon prikaže potvrdu, u tabeli je tačno jedan događaj. Isto za dozvolu: dva regruta za isti poziv, i dve runde sa istom dozvolom; prolaz je jedan regrut i jedan nastavak |
+| Pad i restart bez gubitka | Tabela događaja, potvrda posle `COMMIT`, kontejner se sam vraća (I1, I4) | **P3.** `tools/kill`: usred opterećenja `kill -9`, pet puta, i jednom kontrolisano, tačno posle `COMMIT`, a pre izmene memorije. Posle toga `tools/verify` samostalno pročita događaje i uporedi: sve potvrđeno je tu, ničeg nema dvaput, tabela koju server prikazuje jednaka je izračunatoj, a igrač, operater i događaji pokazuju istog regruta i isto stanje dozvole |
+| Rad bez mreže (bonus) | Čuvanje na telefonu, poslednji opis runde, service worker (odeljak 4) | **P4.** Playwright: učitaj, isključi mrežu, osveži, odigraj rundu, vidi „Sačuvano", uključi mrežu, vidi „Upisano", tačno jedan događaj. Zatim dve kartice istog browsera bez mreže sačuvaju po jednu radnju; posle osvežavanja obe postoje; jedna dobije 408, pa potvrdu; na kraju po jedan događaj za svaku |
 | Čista arhitektura | Jedna simulacija, četiri upotrebe (I6) | **P5.** Snimljena runda sa otiscima neposredno pre i posle sudara. Isti ishod u Node-u, Chromium-u i WebKit-u kroz Playwright, uz dva ritma crtanja. Jedan promenjen potez mora da promeni ishod. Stranica `/check` radi isto u pravom Safari-ju na Mac mini-ju i javlja otisak serveru |
-| Ništa na reč | Ponavljanje na serveru (I3) | **P6.** Zahtev sa lažnom visinom: server upiše svoju, brojač neslaganja poraste |
+| Ništa na reč | Ponavljanje na serveru (I3); način provere uz svaki rezultat (I10) | **P6.** Zahtev sa lažnom visinom: server upiše svoju, brojač neslaganja poraste. Zatim po jedna runda pre prelaska na `lenient`, tokom i posle povratka: posle restarta svaka nosi svoj način provere, a tabela sledi pravilo iz odeljka 2 |
+| Runda preko objave i preko reseta | Sačuvan ishod pre trenutnih pravila; potpisan opis runde sa brojem događaja (I2, I10) | **P7.** Telefon ima dve runde iste verzije. Prvu je server upisao, ali potvrda nije stigla; druga još nije poslata. Veza se vrati posle objave nove verzije simulacije. Prolaz: prva dobije prvobitni ishod i postoji jednom; druga je potvrđena kao neproverena i nije na tabeli. Ista proba posle reseta u istom satu: druga pripada starom događaju |
 
 - **Red:** P5 i P3 su prvi koraci taska 04, pre nego što se išta drugo osloni na simulaciju i na čuvanje.
 - **U demo ide:** P3 uživo, oko dvadeset sekundi: server se ugasi dok neko igra, runda se završi, server se sam vrati, rezultat stigne na kulu. P6 ako ima vremena. Ostalo kao brojevi na slajdu.
@@ -193,7 +212,7 @@ Ugovor je `docs/ugovor.md`: zapis runde, sve putanje sa primerima, greške, prel
 | Pretnja | Šta radimo | Šta prihvatamo |
 |---|---|---|
 | Lažan rezultat | Ponavljanje na serveru; potpisan opis runde | Bot i igra usporena alatom |
-| Oživljavanje samog sebe | Dozvola se troši jednom. Regrut je identitet bez ijedne runde i može da oživi jednom. Server ponovi prvih 15 s regrutove runde. Ime regruta se vidi javno | Ista osoba sa dva uređaja; privatni prozor daje nov identitet |
+| Oživljavanje samog sebe | Dozvola se troši jednom, u događaju koji prihvata rundu. Regrut je identitet bez ijedne runde, i svoje jedino pravo da oživi troši kad se javi na poziv. Jedan poziv prima jednog regruta. Server ponovi prvih 15 s regrutove runde. Ime regruta se vidi javno | Ista osoba sa dva uređaja. Server garantuje „jednom po sačuvanom identitetu", to jest po profilu browsera, a ne po fizičkom uređaju: privatni prozor ili obrisano čuvanje daju nov identitet. Jače od toga browser ne može bez prepoznavanja uređaja, koje ne radimo |
 | Pogađanje koda za upis | Najviše pet pokušaja u minutu po igraču. Kod se menja svakog minuta | Slika iPad-a poslata prijatelju |
 | Čitanje koda sa `/api/tablet` | Stranica za iPad traži ključ prikaza | |
 | Ružan nadimak | I8. Operater može da sakrije igrača | Slobodan tekst ostaje (H); provera jezičkim modelom je odložena |
@@ -233,7 +252,7 @@ Uređaj nemamo. Proba ide u Safari-ju na macOS-u, a za iPhone i iPad se oslanjam
 | Kada se Wake Lock gubi | Kad dokument nije aktivan ili vidljiv; traži se ponovo na `visibilitychange` | MDN, Screen Wake Lock API, 2026-11-12. Apple i WebKit to ne navode | Posle povratka na stranicu traži se ponovo |
 | Koliko podataka sme da se čuva | Do 60% diska po sajtu, od Safari-ja 17 | webkit.org/blog/14403, 2023-08-10 | Naših nekoliko stotina KB nije problem |
 | Kada se podaci brišu | Pri prekoračenju ukupne granice, pri manjku prostora na uređaju, i posle sedam dana korišćenja Safari-ja bez dodira na sajtu. Sajt sa otvorenom stranicom može da bude izuzet | webkit.org/blog/14403, 2023-08-10 · webkit.org/blog/10218, 2020-03-24 | Za jedan dan nijedno vremensko pravilo ne važi. Brisanje zbog manjka prostora nema dokumentovan najkraći rok |
-| Privatni režim | Svaka kartica ima svoju privremenu sesiju; podaci nestaju kad se kartica zatvori | webkit.org/tracking-prevention, bez datuma | Identitet i red čekanja žive koliko i kartica. Zato poruka igraču iz odeljka 4 |
+| Privatni režim | Svaka kartica ima svoju privremenu sesiju; podaci nestaju kad se kartica zatvori | webkit.org/tracking-prevention, bez datuma | Identitet i komande koje čekaju žive koliko i kartica. Zato poruka igraču iz odeljka 4 |
 | Režim Lockdown | Service worker je isključen | Apple, beleške uz Safari 16.4, 2023-03-27 | I7 |
 
 **Nije potvrđeno u zvaničnim izvorima:** da li `localStorage` radi u privatnom režimu Safari-ja (samo MDN, uopšteno) · da li `SFSafariViewController` deli čuvanje sa Safari-jem · tačno ponašanje service worker-a u browserima drugih aplikacija. Sve tri pokriva I7: igra ne sme da zavisi ni od jednog.
@@ -243,8 +262,11 @@ Uređaj nemamo. Proba ide u Safari-ju na macOS-u, a za iPhone i iPad se oslanjam
 | Rizik | Šta ga hvata |
 |---|---|
 | U `sim/` uđe razlomak, sat ili slučajan broj | lint, P5, brojač neslaganja |
-| Telefon iz keša igra staru verziju simulacije | odbijanje sa razlogom; stranica se traži prvo sa mreže; verzija servera u svakom odgovoru |
+| Telefon iz keša igra staru verziju simulacije | runda se potvrđuje kao neproverena i ne ulazi na tabelu; stranica se traži prvo sa mreže; verzija servera u svakom odgovoru; P7 |
 | `node:sqlite` zakaže u kontejneru | P3 kao prvi korak; zamena dnevnikom u fajlu |
 | Trajni upis je spor na disku servera | P1 meri; više događaja u jednom upisu |
 | Ponavljanje duge runde usporava odgovore | P1 meri; granica koraka; `VERIFY_MODE=lenient` |
 | Čuvanje na telefonu ne postoji | I7 i poruka igraču |
+| Wi-Fi sale vraća svoju stranicu umesto našeg odgovora | računa se samo odgovor sa našim zaglavljem (odeljak 4) |
+| Dve kartice istog browsera | svaka komanda ima svoj ključ; P4 |
+| Rezultati različitog porekla na istoj tabeli | način provere uz svaki rezultat i jedno pravilo za tabelu (odeljak 2); P6 |

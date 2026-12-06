@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 1** · nacrt, 2026-12-06 · pre pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I9 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 1** · nacrt 2, 2026-12-06 · posle falsifier-a, pre pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I9 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -28,6 +28,8 @@ Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. 
 - Odbijena radnja ne ostavlja trag. Isti ID sme da se pošalje ponovo, i sa drugačijim telom.
 - Dva ista zahteva u istom trenutku daju isti ishod kao dva jedan za drugim.
 
+**Redosled obrade komande na serveru.** (1) Oblik zahteva. (2) Da li je ID već prihvaćen: ako jeste i telo je isto, vraća se sačuvan ishod, bez ijedne dalje provere. (3) Provere po trenutnom stanju: potpis, verzija, dozvola, učestalost. (4) Računanje. (5) Jedan događaj i trajni upis. (6) Odgovor. Zbog koraka 2 runda prihvaćena pre objave nove verzije ili pre reseta dobija svoj prvobitni ishod i posle njih.
+
 | Putanja | ID radnje |
 |---|---|
 | `POST /api/run` | `runId` |
@@ -52,7 +54,7 @@ Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. 
 | 401 | `unauthorized` | Ključ nedostaje ili je pogrešan |
 | 404 | `not_found` | Nepoznat ID u adresi ili u telu |
 | 409 | `id_conflict` | Isti ID, drugačije telo |
-| 409 | `version_mismatch` | Verzija simulacije u rundi nije serverova. Dodatno polje: `serverSimVersion` |
+| 409 | `version_mismatch` | Verzija simulacije u zahtevu nije serverova. Dodatno polje: `serverSimVersion`. Vraća ga samo `/api/revive/{reviveId}/ready`; runda sa starom verzijom se ne odbija (odeljak 4) |
 | 413 | `too_large` | Telo je veće od granice |
 | 422 | kodovi uz putanje | Zahtev je ispravan, ali radnja nije dozvoljena |
 | 429 | `rate_limited` | Prečesto. Dodatno polje: `retryAfterSec` |
@@ -62,11 +64,13 @@ Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. 
 
 | Ishod | Šta telefon radi |
 |---|---|
-| 2xx | Komanda je gotova i izlazi iz reda |
-| 429, 5xx, istek vremena, greška mreže | Komanda ostaje u redu. Ponavlja se posle 1, 2, 4, 8, pa na svakih 15 s, i odmah kad se mreža vrati ili stranica postane vidljiva |
-| ostali 4xx | Komanda izlazi iz reda. Igrač vidi razlog |
+| 2xx | Komanda je gotova i briše se |
+| 408, 429, 5xx, istek vremena, greška mreže | Komanda ostaje sačuvana. Ponavlja se posle 1, 2, 4, 8, pa na svakih 15 s, i odmah kad se mreža vrati ili stranica postane vidljiva |
+| ostali 4xx | Komanda se briše. Igrač vidi razlog |
 
-**Granice.** Telo do 64 KB za `/api/run` i `/api/revive/{id}/ready`, do 2 KB za ostalo. `steps` najviše 36000. `inputs` najviše 20000 stavki. Nadimak ima 1 do 16 znakova: slova, cifre, razmak, `-` i `_`. Prikazuje se isključivo kao tekst (I8).
+**Računa se samo odgovor našeg servera.** Odgovor koji nema zaglavlje `X-Contract-Version`, ili mu telo nije JSON, dolazi od nekog između, na primer od stranice za prijavu na Wi-Fi. Telefon ga tretira kao grešku mreže, bez obzira na status.
+
+**Granice.** Telo do 128 KB za `/api/run` i `/api/revive/{reviveId}/ready`, do 2 KB za ostalo. `steps` najviše 36000. `inputs` najviše 6000 poteza; potez u JSON-u zauzima najviše 16 bajtova. Snimač poteza na telefonu završava rundu kad stigne do bilo koje od ove dve granice, pa svaka završena runda može da se pošalje. Nadimak ima 1 do 16 znakova: slova, cifre, razmak, `-` i `_`. Prikazuje se isključivo kao tekst (I8).
 
 **Učestalost, po `playerId`:** runda jednom u 5 s · pokušaj upisa pet puta u minutu · položaj jednom u sekundi · otvaranje oživljavanja jednom u 10 s.
 
@@ -161,29 +165,41 @@ Odgovor 200:
   "runId": "5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f",
   "status": "accepted",
   "height": 842,
-  "verified": true,
+  "verify": "replay",
   "mismatch": false,
   "permitUsed": true,
+  "epoch": 1,
   "hour": 495922,
-  "late": false,
-  "needsBank": true,
-  "onTable": false
+  "onTable": false,
+  "why": "needs_bank"
 }
 ```
 
 | Polje | Značenje |
 |---|---|
-| `height` | Visina koju je izračunao server. To je rezultat (I3) |
-| `verified` | `true` ako je server ponovio rundu; `false` u popustljivom režimu |
-| `mismatch` | Serverova visina ili otisak se razlikuju od `claim` |
+| `height` | Rezultat. Uz `verify: "replay"` to je visina koju je izračunao server (I3). Uz `"bounds"` to je javljena visina |
+| `verify` | Kako je runda proverena. `replay`: server ju je ponovio. `bounds`: server je samo proverio da je visina moguća za taj broj koraka. Pamti se uz rundu zauvek |
+| `mismatch` | Samo uz `replay`: serverova visina ili otisak se razlikuju od `claim` |
 | `permitUsed` | Dozvola je važila i potrošena je. Ako je `false`, a potez vrste 3 postoji, server je rundu završio na mestu pada |
-| `late` | Runda je stigla više od 120 s posle kraja svog sata. Ne ulazi na tabelu |
-| `needsBank` | Da bi ušla na tabelu, treba upis na štandu |
-| `onTable` | Računa se na tabeli sata u trenutku prihvatanja |
+| `onTable` | Runda se računa na tabeli sata, u trenutku prihvatanja |
+| `why` | Zašto nije na tabeli; `null` kad jeste |
 
-Na tabeli sata je najbolja runda svakog igrača za koju važi: nije `late`, i ili upis nije obavezan ili je upisana.
+**Kada je `verify` jednako `bounds`:** kad je verzija simulacije u rundi drugačija od serverove, ili kad server radi u režimu `VERIFY_MODE=lenient`. Tada server ne ponavlja rundu, nego traži samo da `claim.height` ne pređe najveću visinu moguću za `steps`.
 
-Greške: 400 `invalid` (i nepoznata vrsta poteza) · 409 `id_conflict` · 409 `version_mismatch` · 413 `too_large` · 422 `bad_signature` · 422 `unknown_pack` · 422 `unknown_config` · 422 `old_event` (opis runde je od pre reseta) · 429 `rate_limited`.
+**Vrednosti `why`,** po prednosti kad ih važi više:
+
+| `why` | Značenje |
+|---|---|
+| `old_event` | Opis runde je od pre reseta. Runda pripada starom događaju |
+| `late` | Runda je stigla više od 120 s posle kraja svog sata |
+| `unverified` | `verify` je `bounds`, a server radi u režimu `replay` |
+| `needs_bank` | Treba upis na štandu |
+
+Na tabeli sata je najbolja runda svakog igrača za koju bi `why` bilo `null`: iz tekućeg događaja, stigla na vreme, proverena po režimu servera, i upisana na štandu ako je upis obavezan (I10). U režimu `lenient` na tabeli su i runde sa `bounds`, a stranica za iPad i panel to pokazuju.
+
+Greške: 400 `invalid` (i nepoznata vrsta poteza) · 409 `id_conflict` · 413 `too_large` · 422 `bad_signature` · 422 `unknown_pack` · 422 `unknown_config` · 422 `impossible` (javljena visina nije moguća za taj broj koraka, uz `bounds`) · 429 `rate_limited`.
+
+Runda sa starom verzijom simulacije, runda od pre reseta i runda koja kasni se ne odbijaju: potvrđuju se, a `why` kaže zašto nisu na tabeli.
 
 ### Šta igrač vidi
 
@@ -191,9 +207,8 @@ Greške: 400 `invalid` (i nepoznata vrsta poteza) · 409 `id_conflict` · 409 `v
 |---|---|
 | sačuvan lokalno, nije potvrđen | „Sačuvano na telefonu, šalje se" |
 | lokalno čuvanje nije uspelo | „Ne zatvaraj stranicu dok se rezultat ne pošalje" |
-| 200 | „Upisano: 842". Uz `needsBank`: „Unesi kod sa štanda". Uz `late`: „Tabela za taj sat je zatvorena". Uz `mismatch`: prikazuje se serverov broj |
-| 409 `version_mismatch` | „Igra je ažurirana. Ova runda se ne računa." Zatim se stranica ponovo učita |
-| drugo odbijanje | tekst prema kodu |
+| 200 | „Upisano: 842", uvek sa brojem iz odgovora. Uz `why`: `needs_bank` „Unesi kod sa štanda" · `late` „Tabela za taj sat je zatvorena" · `old_event` „Ovaj događaj je završen" · `unverified` „Igra je ažurirana, pa ova runda nije na tabeli", posle čega se stranica ponovo učita |
+| odbijanje | tekst prema kodu |
 
 ### Tabela za telefon
 
@@ -213,7 +228,7 @@ Greške: 400 `invalid` (i nepoznata vrsta poteza) · 409 `id_conflict` · 409 `v
 
 ## 5. Položaj za kulu
 
-**`POST /api/pos`** se šalje na 2 s dok runda traje. Odgovor je 204 bez tela. Nikad se ne ponavlja i ne čuva se u redu čekanja. Server pamti poslednji položaj igrača 6 s.
+**`POST /api/pos`** se šalje na 2 s dok runda traje. Odgovor je 204 bez tela. Nikad se ne ponavlja i ne čuva se na telefonu. Server pamti poslednji položaj igrača 6 s.
 
 ```json
 { "playerId": "a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10", "nick": "Kodee-4821", "hour": 495922, "height": 412 }
@@ -252,7 +267,17 @@ Runda sme da se nastavi posle pada samo jednom, i samo uz dozvolu koju je izdao 
 | `life` | iz upisa na štandu; stoji u `lives` | ne |
 | `revive` | iz oživljavanja regrutom | da |
 
-Telefon u oba slučaja doda potez `[korak pada, 3, 0]` i nastavi rundu. Server dozvolu proverava kad runda stigne: pripada li igraču, odnosno toj rundi, i da li je neiskorišćena. Potrošnja dozvole i prihvatanje runde su jedan događaj.
+Telefon u oba slučaja doda potez `[korak pada, 3, 0]` i nastavi rundu. Server dozvolu proverava kad runda stigne: pripada li igraču, odnosno toj rundi, i da li je neiskorišćena.
+
+**Šta se kada troši:**
+
+| Pravo | Troši se | Posledica |
+|---|---|---|
+| Dozvola `life` ili `revive` | u događaju koji prihvata rundu; to je jedan događaj | Druga runda sa istom dozvolom dobija `permitUsed: false` i završava se na mestu pada |
+| Pravo identiteta da bude regrut, jednom | u trenutku `claim` | Isti identitet više ne može da se javi ni na jedan poziv, i kad poziv istekne |
+| Mesto regruta u pozivu | u trenutku `claim` | Drugi regrut za isti poziv dobija 422 `revive_taken` |
+
+Identitet je ono što telefon čuva u svom browseru. Garancija je „jednom po sačuvanom identitetu", a ne po fizičkom uređaju.
 
 ### Oživljavanje regrutom
 
@@ -321,6 +346,7 @@ Greške: 422 `not_alive` (sme ponovo, sa novom rundom) · 422 `revive_expired` �
 ```json
 {
   "v": 18377,
+  "verifyMode": "replay",
   "event": { "name": "Hakaton 2026", "prizes": "Kodee za rekord sata" },
   "joinUrl": "https://autoservisx.rs/",
   "hour": { "hour": 495922, "label": "10:00–11:00", "closesInSec": 1740 },
@@ -334,6 +360,7 @@ Greške: 422 `not_alive` (sme ponovo, sa novom rundom) · 422 `revive_expired` �
 ```
 
 - `v` raste kad se promeni bilo šta osim dva polja `InSec`.
+- `verifyMode` je `replay` ili `lenient`. Uz `lenient` stranica pokazuje da tabela nije proverena.
 - `tower`: igrači čiji je položaj stigao u poslednjih 6 s, najviše 50. `table`: najviše 10. `recruiters`: najviše 5; broji oživljavanja koja su stigla do `ready`.
 - Sakriveni igrači se ne pojavljuju nigde.
 - `record` je `null` dok nema runde.
@@ -354,7 +381,7 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Greška bez
   "settings": { "eventName": "Hakaton 2026", "prizes": "Kodee za rekord sata", "difficulty": 2, "packId": "kotlin", "reviveEnabled": true, "bankRequired": true },
   "packs": [ { "packId": "kotlin", "title": "Kotlin" } ],
   "tabletUrl": "https://autoservisx.rs/tablet/#k=4f3e2d1c",
-  "stats": { "playersTotal": 143, "playingNow": 12, "runsTotal": 911, "runsThisHour": 96, "recruitsTotal": 31, "banksThisHour": 22, "mismatches": 0, "rejected": 4, "lateRuns": 2 },
+  "stats": { "playersTotal": 143, "playingNow": 12, "runsTotal": 911, "runsThisHour": 96, "recruitsTotal": 31, "banksThisHour": 22, "mismatches": 0, "unverified": 1, "rejected": 4, "lateRuns": 2 },
   "server": { "simVersion": 1, "contractVersion": 1, "verifyMode": "replay", "startedSecAgo": 512, "restarts": 5, "events": 2210 }
 }
 ```
@@ -439,11 +466,13 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void;
 export function view(run: Run): View;
 export function result(run: Run): Result;
 export function replay(round: RoundRef, pack: PackShape, config: SimConfig, inputs: readonly Input[], steps: number, canContinue: boolean): Result;
+export function maxHeight(steps: number, config: SimConfig): number;
 ```
 
 - `replay` zove server za svaku rundu, i telefon kad obnavlja rundu u toku.
 - `canContinue` kaže da li potez vrste 3 važi. Kad je `false`, runda se završava na mestu pada.
 - `configFor` daje `config.sim` za izabranu težinu. Zove ga server.
+- `maxHeight` je najveća visina moguća za dati broj koraka. Server je koristi kad rundu ne ponavlja (`verify: "bounds"`).
 - `view` je slika za crtanje i samo se čita.
 - `PackShape` je broj parova i broj zamki po paru.
 
@@ -451,14 +480,16 @@ export function replay(round: RoundRef, pack: PackShape, config: SimConfig, inpu
 
 Ključevi u `localStorage`. Jedan vlasnik po ključu.
 
+**Nijedan ključ nije lista koja se čita, menja i piše.** Igra može da bude otvorena u dve kartice istog browsera, i tada bi jedna kartica pregazila upis druge. Zato svaka komanda, svaka runda u toku i svaka dozvola ima svoj ključ. Ključ se upiše jednom i obriše jednom. Komanda se briše samo kad je potvrđena ili konačno odbijena. Koje komande čekaju saznaje se prolaskom kroz ključeve sa prefiksom.
+
 | Ključ | Sadržaj | Vlasnik |
 |---|---|---|
-| `game.player` | `playerId` i nadimak | `client/src/net/` |
+| `game.player` | `playerId` i nadimak. Upisuje se samo ako ključ ne postoji | `client/src/net/` |
 | `game.round` | poslednji odgovor na `GET /api/round` | `client/src/net/` |
 | `game.pack.{packHash}` | paket | `client/src/net/` |
-| `game.queue` | red komandi koje čekaju | `client/src/net/` |
-| `game.frozen` | runda u toku koja čeka oživljavanje | `client/src/hall/` |
-| `game.lives` | neiskorišćene dozvole `life` | `client/src/hall/` |
+| `game.cmd.{ID radnje}` | jedna komanda koja čeka: putanja i telo | `client/src/net/` |
+| `game.frozen.{runId}` | runda u toku koja čeka oživljavanje | `client/src/hall/` |
+| `game.life.{lifeId}` | jedna neiskorišćena dozvola `life` | `client/src/hall/` |
 | `game.displayKey` | ključ prikaza | `tablet/` |
 | `game.opKey` | ključ operatera | `operator/` |
 
@@ -483,14 +514,19 @@ Vrste: `server_started` · `settings_changed` · `event_reset` · `player_named`
 { "ok": true, "simVersion": 1, "contractVersion": 1, "startedSecAgo": 512, "events": 2210 }
 ```
 
-**Probni režim.** Kad je postavljena promenljiva `FAULT_DROP_AFTER_COMMIT`, na primer `0.3`, server sa tom verovatnoćom upiše događaj, pa prekine vezu bez odgovora. Služi proveri P2. U kontejneru na javnoj adresi nije postavljena.
+**Probni režim.** Dve promenljive okruženja, obe samo za provere; u kontejneru na javnoj adresi nisu postavljene.
+
+| Promenljiva | Šta radi | Provera |
+|---|---|---|
+| `FAULT_DROP_AFTER_COMMIT`, na primer `0.3` | Sa tom verovatnoćom server upiše događaj, pa prekine vezu bez odgovora | P2 |
+| `FAULT_EXIT_AFTER_COMMIT=1` | Server upiše prvi sledeći događaj i ugasi se pre izmene stanja u memoriji | P3 |
 
 ## 13. Šta sme da se iseče
 
 | Seče se | Kako | Šta ostaje netaknuto |
 |---|---|---|
 | Oživljavanje regrutom | `reviveEnabled` je `false`; telefon ne zove `/api/revive` | sve ostalo |
-| Upis na štandu | `bankRequired` je `false`; svaka runda koja nije `late` ide na tabelu; `bank.code` je `null` | sve ostalo |
+| Upis na štandu | `bankRequired` je `false`; `why` nikad nije `needs_bank`; `bank.code` je `null` | sve ostalo |
 | Tabela regruta | `recruiters` je prazan niz | sve ostalo |
 | Izazov i „duh" | nisu u verziji 1 ugovora | — |
 
@@ -508,3 +544,4 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | Verzija | Datum | Šta |
 |---|---|---|
 | 1 | 2026-12-06 | Prvi nacrt |
+| 1, nacrt 2 | 2026-12-06 | Posle falsifier-a: sačuvan ishod se vraća pre svake druge provere · runda sa starom verzijom, od pre reseta ili zakasnela se potvrđuje, a `why` kaže zašto nije na tabeli · `verify` se pamti uz rundu · 408 se ponavlja; računa se samo odgovor sa našim zaglavljem · jedan ključ po komandi na telefonu · 6000 poteza i 128 KB · tabela „šta se kada troši" |
