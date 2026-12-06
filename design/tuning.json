@@ -81,7 +81,8 @@
   },
   "continue": {
     "safeWidthPx": 200,
-    "graceMs": 2000
+    "graceMs": 7000,
+    "boostSpeed": 1260
   },
   "difficulty": {
     "1": {
@@ -97,8 +98,8 @@
     "2": {
       "label": "Normal",
       "swarmStartMs": 15000,
-      "swarmStartSpeed": 45,
-      "swarmStepEveryMs": 10000,
+      "swarmStartSpeed": 15,
+      "swarmStepEveryMs": 6000,
       "threeGatesFromRow": 5,
       "ideAtCorrect": 2,
       "airAtCorrect": 4,

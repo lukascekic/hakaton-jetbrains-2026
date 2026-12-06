@@ -36,7 +36,7 @@ describe('configFor', () => {
       const out = execFileSync(process.execPath, ['design/check-tuning.mjs', '--config', String(level)], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' });
       const printed = JSON.parse(out.slice(out.indexOf('\n{') + 1)) as Record<string, number>;
       expect({ ...configFor(level) }).toEqual(printed);
-      expect(Object.keys(printed).length).toBe(63);
+      expect(Object.keys(printed).length).toBe(64); // 63 + continueBoostSpeed (Luka, 2026-12-06)
     });
   }
 });
@@ -165,15 +165,18 @@ describe('gates', () => {
 });
 
 describe('IDE bulb', () => {
-  it('stands on the first row; after ideAtCorrect right plates on the next 3 rows; then on 1 row after each wrong', () => {
+  it('stands on the first row of every pair; after ideAtCorrect right plates on the next 3 rows; then on 1 row after each wrong', () => {
     for (const seed of [5, 6, 7, 8]) {
       const log = botRun({ seed, simVersion: 2 }, shape, noSwarm, 20000, { pick: 'random', seed }).log;
-      let left = 1;
+      let left = 0;
       let correct = 0;
       let unlocked = false;
+      const seen = new Set<number>();
       for (const e of log) {
-        expect(e.bulb).toBe(left > 0);
-        if (left > 0) left -= 1;
+        const first = !seen.has(e.pairIndex);
+        seen.add(e.pairIndex);
+        expect(e.bulb).toBe(first || left > 0);
+        if (!first && left > 0) left -= 1;
         if (e.right) {
           correct += 1;
           if (!unlocked && correct >= 2) {
@@ -321,7 +324,10 @@ describe('swarm and protection', () => {
       if (v.step <= 900) expect(v.swarm).toBeNull();
       if (v.swarm === null) return;
       const elapsed = v.step - 1 - 900;
-      const speed = Math.min(1536, 192 + 64 * Math.floor(elapsed / 600));
+      // From the tuning file, so the test follows a change of numbers (Luka, 2026-12-06).
+      const startU = (normal.swarmStartSpeed! * 64) / 15;
+      const every = (normal.swarmStepEveryMs! * 3) / 50;
+      const speed = Math.min(1536, startU + 64 * Math.floor(elapsed / every));
       expect(v.swarm.speed).toBe(speed);
       if (before.swarm && v.swarm.speed > before.swarm.speed) speeds += 1;
       expect(v.swarm.y).toBeGreaterThanOrEqual(v.bestY - 320 * PX);
@@ -364,7 +370,7 @@ describe('CONTINUE', () => {
     expect(safe.w).toBe(200 * PX);
     expect(safe.y).toBe(v.y);
     expect(v.swarm!.y).toBe(v.bestY - 320 * PX);
-    expect(v.graceLeft).toBe(120);
+    expect(v.graceLeft).toBe(420); // 7 s after a revive (Luka, 2026-12-06; was 2 s)
     expect(result(run).fellAtStep).toBeNull();
     for (let n = 0; n < 900; n += 1) step(run, []);
     expect(result(run)).toEqual(replay(round, shape, normal, inputs, k + 1 + 900, true));

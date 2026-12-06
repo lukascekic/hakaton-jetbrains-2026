@@ -44,12 +44,14 @@ const TOKEN_COLOR: Record<string, string> = { kw: C.kw, str: C.str, num: C.num, 
 /** Effect lengths, ms (dizajn section 8: 80 to 120 ms curves; the fixed line shows half a second). */
 const EASE_MS = 100;
 const FLASH_MS = 160;
-const POP_MS = 220;
+/** Kodee pops and tilts on a right plate; slower since Luka found it too fast (2026-12-06). */
+const POP_MS = 360;
 const GAIN_MS = 750;
 const FIXED_MS = 500;
 const ARROWS_MS = 700;
 const BREAK_MS = 420;
-const LAND_SHOW_MS = 140;
+/** The standing picture stays this long after a landing before the jumping one (was 140 ms; too fast, Luka). */
+const LAND_SHOW_MS = 280;
 /** At most three flashes a second (dizajn section 8, item 5). */
 const FLASH_GAP_MS = 334;
 /** Camera kick on a right plate: px in the direction of flight, eased back. */

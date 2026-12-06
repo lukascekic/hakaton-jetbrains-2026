@@ -9,7 +9,7 @@
 // 15 s of protection, the IDE bulb, Air stairs and CONTINUE after a fall.
 import tuning from '../../design/tuning.json' with { type: 'json' };
 
-export const SIM_VERSION = 3;
+export const SIM_VERSION = 5;
 
 export type Input = readonly [step: number, kind: number, value: number];
 export interface RoundRef { seed: number; simVersion: number }
@@ -189,9 +189,17 @@ interface Cfg {
   hintUnlock: number; hintWrong: number;
   airSteps: number; stairEvery: number; stairsPerRow: number; stairW: number; colGap: number; airMargin: number; stairVel: number;
   fakeEvery: number; noGateAfter: number;
-  graceSteps: number; safeW: number; contGraceSteps: number;
+  graceSteps: number; safeW: number; contGraceSteps: number; contBoost: number; jumpUp: number;
   swarmStart: number; swarmStartSpeed: number; swarmEvery: number; threeFrom: number; ideAt: number; airAt: number; airEvery: number;
   lookAhead: number; clear: number;
+}
+
+/** How high a jump at speed v rises, with the step's average speed (as in step()). */
+function riseOf(v: number, gravity: number): number {
+  const halfG = gravity >> 1;
+  let y = 0;
+  for (let vel = v; vel - halfG > 0; vel -= gravity) y += vel - halfG;
+  return y;
 }
 
 function toCfg(config: SimConfig): Cfg {
@@ -255,6 +263,8 @@ function toCfg(config: SimConfig): Cfg {
     graceSteps: msToSteps(n('graceMs')),
     safeW: px(n('continueSafeWidthPx')),
     contGraceSteps: msToSteps(n('continueGraceMs')),
+    contBoost: speedToUnits(n('continueBoostSpeed')),
+    jumpUp: riseOf(speedToUnits(n('kodeeJumpSpeed')), gravity),
     swarmStart: msToSteps(n('swarmStartMs')),
     swarmStartSpeed: speedToUnits(n('swarmStartSpeed')),
     swarmEvery: Math.max(1, msToSteps(n('swarmStepEveryMs'))),
@@ -276,6 +286,8 @@ interface Plat { x: number; y: number; w: number; kind: PlatformKind; gone: bool
 interface Plate { x: number; w: number; choice: number; state: PlateState }
 interface Row {
   id: number; y: number; pairIndex: number; plates: Plate[]; bulbPlate: number | null;
+  /** The bulb is there because this is the pair's first row in the round. */
+  first: boolean;
   announced: boolean; announceStep: number; triggered: boolean; triggerStep: number;
 }
 type Stream = 'rng' | 'pairRng' | 'gateRng' | 'airRng';
@@ -304,6 +316,8 @@ interface RunState extends Run {
   nextRowId: number;
   roundPairs: number[]; pairOrder: number[]; pairCursor: number; reusePair: number;
   correct: number; ideUnlocked: boolean; bulbRowsLeft: number;
+  /** Pairs (bit per pair index) that already had a row in this round. */
+  seenPairs: number;
   airCharge: number; airNeed: number; airActive: boolean; airUntil: number;
   stairNextY: number; stairRow: number; stairTop: number; lastRowFake: boolean; noGateBelow: number;
   swarmOn: boolean; swarmY: number; swarmSpeed: number;
@@ -515,11 +529,16 @@ function createRow(s: RunState, rowY: number): void {
     plates.push({ x: c.gMargin + Math.imul(i, w + gap), w, choice, state: 'idle' });
   }
   let bulbPlate: number | null = null;
-  if (s.bulbRowsLeft > 0) {
+  const bit = 1 << (pairIndex & 31);
+  const first = (s.seenPairs & bit) === 0;
+  s.seenPairs |= bit;
+  if (first) {
+    bulbPlate = rightPos;
+  } else if (s.bulbRowsLeft > 0) {
     bulbPlate = rightPos;
     s.bulbRowsLeft -= 1;
   }
-  const row: Row = { id, y: rowY, pairIndex, plates, bulbPlate, announced: false, announceStep: -1, triggered: false, triggerStep: -1 };
+  const row: Row = { id, y: rowY, pairIndex, plates, bulbPlate, first, announced: false, announceStep: -1, triggered: false, triggerStep: -1 };
   s.rows.push(row);
   s.pending = row;
 
@@ -553,7 +572,8 @@ function dropPending(s: RunState): void {
   if (row === null) return;
   s.pending = null;
   s.reusePair = row.pairIndex;
-  if (row.bulbPlate !== null) s.bulbRowsLeft += 1;
+  if (row.first) s.seenPairs &= ~(1 << (row.pairIndex & 31));
+  else if (row.bulbPlate !== null) s.bulbRowsLeft += 1;
   s.rows = s.rows.filter((r) => r !== row);
   for (const p of s.platforms) if (p.rowId === row.id) retire(s, p);
 }
@@ -666,7 +686,7 @@ export function shapeOf(pack: unknown): PackShape {
  */
 export function maxHeight(steps: number, config: SimConfig): number {
   const c = toCfg(config);
-  const v = Math.max(c.jumpVel, c.launch, c.stairVel);
+  const v = Math.max(c.jumpVel, c.launch, c.stairVel, c.contBoost);
   const n = Math.max(0, steps | 0);
   const pxUp = Math.imul(v >> 8, n) + (Math.imul(v & 255, n) >> 8) + 1;
   return idiv(pxUp, Math.max(1, c.line >> 8)) + 1;
@@ -694,7 +714,9 @@ export function createRun(round: RoundRef, shape: PackShape, config: SimConfig):
     awaiting: false,
     nextRowId: 0,
     roundPairs: [], pairOrder: [], pairCursor: 0, reusePair: -1,
-    correct: 0, ideUnlocked: false, bulbRowsLeft: 1, // the bulb stands on the first row of every round
+    // The bulb stands on the first row of every pair in the round (Luka, 2026-12-06), so the
+    // first time shows the right answer and the next time tests it; IDE rows come on top.
+    correct: 0, ideUnlocked: false, bulbRowsLeft: 0, seenPairs: 0,
     airCharge: 0, airNeed: c.airAt, airActive: false, airUntil: 0,
     stairNextY: 0, stairRow: 0, stairTop: 0, lastRowFake: false, noGateBelow: 0,
     swarmOn: false, swarmY: 0, swarmSpeed: 0,
@@ -782,7 +804,7 @@ function graceReturn(s: RunState): void {
   s.x = x;
   s.targetX = x;
   s.y = y;
-  s.vy = c.jumpVel;
+  s.vy = takeOff(s);
   s.anchorY = y;
   s.touchY = y;
   s.touchX = x;
@@ -790,6 +812,21 @@ function graceReturn(s: RunState): void {
   emit(s, 'land');
   // The phone keeps its own target; it takes Kodee's new place from this event.
   emit(s, 'return');
+  if (s.vy === c.contBoost) emit(s, 'launch');
+}
+
+/**
+ * The jump after a return or a CONTINUE (Luka, 2026-12-06): when no real
+ * platform above Kodee is within a plain jump, he gets a boost (continue
+ * boostSpeed), so he is never left on a platform with nowhere to go.
+ */
+function takeOff(s: RunState): number {
+  const c = s.cfg;
+  for (const p of s.platforms) {
+    if (p.gone || p.kind === 'fake') continue;
+    if (p.y > s.y && p.y - s.y <= c.jumpUp) return c.jumpVel;
+  }
+  return c.contBoost;
 }
 
 /** A safe platform (CONTINUE width) centred on x at height y. */
@@ -817,13 +854,16 @@ function applyContinue(s: RunState): void {
   const half = c.safeW >> 1;
   const x = clamp(s.x - half, 0, c.worldW - c.safeW);
   addSafe(s, s.x, s.y);
-  s.vy = c.jumpVel;
+  s.vy = takeOff(s);
   s.anchorY = s.y;
   s.touchY = s.y;
   s.touchX = x + half;
   if (s.swarmOn) s.swarmY = s.anchorY - c.leash;
+  // The protection after a revive (continue graceMs, 7 s): the swarm does not
+  // touch him, and a fall puts him back as in the first 15 s.
   s.contGraceUntil = s.step + 1 + c.contGraceSteps;
   emit(s, 'continue');
+  if (s.vy === c.contBoost) emit(s, 'launch');
 }
 
 export function step(run: Run, inputsForThisStep: readonly Input[]): void {
@@ -890,7 +930,7 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void {
     if (s.swarmY < s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
   }
 
-  const inGrace = k < c.graceSteps;
+  const inGrace = k < c.graceSteps || k < s.contGraceUntil;
   if (s.y < s.anchorY - c.fallDepth) {
     if (inGrace) {
       graceReturn(s);
@@ -915,7 +955,7 @@ function hashOf(s: RunState): string {
     s.step, s.x, s.y, s.vy, s.targetX, s.bestY, s.anchorY, s.alive ? 1 : 0, s.fellAtStep ?? -1,
     s.rng, s.pairRng, s.gateRng, s.airRng, s.genY, s.genCenter,
     s.pending ? s.pending.id : -1, s.awaiting ? 1 : 0, s.nextRowId, s.pairCursor, s.reusePair,
-    s.correct, s.ideUnlocked ? 1 : 0, s.bulbRowsLeft,
+    s.correct, s.ideUnlocked ? 1 : 0, s.bulbRowsLeft, s.seenPairs,
     s.airCharge, s.airNeed, s.airActive ? 1 : 0, s.airUntil, s.stairNextY, s.stairRow, s.stairTop, s.lastRowFake ? 1 : 0, s.noGateBelow,
     s.swarmOn ? 1 : 0, s.swarmY, s.swarmSpeed, s.touchX, s.touchY, s.continueUsed ? 1 : 0, s.contGraceUntil,
     s.gateLog.length, s.platforms.length, s.rows.length, s.roundPairs.length, s.pairOrder.length,
@@ -926,7 +966,7 @@ function hashOf(s: RunState): string {
     put(p.x); put(p.y); put(p.w); put(KINDS.indexOf(p.kind)); put(p.gone ? 1 : 0); put(p.goneAt); put(p.rowId);
   }
   for (const r of s.rows) {
-    put(r.id); put(r.y); put(r.pairIndex); put(r.bulbPlate ?? -1); put(r.announced ? 1 : 0); put(r.announceStep);
+    put(r.id); put(r.y); put(r.pairIndex); put(r.bulbPlate ?? -1); put(r.first ? 1 : 0); put(r.announced ? 1 : 0); put(r.announceStep);
     put(r.triggered ? 1 : 0); put(r.triggerStep);
     for (const p of r.plates) {
       put(p.x); put(p.w); put(p.choice); put(PLATE_STATES.indexOf(p.state));
