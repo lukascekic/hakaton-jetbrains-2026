@@ -36,7 +36,7 @@ describe('configFor', () => {
       const out = execFileSync(process.execPath, ['design/check-tuning.mjs', '--config', String(level)], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' });
       const printed = JSON.parse(out.slice(out.indexOf('\n{') + 1)) as Record<string, number>;
       expect({ ...configFor(level) }).toEqual(printed);
-      expect(Object.keys(printed).length).toBe(63);
+      expect(Object.keys(printed).length).toBe(64); // 63 + continueBoostSpeed (Luka, 2026-12-06)
     });
   }
 });
@@ -364,7 +364,7 @@ describe('CONTINUE', () => {
     expect(safe.w).toBe(200 * PX);
     expect(safe.y).toBe(v.y);
     expect(v.swarm!.y).toBe(v.bestY - 320 * PX);
-    expect(v.graceLeft).toBe(120);
+    expect(v.graceLeft).toBe(420); // 7 s after a revive (Luka, 2026-12-06; was 2 s)
     expect(result(run).fellAtStep).toBeNull();
     for (let n = 0; n < 900; n += 1) step(run, []);
     expect(result(run)).toEqual(replay(round, shape, normal, inputs, k + 1 + 900, true));

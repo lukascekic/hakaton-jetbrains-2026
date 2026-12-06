@@ -1,8 +1,8 @@
 {
- "simVersion": 3,
+ "simVersion": 4,
  "round": {
   "seed": 1830492211,
-  "simVersion": 3
+  "simVersion": 4
  },
  "shape": {
   "trapsPerPair": [
@@ -66,7 +66,8 @@
   "airNoGateAfterPx": 600,
   "graceMs": 15000,
   "continueSafeWidthPx": 200,
-  "continueGraceMs": 2000,
+  "continueGraceMs": 7000,
+  "continueBoostSpeed": 1260,
   "swarmStartMs": 15000,
   "swarmStartSpeed": 45,
   "swarmStepEveryMs": 10000,

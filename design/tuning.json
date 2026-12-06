@@ -81,7 +81,8 @@
   },
   "continue": {
     "safeWidthPx": 200,
-    "graceMs": 2000
+    "graceMs": 7000,
+    "boostSpeed": 1260
   },
   "difficulty": {
     "1": {
