@@ -164,3 +164,36 @@ describe('review 06, finding B4: the startup log never shows a key set from the 
     expect(text).toContain('/operator/');
   });
 });
+
+describe('review 06, findings A7 (position introduces the player) and C2 (failure after the write)', () => {
+  it('A7: the first position names the player once; later positions and runs do not rename', async () => {
+    const m = makeApp();
+    const playerId = randomUUID();
+    await post(m, '/api/pos', { playerId, nick: 'Prvi', hour: HOUR, height: 10 });
+    m.clock.t += 2000;
+    await post(m, '/api/pos', { playerId, nick: 'Drugi', hour: HOUR, height: 20 });
+    const round = (await m.app.fastify.inject({ method: 'GET', url: `/api/round?player=${playerId}` })).json() as RoundResponse;
+    expect(round.nick).toBe('Prvi');
+    expect(m.store.readAll().filter((e) => e.type === 'player_named')).toHaveLength(1);
+    // The player is known to the panel, so the operator can hide this nick.
+    const hide = await m.app.fastify.inject({ method: 'POST', url: '/api/op/hide', headers: { 'content-type': 'application/json', authorization: `Bearer ${DEV_OPERATOR_KEY}` }, payload: JSON.stringify({ changeId: randomUUID(), playerId, hidden: true }) });
+    expect(hide.statusCode).toBe(200);
+  });
+
+  it('C2: an exception from the store after the write goes to onApplyError', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hakaton-c2-'));
+    dirs.push(dir);
+    const contentDir = fileURLToPath(new URL('../../content', import.meta.url));
+    const env = readEnv({ DATA_DIR: dir, STATIC_DIR: join(dir, 'none'), CONTENT_DIR: contentDir });
+    // The hook after the COMMIT throws, as in the reviewer's probe.
+    const store = new EventStore(join(dir, 'events.sqlite'), (e) => { if (e.type === 'player_named') throw new Error('after commit'); });
+    stores.push(store);
+    const seen: string[] = [];
+    const app = buildApp({ env, store, now: () => 1_000_000, onApplyError: (_err, e) => { seen.push(e.type); } });
+    const res = await app.fastify.inject({ method: 'POST', url: '/api/player', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ changeId: randomUUID(), playerId: randomUUID(), nick: 'Ime' }) });
+    expect(res.statusCode).toBe(503);
+    expect(seen).toEqual(['player_named']);
+    // The event is on disk: after the restart that onApplyError stands for, the state has it.
+    expect(store.readAll().filter((e) => e.type === 'player_named')).toHaveLength(1);
+  });
+});

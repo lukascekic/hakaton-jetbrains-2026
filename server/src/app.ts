@@ -57,12 +57,17 @@ export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
     applyHallEvent(hall, e);
   }
   const record = (e: NewEvent): StoredEvent => {
-    const stored = store.append(e);
+    // From the write to the state change: any exception may come after the COMMIT (the
+    // store has steps after it), so the state in memory can no longer be trusted. The
+    // process stops and is rebuilt from the table (review 06, findings B3 and C2).
+    // Handlers never write a key that is already there, so a failing write is never routine.
+    let stored: StoredEvent | null = null;
     try {
+      stored = store.append(e);
       applyEvent(state, stored);
       applyHallEvent(hall, stored);
     } catch (err) {
-      (onApplyError ?? stopProcess)(err, stored);
+      (onApplyError ?? stopProcess)(err, stored ?? { ...e, id: -1 });
       throw err;
     }
     return stored;

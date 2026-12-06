@@ -43,8 +43,16 @@ export function playerRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   /** The tower. Never stored, never repeated: 204 or 429, nothing else to say. */
   fastify.post<{ Body: PosBody }>('/api/pos', { schema: { body: PosBody } }, async (req, reply) => {
     const body = req.body;
-    const r = ctx.tower.report(body.playerId, { nick: state.nicks.get(body.playerId) ?? body.nick, hour: body.hour, height: body.height }, ctx.now());
+    const ts = ctx.now();
+    const r = ctx.tower.report(body.playerId, { nick: state.nicks.get(body.playerId) ?? body.nick, hour: body.hour, height: body.height }, ts);
     if (!r.ok) return fail(reply, 429, 'rate_limited', 'One position a second.', { retryAfterSec: r.retryAfterSec });
+    // The server meets a player at the first run or the first position, and takes the nick from
+    // it (ugovor, section 2; review 06, A7). The position itself is never stored; only this
+    // one introduction is, once per player, so the name and hiding survive a restart.
+    if (!state.nicks.has(body.playerId)) {
+      closeHours(ctx, ts);
+      ctx.record({ ts, type: 'player_named', key: null, epoch: state.epoch, body: { playerId: body.playerId, nick: body.nick }, outcome: null });
+    }
     return reply.code(204).send();
   });
 }
