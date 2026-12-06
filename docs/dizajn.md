@@ -1,19 +1,20 @@
 # Dizajn igre
 
-**Radni naziv: Kodee Jump** · nacrt, 2026-12-06 · pre pregleda i pre probe čitanja.
+**Kodee Jump** · nacrt, 2026-12-06 · posle prvog kruga pregleda i posle izbora izgleda; čeka drugi krug.
 
 Ovaj fajl je dovoljan da task 05 napravi igru, task 07 ekran štanda i panel operatera, a task 08 sadržaj. Ako nešto fali, to je greška ovog fajla: javi onome ko vodi task 02, ne pretpostavljaj.
 
 | Šta | Gde je izvor |
 |---|---|
 | Brojevi pravila | `design/tuning.json`; proverava ih `node design/check-tuning.mjs` |
-| Boje, fontovi, veličine | `design/tokens.css` |
-| Prikaz kapija, tri varijante, i proba čitanja | `design/proba.html`; slike u `design/kapije/` |
-| Skice ekrana | `design/ekrani.html`; slike u `design/ekrani/` |
+| Boje, fontovi, veličine, zajednički delovi | `design/tokens.css` |
+| Skice ekrana | `design/ekrani-igra.html` (ulaz i igra), `design/ekrani-telefon.html` (pad, oživljavanje, kraj, upis), `design/ekrani-stand.html` (ekran štanda i panel operatera); slike u `design/ekrani/` |
+| Kodee i logo | `design/brand/`; odakle su i pod kojim uslovima piše u `design/brand/IZVORI.md` |
+| Istorija, u starom izgledu | tri varijante prikaza kapija i proba čitanja: `design/proba.html`, `design/proba-tokens.css`, `design/kapije/`. Predlog novog izgleda: `design/pravci.html`, `design/pravci/` |
 
 Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako se razlikuju, važi fajl.
 
-**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (22 provere u `check-tuning.mjs`, sve prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija nije izmerena: probu radi tim, na stranici `design/proba.html`. Šta od toga zavisi piše u odeljku 11.
+**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (26 provera u `check-tuning.mjs`, sve prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija u brzini nije izmerena (odeljak 2). Šta od toga zavisi piše u odeljku 11.
 
 ---
 
@@ -34,11 +35,11 @@ Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako
 
 **Kako fajl postaje `SimConfig`.** Ugovor traži ravnu mapu celih brojeva. `configFor(difficulty)` je ovaj fajl, izravnat po jednom pravilu:
 
-- Iz blokova `world`, `kodee`, `platforms`, `gates`, `swarm`, `ide`, `air`, `grace` i `continue` ulazi svaki broj, pod ključem „blok + Ključ": `kodeeJumpSpeed`, `platformsThicknessPx`, `gatesThicknessPx`.
+- Iz blokova `world`, `kodee`, `platforms`, `gates`, `swarm`, `ide`, `air`, `grace` i `continue` ulazi svaki broj, pod ključem „blok + Ključ": `kodeeJumpSpeed`, `platformsThicknessPx`, `gatesBandHeightPx`.
 - Iz izabranog reda u `difficulty` ulaze brojevi pod svojim imenom: `swarmStartMs`, `threeGatesFromRow`.
 - Ne ulaze: `formatVersion`, `about`, `units`, `display` i `label`. `display` čita samo crtanje.
 - Vrednosti ostaju u jedinicama iz tabele iznad. `sim/` ih pretvara jednom, kad pravi rundu.
-- `node design/check-tuning.mjs --config 2` ispisuje gotovu mapu: 59 ključeva, nijedan dvaput. To je uzor za `configFor`.
+- `node design/check-tuning.mjs --config 2` ispisuje gotovu mapu: 63 ključeva, nijedan dvaput. To je uzor za `configFor`.
 
 ### Upravljanje jednim palcem
 
@@ -68,12 +69,16 @@ Kodee-jeva najviša tačka stoji **240 px iznad donje ivice ekrana**, na svakom 
 
 ### Kapije
 
-- Red kapija ide preko cele širine, pa ne može da se preskoči: dve kapije po 164 px, ili tri po 108 px. Kapija je debela 44 px.
+**Kapija nije platforma: kroz nju se prolazi** (Lukina odluka, 2026-12-06 oko 03:10).
+
+- Red kapija je traka preko cele širine, pa ne može da se preskoči: dve ploče po 164 px, ili tri po 108 px. Traka je visoka 92 px.
 - Prvi red je na 600 px visine. Sledeći je 840 px iznad mesta gde Kodee prvi put sleti posle prethodnog reda.
-- **Prava kapija** lansira Kodee-ja brzinom 1260 px/s: 441 px uvis, kroz neprijatelja koji stoji iznad reda. Roj se vraća na punu daljinu.
-- **Pogrešna kapija** daje običan skok, a roj priđe 96 px.
-- **Koja kapija važi** odlučuje Kodee-jev centar u trenutku sletanja, a ne ivice nogu: kod dve kapije granica je na 180 px; kod tri na 121 i 239 px. Centar tačno na granici pripada levoj kapiji.
-- **Red važi jednom.** Posle prvog dodira red kapija postaje obična platforma preko cele širine: nema drugog lansiranja ni druge kazne.
+- **Prilaz.** 60 px ispod trake stoji jedna prilazna platforma, na sredini, široka 96 px. Sa nje Kodee stiže do svake ploče: do linije okidanja ima 0,19 s i 175 px dohvata u stranu, a centar najdalje ploče je 118 px od sredine.
+- **Linija okidanja** je na sredini trake, 46 px iznad njene donje ivice. Bira ploča u kojoj je Kodee-jev centar kad prvi put pređe tu liniju naviše. Kod dve ploče granica je na 180 px; kod tri na 121 i 239 px. Centar tačno na granici pripada levoj ploči.
+- **Prava ploča** lansira Kodee-ja sa linije okidanja brzinom 1260 px/s: 441 px uvis, kroz neprijatelja koji stoji 150 px iznad trake. Roj se vraća na punu daljinu.
+- **Pogrešna ploča** mu na liniji okidanja da običan skok (720 px/s), a roj priđe 96 px.
+- **Izlaz.** 40 px iznad trake stoji po jedna izlazna platforma iznad svake ploče. Obični skok sa linije okidanja do nje stiže, pa posle pogrešne ploče igrač ne ostaje ispod trake.
+- **Red važi jednom.** Posle prvog prolaza ploče izblede i više ništa ne rade; Kodee kroz njih slobodno prolazi u oba smera.
 - Runda koristi 4 para iz paketa. Ponavljaju se u krugovima; redosled u krugu i mesto prave kapije određuje seme.
 - **Tri kapije** dolaze od petog reda (Normal), i samo za par koji ima dve zamke.
 - Najava kreće kad je Kodee 600 px ispod reda.
@@ -148,9 +153,11 @@ Zaštita traje 15 s na svakoj težini; na Hard roj kreće ranije, ali prvih 15 s
 
 ## 2. Prikaz problema i rešenja
 
-Rešenje je mesto na koje skočiš. Na kapiji je čip: do 6 znakova, JetBrains Mono, 26 px, podebljano. Kapija se od obične platforme razlikuje oblikom: viša je, ima okvir, svetlu gornju ivicu i dva zupca.
+Rešenje je ploča kroz koju proletiš. Na ploči je čip: do 6 znakova, JetBrains Mono, 26 px, podebljano. Ploča je prozirna, sa ljubičastim okvirom i strelicom naviše pri dnu, pa se ne meša sa platformama, koje su komadi koda.
 
 ### Tri varijante
+
+Slike u ovom pododeljku su iz starog izgleda, pre izbora izgleda IDE-a. Iz njih važi raspored, a ne boje i oblici.
 
 | | Gde je problem | Kada se vidi | Slika |
 |---|---|---|---|
@@ -164,9 +171,9 @@ Pločica u varijanti B stoji ispod kapija, a ne iznad. Svet na ekranu klizi nani
 
 ### Pogodak, promašaj, sijalica
 
-- **Pogodak** (`kapije/pogodak@2x.png`): kapija dobija kvačicu i zeleni okvir. Kodee leti kroz neprijatelja, a on postaje ispravljen primer (`user?.name`). Iznad Kodee-ja kratko stoji dobitak u linijama.
-- **Promašaj** (`kapije/promasaj@2x.png`): kapija dobija krstić i crveni okvir. Na mestu neprijatelja stoji pravo rešenje u isprekidanom okviru. Roj skoči naviše, uz tri strelice.
-- **Sijalica** (`ekrani/tel-igra@2x.png`): stoji iznad prave kapije, a oznaka IDE u vrhu ekrana je upaljena.
+- **Pogodak** (`ekrani/igra-pogodak@2x.png`): ploča pozeleni i dobija kvačicu, a druga izbledi. Kodee je lansiran kroz bug, i bug postaje ispravljen red u zelenom okviru (`user?.name`). Uz Kodee-ja kratko stoji dobitak u linijama.
+- **Promašaj** (`ekrani/igra-promasaj@2x.png`): ploča pocrveni i dobija krstić. Ispod buga stoji pravo rešenje u isprekidanom okviru. Panel Problems skoči naviše, uz tri strelice.
+- **Sijalica** (`ekrani/tel-igra@2x.png`): stoji u uglu prave ploče, a oznaka IDE u gornjoj traci je upaljena.
 - Ispravljen primer u letu se vidi pola sekunde i tu se ne čita. Čita se na ekranu kraja runde.
 
 ### Preporuka i izbor
@@ -177,11 +184,11 @@ Preporuka lead-a pre probe bila je B, uslovno. Tim je izabrao drugačije, i to v
 
 **Kako C radi u igri,** da traka ne pokrije kapije (nalaz iz pregleda):
 
-1. *Najava.* Kad je Kodee 600 px ispod reda, pri vrhu ekrana iskoči traka: sličica i naziv problema, a ispod mala kopija čipova, istim redom kao kapije.
-2. *Red je na ekranu.* Čim red kapija uđe u kadar, traka se skupi na jedan red: ostaju sličica i naziv, a kopija čipova nestaje, jer se prave kapije vide.
-3. *Posle dodira* traka nestaje.
+1. *Najava.* Kad je Kodee 600 px ispod reda, pri vrhu ekrana iskoči prozorčić inspekcije: sličica i naziv problema, a ispod ponuđene ispravke, istim redom kao ploče.
+2. *Red je na ekranu.* Čim red kapija uđe u kadar, prozorčić se skupi na jedan red: ostaju sličica i naziv, a ispravke nestaju, jer se prave ploče vide.
+3. *Posle prolaza* prozorčić nestaje.
 
-Slika `kapije/C-cipovi-u-najavi@2x.png` pokazuje trenutak između koraka 1 i 2, kad se vidi oboje. Ekran igre u `ekrani/tel-igra@2x.png` je nacrtan u varijanti C.
+Korak 1 je na `ekrani/tel-igra@2x.png` (slika pokazuje i ploče, da se vidi ceo raspored). Korak 2 je na `ekrani/igra-red-na-ekranu@2x.png`, sa tri ploče i parom iz paketa „agenti i Air".
 
 ### Proba čitanja
 
@@ -216,34 +223,58 @@ Stranica `design/proba.html` meri čitanje, a ne znanje Kotlina. Posle slike pit
 
 ## 3. Izgled
 
-Tamna tema koja liči na editor, sa brojevima linija uz levu ivicu. Brojevi linija su ujedno i merilo visine. Vrednosti su u `design/tokens.css`.
+**Igra je Kotlin fajl otvoren u JetBrains IDE-u.** Svaki ekran je prozor IDE-a, a svaka stvar u igri je nešto što IDE već ima (Lukina odluka, 2026-12-06 oko 03:10; kako se do nje došlo piše u odeljku 7a). Vrednosti i zajednički delovi su u `design/tokens.css`.
 
-| Značenje | Boja | Oblik, da boja ne nosi sama |
+| U igri | U IDE-u | Gde se vidi |
 |---|---|---|
-| Kapija, glavno dugme | ljubičasta `#8b6cff` | okvir, svetla gornja ivica, dva zupca |
-| Tačno, sačuvano | zelena `#3ddc97` | kvačica |
-| Neprijatelj, roj, pogrešno | crvena `#ff5d73` | bodlje; testerasta ivica roja; krstić |
-| Izmišljena stepenica | žuta `#ffb84d` | šrafiran okvir i znak pitanja |
-| Air | plava `#4cc9f0` | tri tačke |
-| IDE sijalica | svetložuta `#ffe066` | sijalica |
+| visina | broj linije: `Ln` u gornjoj traci i brojevi uz levu ivicu | svaki ekran igre |
+| najava problema | prozorčić inspekcije, sa ponuđenim ispravkama | `tel-igra` |
+| kapije | ponuđene ispravke, kao prozirne ploče | `tel-igra`, `igra-red-na-ekranu` |
+| bug | crvena pločica sa sličicom, podvučena talasastom linijom kao greška u kodu | `tel-igra` |
+| platforme | komadi koda; rezerva su obične trake u boji selekcije | `tel-igra`, `igra-trake` |
+| IDE sijalica | sijalica za brzu ispravku | `tel-igra` |
+| roj | panel Problems, koji se diže sa dna, sa brojem problema | svaki ekran igre |
+| Air stepenice | redovi koje agenti još pišu, kao bled predlog koda; izmišljena je šrafirana i piše „made up" | `igra-air` |
+| ispravljen primer | zelen red, kao dodat red u diff-u | `igra-pogodak`, `tel-kraj` |
+| PLAY | dugme Run | `tel-ulaz` |
+| uputstvo | komentari u kodu | `tel-ulaz` |
 
-- **Font:** JetBrains Mono za kod, čipove i brojeve (fajlovi su u `design/fonts/`, licenca OFL 1.1). Za rečenice i dugmad sistemski font telefona.
-- **Veličine na telefonu:** čip 26 px · naziv neprijatelja 22 px · HUD 18 px · tekst 15 px, nikad ispod 13 · dodirna površina najmanje 56 px.
-- **Kodee:** zvanična slika, koja se pomera i naginje kao celina; ne crtamo svoju verziju (Lukina odluka). Dok zvanični fajlovi ne stignu, stoji geometrijska zamena iz skica. Zamena je jedan fajl, 40×44 px na telefonu. Kodee je po pravilima Kotlin Foundation pod licencom CC BY 4.0, pa na ulaznom ekranu i na ekranu štanda stoji red „Kodee by JetBrains s.r.o. · CC BY 4.0".
-- **Platforme:** zaobljena traka sa svetlom gornjom ivicom. **Roj:** traka pri dnu sa testerastom ivicom i sitnim bubama.
-- **Sličice neprijatelja** (`enemy.icon`), crtane jednom linijom u polju 32×32: `ghost` · `bomb` · `clone` · `lock` · `maze` · `mask` · `leak` · `robot` · `clock`. Nacrtane su u `design/proba.html`. Nova sličica je nov naziv u ovom spisku.
+**Gornja traka** je na svakom ekranu telefona: znak JetBrains-a, kartica fajla (`Main.kt`), oznake IDE i AIR, i `Ln` sa trenutnom linijom. Visoka je 44 px.
+
+| Značenje | Boja | Oblik ili reč, da boja ne nosi sama |
+|---|---|---|
+| Kapija, Kodee | Kotlin ljubičasta `#7f52ff` | prozirna ploča sa okvirom i strelicom naviše |
+| Tačno, sačuvano, Run | zelena `#5fad65` | kvačica, trougao |
+| Bug, Problems, pogrešno | crvena `#f75464` | krstić, talasasta linija, reč „Problems" |
+| IDE sijalica, rekord, izmišljena stepenica | žuta `#f2c55c` | sijalica; šrafura i „made up" |
+| Aktivna kartica, podrazumevano dugme, obične platforme | plava `#3574f0`, selekcija `#2e436e` | podvučena kartica |
+| Naslov igre, dugme AIR | preliv iz JetBrains logoa: `#ff9419` → `#ff021d` → `#e600ff` | najviše jednom po ekranu |
+| Pozadine | editor `#1e1f22`, trake `#2b2d30`, paneli `#26282e` | |
+
+Boje koda: ključne reči `#cf8e6d`, tekst u navodnicima `#6aab73`, brojevi `#2aacb8`, funkcije `#56a8f5`, komentari `#7a7e85`. Boje tamne teme su iz znanja, nisu prepisane iz zvaničnog izvora (odeljak 11).
+
+- **Font:** JetBrains Mono za kod, čipove i brojeve (fajlovi su u `design/fonts/`, licenca OFL 1.1). Za rečenice i dugmad Inter ako ga telefon ima, inače sistemski font.
+- **Veličine na telefonu:** čip 26 px · naziv problema 22 px · `Ln` 15 px · tekst 15 px, nikad ispod 13, osim brojeva linija uz ivicu (10 px, ukras) · dodirna površina najmanje 56 px.
+- **Kodee:** zvanične slike iz `design/brand/kodee/`. Pomera se, naginje i menja veličinu kao celina; ne crtamo svoju verziju i ne razvlačimo ga po jednoj osi (Lukina odluka). U letu je `kodee-jumping`, na platformi `kodee-regular`, na ulazu `kodee-greeting`; emocije su za pad i kraj runde. U igri je visok oko 50 px. Kodee je po pravilima Kotlin Foundation pod licencom CC BY 4.0, pa na ulaznom ekranu i na ekranu štanda stoji red „Kodee by JetBrains s.r.o. · CC BY 4.0".
+- **Logo JetBrains-a:** zvanični fajl, `design/brand/jetbrains.svg`. U gornjoj traci se vidi samo njegov znak. Ceo logo ima crna slova, pa uvek stoji na beloj pločici: na ulaznom ekranu i na ekranu štanda.
+- **Platforme:** komad koda do 8 znakova, 13 px, u tihim bojama koda, na tamnoj pločici sa debljom donjom ivicom. Tekst na platformi je ukras i ništa ne znači za igru; sme da se ponavlja. Prilazna platforma je šira i nosi duži komad. Ako u igrivoj verziji kod na platformama smeta čitanju ploča, prekidač `display.platformCode` u `tuning.json` ih pretvara u obične trake (`ekrani/igra-trake@2x.png`).
+- **Sličice problema** (`enemy.icon`), crtane jednom linijom u polju 32×32: `ghost` · `bomb` · `clone` · `lock` · `maze` · `mask` · `leak` · `robot` · `clock`. Svih devet je nacrtano u `design/proba.html`; `ghost` i `robot` i u `design/ekrani-igra.html`. Nova sličica je nov naziv u ovom spisku.
 - **Sličice uz čip** (za paket „agenti i Air", kad reč nije dovoljna): `eye` · `split` · `plan` · `test` · `branch` · `two`. Nisu nacrtane. Crta ih task 05, u `client/src/game/`, kad paket koji ih koristi uđe u igru; task 08 u paketu samo navodi ime.
 
 ---
 
 ## 4. Ekrani telefona
 
-Svi su 360×640; ima ih šest. Ništa bitno nije u gornjih 40 px ni tamo gde ga palac zaklanja. Najmanja podržana visina je 528 px sveta (iPhone SE u Safariju); glavno dugme je uvek pri dnu.
+Svi su 360×640; ima ih šest, a ekran igre je nacrtan u šest stanja. Gornjih 44 px je traka IDE-a. Ništa bitno nije tamo gde ga palac zaklanja. Najmanja podržana visina je 528 px sveta (iPhone SE u Safariju); glavno dugme je uvek pri dnu.
 
 | Ekran | Skica | Šta nosi |
 |---|---|---|
-| Ulaz | `ekrani/tel-ulaz@2x.png` | Naziv, Kodee, jedno veliko dugme TAP TO PLAY. Nadimak je već dodeljen (`Kodee-4821`) i menja se jednim dodirom. Dva reda uputstva. Rekord sata. Bez forme i bez prijave |
-| Igra | `ekrani/tel-igra@2x.png` | Gore levo linija. Gore desno oznake IDE i AIR. Dugme AIR dole desno, samo kad je napunjen. Donja polovina je zona za palac |
+| Ulaz | `ekrani/tel-ulaz@2x.png` | Naziv u prelivu iz logoa, Kodee, jedno veliko dugme PLAY sa trouglom i podnaslovom „Run 'Kodee Jump'". Nadimak je već dodeljen (`Kodee-4821`), stoji kao red koda i menja se dugmetom „change". Uputstvo su tri komentara. Rekord sata. Bez forme i bez prijave |
+| Igra | `ekrani/tel-igra@2x.png` | Gornja traka sa oznakama IDE i AIR i linijom. Dugme AIR dole desno: sivo sa brojem dok se puni (`2/4`), u prelivu kad je napunjen. Donja polovina je zona za palac. Panel Problems pri dnu |
+| Igra, red na ekranu | `ekrani/igra-red-na-ekranu@2x.png` | Tri ploče; prozorčić skupljen na jedan red |
+| Igra, pogodak i promašaj | `ekrani/igra-pogodak@2x.png`, `ekrani/igra-promasaj@2x.png` | Odeljak 2 |
+| Igra, Air | `ekrani/igra-air@2x.png` | Tri reda stepenica, oznake agenata A1 do A3, izmišljena stepenica, i dugme AIR koje odbrojava sekunde |
+| Igra, obične trake | `ekrani/igra-trake@2x.png` | Rezerva iza prekidača `platformCode`; ujedno pokazuje napunjen AIR |
 | Pad | `ekrani/tel-pad@2x.png` | Trenutak pada, **pre** slanja runde: USE +1 LIFE, Get revived, Finish round. Pravila kada se pokazuje su u odeljku 1, „Nastavak posle pada" |
 | Oživljavanje | `ekrani/tel-ozivljavanje@2x.png` | Veliki QR, vreme do isteka poziva, i jedan red stanja: čeka se · regrut se javio i igra · oživljen si, 3-2-1 · poziv je istekao. Server ne javlja koliko regrutu još treba, pa ekran ne odbrojava njegovih 15 s |
 | Kraj runde | `ekrani/tel-kraj@2x.png` | Runda je **već poslata**. „Fell at line 842", stanje slanja, par koji te je najviše mučio (šta si izabrao i zašto ne, pravo rešenje i ispravljen primer), pitanje za čoveka sa štanda, brojevi po činovima. Dugme „Enter booth code" postoji samo kad odgovor nosi `why: "needs_bank"`. PLAY AGAIN je pri dnu |
@@ -276,6 +307,8 @@ Svi su 360×640; ima ih šest. Ništa bitno nije u gornjih 40 px ni tamo gde ga 
 
 Skice: `ekrani/tablet@2x.png` (1024×768) i `ekrani/tablet-1440x900@2x.png`. iPad-a nema, pa se u demou prikazuje na MacBook-u (Luka, 2026-12-06). Stranica se zato razvlači na ceo prozor, a 1024×768 je najmanja mera.
 
+Ekran je jedan veliki prozor IDE-a. Kula je editor: brojevi linija uz ivicu su skala, igrači su mali Kodee-ji na svojim visinama, a rekord je označen red sa žutom oznakom. Desno su naslov u prelivu iz logoa, QR, i paneli sa kodom štanda i tabelama. Pri dnu je traka stanja u dva reda: logo na beloj pločici, red o autoru Kodee-ja i brojevi igrača, pa objašnjenje oznake „received" i dve oznake stanja veze.
+
 Ekran ima dva sloja po daljini.
 
 - **Sa 3 m:** kula sa Kodee-jem za svakog ko igra, linija rekorda sa imenom, naziv igre, i „Scan to play". Na 9,7 inča slovo čitljivo sa 3 m traži font od 63 do 93 px, pa tu staje najviše nekoliko reči.
@@ -293,7 +326,7 @@ Raspored je po Gemini-jevoj preporuci, koju je Luka prihvatio: kula levo, QR i k
 
 ## 6. Panel operatera
 
-Skica: `ekrani/operater@2x.png`. Jedna kolona, radi na telefonu i na laptopu. Polja su iz ugovora, odeljak 8.
+Skica: `ekrani/operater@2x.png`. Jedna kolona, radi na telefonu i na laptopu; izgleda kao prozor Settings u IDE-u, sa grupama podešavanja. Sadržaj je visok oko 1480 px. Polja su iz ugovora, odeljak 8.
 
 - **Podešavanja:** naziv događaja, nagrade, težina (Easy, Normal, Hard), paket sadržaja, oživljavanje, obavezan upis. Jedno dugme SAVE SETTINGS šalje svih šest.
 - **Prikaz:** adresa ekrana štanda, sa dugmadima za kopiranje i otvaranje.
@@ -314,29 +347,17 @@ Intake traži i „reset sata". U ugovoru ga nema: tabela sata se sama zatvara n
 - Pretraga 2026-12-06 nije našla igru sa tim imenom. Pretraga je bila jedna i obična, nije iscrpna.
 - **Rizik koji tim treba da vidi:** ime zvuči kao „Doodle Jump" (Lima Sky, 2009), najpoznatija igra ovog žanra. Kriterijum 7 traži da ime bude naše, a žiri može da pročita ime kao kopiju. Mehanika žanra je slobodna; ime nije.
 - Predlog lead-a: zadržati „Kodee", a drugu reč promeniti ako se iko u timu ili organizator usprotivi. Mogućnosti: „Kodee Climb", „Kodee Up", „Kodee vs Bugs".
-- Ime je na dva mesta u skicama i u jednom redu `tokens.css`, pa se menja za minut.
+- Ime stoji u skicama na ulaznom ekranu, ekranu štanda i panelu operatera, pa se menja za nekoliko minuta.
 
 Kriterijum 8 traži da sve troje vidi ime i izabranu varijantu: Jana i kaludev su videli varijantu C i ime, i slažu se (prenosi Luka, 2026-12-06 oko 03:00).
 
-## 7a. Izgled posle primedbi tima: predlog, čeka izbor
+## 7a. Kako je izabran izgled
 
-Luka je 2026-12-06 oko 02:55 tražio da se izgled promeni: pravi Kodee, JetBrains boje i logo, kapije kroz koje se prolazi, i možda izgled JetBrains IDE-a. Predlog je u `design/pravci.html`, sa slikama u `design/pravci/`. **Dok tim ne izabere, odeljci 2 do 6 i skice u `design/ekrani/` opisuju stari izgled.**
-
-Ideja: igra je Kotlin fajl otvoren u JetBrains IDE-u, i svaka stvar u igri je nešto što IDE već ima.
-
-| U igri | U IDE-u |
-|---|---|
-| visina | broj linije, u gornjoj traci i uz levu ivicu |
-| najava problema (varijanta C) | prozorčić inspekcije, sa ponuđenim ispravkama istim redom kao kapije |
-| kapije | ponuđene ispravke; prozirne ploče kroz koje Kodee proleti |
-| sijalica | sijalica za brzu ispravku |
-| roj | panel Problems, koji se diže sa dna |
-| ispravljen primer | zelena linija, kao dodat red u diff-u |
-| PLAY | dugme Run |
-
-Slike: `pravci/ide-igra-kod@2x.png` (platforme su komadi koda), `pravci/ide-igra-mirno@2x.png` (platforme su obične trake), `pravci/ide-pogodak@2x.png`, `pravci/ide-ulaz@2x.png`. Kodee i logo su zvanični fajlovi; izvori su u `design/brand/IZVORI.md`.
-
-**Šta bi se promenilo u pravilima ako se kapije prolaze:** red kapija više nije platforma. To je traka visoka oko 92 px, podeljena na dve ili tri ploče. Bira ploča kroz koju Kodee-jev centar prvi put prođe naviše. Prava ga lansira, pogrešna ne. Granice ploča, lansiranje i kazna ostaju isti. Ovo još nije uneto u odeljak 1 ni u `tuning.json`.
+1. Prvi izgled je bio tamna pozadina sa ljubičastim karticama i nacrtanom zamenom za Kodee-ja (`design/kapije/`, `design/proba.html`).
+2. Luka, 2026-12-06 oko 02:55: Kodee treba da bude pravi; boje i logo JetBrains-ovi; kapije kroz koje se prolazi; možda izgled JetBrains IDE-a, sa platformama kao linijama koda; i dizajn izgleda generisano.
+3. Predlog: četiri makete u `design/pravci.html`, slike u `design/pravci/`. Platforme su nacrtane na dva načina: kao komadi koda i kao obične trake.
+4. Luka, oko 03:10: „prihvatam sve preporuke". To znači: izgled IDE-a; platforme su komadi koda, uz prekidač za obične trake; kapije se prolaze.
+5. Izgled je zatim prenet na sve ekrane (`design/ekrani/`), na `design/tokens.css`, na pravilo o kapijama u odeljku 1 i na `design/tuning.json`.
 
 ---
 
@@ -412,5 +433,9 @@ Ugovor u odeljku 14 čeka četiri stvari (čitano na `8fab0e2`). Odgovori, i če
 | Trajanje runde i preživljavanje početnika | traži igrivu verziju | prvi prolaz taska 04 ili 05, na telefonu |
 | Da li je prevlačenje u donjoj polovini prirodno | traži igrivu verziju | isto |
 | Visina ekrana na iPhone SE u Safariju (528 px sveta) | nemamo uređaj; broj je iz znanja | kad stigne pozajmljen iPhone |
-| Pravila za Kodee-ja | pročitan je sažetak pretrage, ne cela stranica Kotlin Foundation | pre predaje, onaj ko nabavlja slike |
-| Skice na pravom telefonu | gledane su samo kao slike na laptopu | tim, uz probu |
+| Pravila za Kodee-ja | pročitan je sažetak pretrage, ne cela stranica Kotlin Foundation | pre predaje, onaj ko vodi task 09 |
+| Pravila za logo JetBrains-a | nisu pročitana; koristimo ga po reči organizatora | pre predaje, onaj ko vodi task 09 |
+| Boje tamne teme IDE-a | iz znanja, nisu prepisane iz zvaničnog izvora | task 05, ako treba tačnije |
+| Da li kod na platformama smeta čitanju ploča | traži igrivu verziju | task 05; rezerva je prekidač `platformCode` |
+| Da li je prolazak kroz ploču prirodan, i da li se sa prilazne platforme stiže do svake ploče | provereno samo računom | task 05, prva igriva verzija |
+| Skice na pravom telefonu | gledane su samo kao slike na laptopu | tim |

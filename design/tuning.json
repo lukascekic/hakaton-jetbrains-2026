@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "about": "Starting values for the simulation, not measured ones. Every value is an integer in design units and converts to simulation units without a remainder. sim/ configFor(difficulty) is this file flattened: every number of the blocks world, kodee, platforms, gates, swarm, ide, air, grace and continue under the key block + Key (kodeeJumpSpeed, gatesThicknessPx), plus the numbers of one entry of 'difficulty' under their own names. Not part of the config: formatVersion, about, units, display, label. The values stay in design units; sim/ converts them once. 'node design/check-tuning.mjs --config 2' prints the result. Checked by design/check-tuning.mjs. Explained in docs/dizajn.md, section 1.",
+  "about": "Starting values for the simulation, not measured ones. Every value is an integer in design units and converts to simulation units without a remainder. sim/ configFor(difficulty) is this file flattened: every number of the blocks world, kodee, platforms, gates, swarm, ide, air, grace and continue under the key block + Key (kodeeJumpSpeed, gatesBandHeightPx), plus the numbers of one entry of 'difficulty' under their own names. Not part of the config: formatVersion, about, units, display, label. The values stay in design units; sim/ converts them once. 'node design/check-tuning.mjs --config 2' prints the result. Checked by design/check-tuning.mjs. Explained in docs/dizajn.md, section 1.",
   "units": {
     "length": "px of a world that is 360 px wide; simulation units = px * 256",
     "time": "ms, always a multiple of 50; steps = ms * 3 / 50",
@@ -40,7 +40,11 @@
   "gates": {
     "firstAtPx": 600,
     "everyPx": 840,
-    "thicknessPx": 44,
+    "bandHeightPx": 92,
+    "triggerAtPx": 46,
+    "approachPx": 60,
+    "approachWidthPx": 96,
+    "exitAbovePx": 40,
     "marginPx": 8,
     "twoWidthPx": 164,
     "twoGapPx": 16,
@@ -118,6 +122,7 @@
     "enemyLabelMaxChars": 12,
     "fixedMaxChars": 24,
     "minViewHeightPx": 528,
-    "hudHeightPx": 40
+    "hudHeightPx": 44,
+    "platformCode": 1
   }
 }

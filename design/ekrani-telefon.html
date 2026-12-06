@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kodee Jump: phone screens</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* Phone screens after a round: the fall, revive, end of round, booth code.
+   Each is an IDE window: Run tool window, console, Problems list, keycaps.
+   Shared parts come from tokens.css; this file adds layout only. */
+
+html, body { background: #131416; }
+
+/* gallery */
+.gallery { display: flex; flex-wrap: wrap; gap: 28px 24px; padding: 24px 16px 48px; justify-content: center; align-items: flex-start; }
+.gallery figure { margin: 0; width: 360px; }
+.gallery figcaption { padding: 0 2px 10px; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.gallery figcaption b { display: block; color: var(--text); font: 700 15px/1.3 var(--ui); }
+html.single .gallery { display: block; padding: 0; }
+html.single figure { display: none; }
+html.single figure.on { display: block; }
+html.single figcaption { display: none; }
+
+.ico { width: 18px; height: 18px; flex: none; }
+/* tokens.css sets tool-window titles at 12 px; on these screens no text goes below 13 px */
+.toolwin > .bar { font-size: 13px; }
+code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--editor); color: var(--text); }
+
+/* a few lines of the open file, with the gutter */
+.rows .row { display: flex; height: 27px; align-items: center; font: 400 14px/1 var(--mono); color: var(--code); white-space: pre; }
+.rows .n { width: 30px; flex: none; text-align: right; padding-right: 6px; font-size: 10px; color: var(--gutter-text); }
+.rows .m { width: 16px; flex: none; display: flex; align-items: center; justify-content: center; }
+
+/* ---------- tel-pad: Run tool window after a crash ---------- */
+#tel-pad .p-code { position: absolute; left: 0; right: 0; top: 44px; }
+#tel-pad .row.err { background: #35222a; }
+#tel-pad .row.err .m i { display: block; width: 9px; height: 9px; border-radius: 50%; background: var(--error); }
+#tel-pad .p-here { margin-left: 12px; }
+#tel-pad .p-run { position: absolute; inset: 125px 0 0 0; border-radius: 0; border-width: 1px 0 0 0; display: flex; flex-direction: column; }
+#tel-pad .p-run .bar .ico { width: 13px; height: 13px; color: var(--dim); }
+#tel-pad .p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 12px; }
+#tel-pad .p-fell { font: 700 22px/1.15 var(--mono); color: var(--text); }
+#tel-pad .p-exit { margin-top: 8px; display: flex; align-items: center; gap: 7px; font: 400 13px/1.2 var(--mono); color: var(--error); }
+#tel-pad .p-exit .ico { width: 15px; height: 15px; }
+#tel-pad .p-mid { flex: 1; min-height: 0; display: flex; align-items: center; gap: 16px; }
+#tel-pad .p-kodee { width: 120px; height: 120px; flex: none; transform: rotate(-5deg); }
+#tel-pad .p-once { margin: 0; font-size: 15px; line-height: 1.35; }
+#tel-pad .p-btns { display: flex; flex-direction: column; gap: 8px; }
+#tel-pad .p-two { flex-direction: column; gap: 5px; }
+#tel-pad .p-two .l1 { display: flex; align-items: center; gap: 10px; }
+#tel-pad .p-two small { font: 400 13px/1.2 var(--ui); letter-spacing: 0; }
+#tel-pad .btn.run.p-two { min-height: 72px; }
+#tel-pad .btn.run small { color: #10200f; opacity: 0.85; }
+#tel-pad .btn.p-two { min-height: 64px; }
+#tel-pad .btn:not(.run) small { color: var(--dim); }
+
+/* ---------- tel-ozivljavanje: invite with a console ---------- */
+#tel-ozivljavanje .o-wrap { position: absolute; inset: 44px 0 0 0; padding: 12px 16px 12px; display: flex; flex-direction: column; }
+#tel-ozivljavanje .o-fell { margin: 0; font: 700 20px/1.2 var(--mono); }
+#tel-ozivljavanje .o-text { margin: 6px 0 0; font-size: 15px; line-height: 1.35; }
+#tel-ozivljavanje .o-mid { position: relative; flex: none; margin-top: 10px; height: 216px; }
+#tel-ozivljavanje .o-qr { width: 216px; height: 216px; padding: 8px; background: #fff; border-radius: 10px; }
+#tel-ozivljavanje .o-qr svg { width: 200px; height: 200px; display: block; }
+/* The picture is 800x800 with wide margins; Kodee itself is about 90 px tall here and stands on the plate's bottom line. */
+#tel-ozivljavanje .o-kodee { position: absolute; left: 201px; top: 92px; width: 155px; height: 155px; }
+#tel-ozivljavanje .o-timer { margin-top: 10px; font: 700 15px/1 var(--mono); }
+#tel-ozivljavanje .o-con { margin-top: 10px; }
+#tel-ozivljavanje .o-con .body { padding: 8px 10px; font: 400 13px/1.45 var(--mono); }
+#tel-ozivljavanje .o-l { display: flex; gap: 7px; align-items: flex-start; }
+#tel-ozivljavanje .o-l .ico { width: 14px; height: 14px; margin-top: 2px; }
+#tel-ozivljavanje .o-l.done { color: var(--ok); }
+#tel-ozivljavanje .o-l.now { color: var(--text); font-weight: 700; }
+#tel-ozivljavanje .o-l .pad { width: 14px; flex: none; }
+#tel-ozivljavanje .o-caret { display: inline-block; width: 8px; height: 15px; margin-left: 3px; vertical-align: -2px; background: var(--text); }
+#tel-ozivljavanje .btn.quiet { margin-top: auto; }
+
+/* ---------- tel-kraj: a finished run with its Problems list ---------- */
+#tel-kraj .k-wrap { position: absolute; inset: 44px 0 0 0; padding: 10px 16px 12px; display: flex; flex-direction: column; }
+#tel-kraj .k-head { display: flex; align-items: flex-end; justify-content: space-between; }
+#tel-kraj .k-fell { font-size: 13px; line-height: 1.2; color: var(--dim); }
+#tel-kraj .k-line { font: 700 46px/1.05 var(--mono); letter-spacing: -0.02em;
+                    background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#tel-kraj .k-kodee { width: 56px; height: 56px; flex: none; margin-bottom: 4px; transform: rotate(5deg); }
+#tel-kraj .k-status { margin-top: 6px; display: flex; align-items: center; gap: 7px; font: 600 15px/1.2 var(--ui); color: var(--ok); }
+#tel-kraj .k-next { margin-top: 3px; font-size: 13px; line-height: 1.3; color: var(--text); }
+#tel-kraj .k-prob { margin-top: 10px; }
+#tel-kraj .k-prob .count { padding: 2px 7px 1px; border-radius: 9px; background: var(--error); color: #1e1f22; font: 700 13px/1 var(--mono); }
+#tel-kraj .k-prob .body { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+#tel-kraj .k-enemy { display: flex; align-items: center; gap: 9px; }
+#tel-kraj .k-label { font: 700 var(--enemy-size)/1 var(--mono); }
+#tel-kraj .k-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-left: 3px solid; border-radius: 0 5px 5px 0; font-size: 15px; line-height: 1.3; }
+#tel-kraj .k-row.bad { border-color: var(--error); background: #35222a; }
+#tel-kraj .k-row.bad .ico { color: var(--error); margin-top: 2px; }
+#tel-kraj .k-why { margin-top: 3px; font-size: 13px; line-height: 1.3; color: var(--code); }
+#tel-kraj .k-row.fixrow { border-color: var(--ok); background: #25382a; align-items: center; }
+#tel-kraj .k-plus { width: 18px; flex: none; text-align: center; font: 700 18px/1 var(--mono); color: var(--ok); }
+#tel-kraj .k-fixed { margin-left: 8px; font: 700 16px/1 var(--mono); color: #b9e3bd; white-space: pre; }
+#tel-kraj .k-todo { margin-top: 10px; font: 400 13px/1.3 var(--mono); font-style: italic; color: var(--todo); }
+#tel-kraj .k-q { margin-top: 2px; font-size: 15px; line-height: 1.3; }
+#tel-kraj .k-acts { margin-top: 10px; display: flex; gap: 8px; }
+#tel-kraj .k-acts div { flex: 1; min-width: 0; padding: 6px 8px 5px; display: flex; flex-direction: column; gap: 3px;
+                        border: 1px solid var(--line); border-radius: 6px; background: var(--chrome); }
+#tel-kraj .k-acts div:last-child { flex: 1.35; }
+#tel-kraj .k-acts span { font-size: 13px; line-height: 1.1; color: var(--dim); }
+#tel-kraj .k-acts b { font: 700 15px/1.1 var(--mono); white-space: nowrap; }
+#tel-kraj .k-btns { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+#tel-kraj .btn.run { min-height: 64px; }
+
+/* ---------- tel-upis: the booth code on keycaps ---------- */
+#tel-upis .tab .ico { width: 14px; height: 14px; color: var(--dim); }
+#tel-upis .b-wrap { position: absolute; inset: 44px 0 0 0; padding: 12px 16px 12px; display: flex; flex-direction: column; }
+#tel-upis .b-head { display: flex; align-items: center; gap: 10px; }
+#tel-upis .b-title { margin: 0; flex: 1; font: 700 19px/1.25 var(--ui); text-wrap: balance; }
+#tel-upis .b-kodee { width: 64px; height: 64px; flex: none; }
+#tel-upis .b-slots { margin-top: 20px; display: flex; gap: 12px; justify-content: center; }
+#tel-upis .b-slot { width: 84px; height: 84px; font-size: 36px; }
+#tel-upis .b-slot.empty { border-color: var(--link); border-bottom-width: 4px; background: var(--editor); outline: 1px solid var(--link); }
+#tel-upis .b-caret { width: 3px; height: 40px; background: var(--link); }
+#tel-upis .b-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(4, 76px); gap: 10px 8px; justify-content: space-between; }
+#tel-upis .b-grid .key { height: 82px; font-size: 28px; }
+#tel-upis .b-row { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#tel-upis .b-hint { font-size: 13px; line-height: 1.4; }
+#tel-upis .b-back { width: 76px; height: 56px; flex: none; }
+#tel-upis .b-back svg { width: 26px; height: 24px; }
+#tel-upis .b-note { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); font: 400 13px/1.45 var(--mono); }
+</style>
+</head>
+<body>
+
+<!-- Shared SVG symbols. Not display:none, so patterns keep rendering. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- fake QR module noise: two tile patterns with different periods -->
+    <pattern id="qa" width="7" height="7" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="1" height="1"/><rect x="2" y="0" width="2" height="1"/><rect x="5" y="1" width="1" height="2"/>
+      <rect x="1" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="2"/><rect x="0" y="4" width="2" height="1"/>
+      <rect x="4" y="4" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="2" y="5" width="1" height="2"/>
+      <rect x="5" y="6" width="1" height="1"/>
+    </pattern>
+    <pattern id="qb" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect x="1" y="0" width="1" height="1"/><rect x="3" y="1" width="2" height="1"/><rect x="0" y="2" width="1" height="2"/>
+      <rect x="2" y="3" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/>
+    </pattern>
+  </defs>
+
+  <!-- QR placeholder. A drawing, not a code: it cannot be scanned. -->
+  <symbol id="fakeqr" viewBox="0 0 29 29">
+    <g shape-rendering="crispEdges">
+      <rect width="29" height="29" fill="#fff"/>
+      <rect width="29" height="29" fill="url(#qa)"/>
+      <rect width="29" height="29" fill="url(#qb)"/>
+      <rect x="0" y="0" width="8" height="8" fill="#fff"/><rect x="0" y="0" width="7" height="7"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3"/>
+      <rect x="21" y="0" width="8" height="8" fill="#fff"/><rect x="22" y="0" width="7" height="7"/><rect x="23" y="1" width="5" height="5" fill="#fff"/><rect x="24" y="2" width="3" height="3"/>
+      <rect x="0" y="21" width="8" height="8" fill="#fff"/><rect x="0" y="22" width="7" height="7"/><rect x="1" y="23" width="5" height="5" fill="#fff"/><rect x="2" y="24" width="3" height="3"/>
+      <rect x="10" y="11" width="9" height="7" fill="#fff"/>
+    </g>
+    <text x="14.5" y="16.6" text-anchor="middle" style="font-family:var(--mono);font-weight:700;font-size:4.6px;fill:#000">QR</text>
+  </symbol>
+
+  <symbol id="i-ghost" viewBox="0 0 32 32">
+    <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-4-4-3 4-3-4-3 4-3-4z"/>
+    </g>
+    <circle cx="12" cy="14" r="1.6" fill="currentColor"/><circle cx="20" cy="14" r="1.6" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 20 20">
+    <circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M5.6 10.4l3 3 5.8-6.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-cross" viewBox="0 0 20 20">
+    <rect x="1.5" y="1.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M6 6l8 8M14 6l-8 8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+  </symbol>
+  <!-- Run: the IDE's green triangle -->
+  <symbol id="i-run" viewBox="0 0 22 22">
+    <path d="M5 3l14 8-14 8z" fill="currentColor"/>
+  </symbol>
+  <!-- Resume: bar and triangle, as "Resume Program" in the debugger -->
+  <symbol id="i-resume" viewBox="0 0 22 22">
+    <rect x="2.5" y="3" width="3.5" height="16" rx="1" fill="currentColor"/>
+    <path d="M9 3l11 8-11 8z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-back" viewBox="0 0 22 20">
+    <path d="M7.5 3.5H18.5a1.8 1.8 0 0 1 1.8 1.8V14.7a1.8 1.8 0 0 1-1.8 1.8H7.5L1.8 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M10 7.3l5.4 5.4M15.4 7.3l-5.4 5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-file" viewBox="0 0 16 16">
+    <path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<main class="gallery">
+
+  <!-- 1. the fall, before POST /api/run. A round can continue once, with a life or a revive. -->
+  <figure>
+    <figcaption><b>tel-pad · 360×640 · the fall, before the round is sent</b>
+      Shown only if the player holds a life or revive is on, and only on the first fall of a round. Otherwise the round ends and goes straight to tel-kraj.<br>
+      USE +1 LIFE appears only when GET /api/round returned a life; Get revived only when reviveEnabled.</figcaption>
+    <section class="screen phone" id="tel-pad">
+      <div class="top">
+        <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+        <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
+        <div class="spacer"></div>
+        <div class="ln"><small>Ln</small>842</div>
+      </div>
+      <div class="rows p-code">
+        <div class="row"><span class="n">840</span><span class="m"></span><span data-kt="while (kodee.alive) {"></span></div>
+        <div class="row"><span class="n">841</span><span class="m"></span><span data-kt="    kodee.jump()"></span></div>
+        <div class="row err"><span class="n">842</span><span class="m"><i></i></span><span data-kt="}"></span><span class="dim p-here">// fell here</span></div>
+      </div>
+      <div class="toolwin p-run">
+        <div class="bar"><svg class="ico"><use href="#i-run"/></svg>Run<span class="dim">Kodee Jump</span></div>
+        <div class="p-body">
+          <div class="p-fell">Kodee fell at line 842</div>
+          <div class="p-exit"><svg class="ico"><use href="#i-cross"/></svg>Process finished with exit code 1</div>
+          <div class="p-mid">
+            <img class="p-kodee" src="brand/kodee/kodee-shocked.png" alt="Kodee, shocked">
+            <p class="p-once">This round can continue once.</p>
+          </div>
+          <div class="p-btns">
+            <div class="btn run p-two">
+              <span class="l1"><svg class="ico"><use href="#i-resume"/></svg>USE +1 LIFE</span>
+              <small>from your booth code · works offline</small>
+            </div>
+            <div class="btn p-two">
+              <span class="l1">Get revived by a friend</span>
+              <small>someone scans a code and plays 15 s</small>
+            </div>
+            <div class="btn quiet">Finish round</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </figure>
+
+  <!-- 2. revive, state "claimed". The server sends state, byNick and expiresInSec only. -->
+  <figure>
+    <figcaption><b>tel-ozivljavanje · 360×640 · revive, drawn in state "claimed"</b>
+      Console lines by state: open "waiting for a scan…" · claimed "Kodee-9077 joined — playing their first 15 s…" · ready "Kodee-9077 revived you! 3 · 2 · 1" · expired "invite expired".<br>
+      The server does not say how long the recruit still has to play, so nothing counts down their 15 s.</figcaption>
+    <section class="screen phone" id="tel-ozivljavanje">
+      <div class="top">
+        <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+        <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
+        <div class="spacer"></div>
+        <div class="ln"><small>Ln</small>842</div>
+      </div>
+      <div class="o-wrap">
+        <h2 class="o-fell">Fell at line 842.</h2>
+        <p class="o-text">Continue from here if someone scans this and plays their first round.</p>
+        <div class="o-mid">
+          <div class="o-qr"><svg viewBox="0 0 29 29"><use href="#fakeqr"/></svg></div>
+          <img class="o-kodee" src="brand/kodee/kodee-waving.svg" alt="Kodee, waving">
+        </div>
+        <div class="o-timer">Invite expires in 9:12</div>
+        <div class="toolwin o-con">
+          <div class="bar">Revive</div>
+          <div class="body">
+            <div class="o-l done"><svg class="ico"><use href="#i-check"/></svg><span>&gt; waiting for a scan… ok</span></div>
+            <div class="o-l now"><span class="pad"></span><span>&gt; Kodee-9077 joined — playing their first 15 s…<span class="o-caret"></span></span></div>
+            <div class="o-l dim"><span class="pad"></span><span>// then one of:</span></div>
+            <div class="o-l dim"><span class="pad"></span><span>&gt; Kodee-9077 revived you! 3 · 2 · 1</span></div>
+            <div class="o-l dim"><span class="pad"></span><span>&gt; invite expired</span></div>
+          </div>
+        </div>
+        <div class="btn quiet">Finish round</div>
+      </div>
+    </section>
+  </figure>
+
+  <!-- 3. end of round, after POST /api/run was accepted. Drawn for why: "needs_bank". -->
+  <figure>
+    <figcaption><b>tel-kraj · 360×640 · end of round, after the run was accepted (drawn for why: "needs_bank")</b>
+      Other status texts: "Saved on this phone, sending" · "Keep this page open until your score is sent" · "This hour's table is closed" · "This event has ended" · "The game was updated, so this round is not on the table" · "The continue was not valid, so this round is not on the table"</figcaption>
+    <section class="screen phone" id="tel-kraj">
+      <div class="top">
+        <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+        <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
+        <div class="spacer"></div>
+        <div class="ln"><small>Ln</small>842</div>
+      </div>
+      <div class="k-wrap">
+        <div class="k-head">
+          <div>
+            <div class="k-fell">Fell at</div>
+            <div class="k-line">line 842</div>
+          </div>
+          <img class="k-kodee" src="brand/kodee/kodee-sad.png" alt="Kodee, sad">
+        </div>
+        <div class="k-status"><svg class="ico"><use href="#i-check"/></svg>Saved: 842 · not on the table yet</div>
+        <div class="k-next">Enter the booth code to get on this hour's table</div>
+
+        <div class="toolwin k-prob">
+          <div class="bar">Problems<span class="count">1</span></div>
+          <div class="body">
+            <div class="k-enemy">
+              <span class="bug"><svg viewBox="0 0 32 32"><use href="#i-ghost"/></svg></span>
+              <span class="k-label">null</span>
+            </div>
+            <div class="k-row bad">
+              <svg class="ico"><use href="#i-cross"/></svg>
+              <div>
+                <div>You picked <code>!!</code></div>
+                <div class="k-why">Throws NullPointerException when the value is null.</div>
+              </div>
+            </div>
+            <div class="k-row fixrow">
+              <span class="k-plus">+</span>
+              <div>Fix: <code>?.</code><span class="k-fixed">user?.name</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="k-todo">// TODO ask at the booth:</div>
+        <div class="k-q">When is !! actually fine?</div>
+
+        <div class="k-acts">
+          <div><span>By hand</span><b>3/5</b></div>
+          <div><span>IDE</span><b>2/3</b></div>
+          <div><span>Air</span><b>+108 lines</b></div>
+        </div>
+
+        <div class="k-btns">
+          <div class="btn">Enter booth code</div>
+          <div class="btn run"><svg class="ico"><use href="#i-run"/></svg>PLAY AGAIN</div>
+        </div>
+      </div>
+    </section>
+  </figure>
+
+  <!-- 4. booth sign-in -->
+  <figure>
+    <figcaption><b>tel-upis · 360×640 · booth sign-in</b>
+      Symbol index 0..7: λ # @ &amp; % ? {} =&gt;. The third slot is the one being entered.</figcaption>
+    <section class="screen phone" id="tel-upis">
+      <div class="top">
+        <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+        <div class="tab"><svg class="ico"><use href="#i-file"/></svg>booth.code</div>
+        <div class="spacer"></div>
+        <div class="ln"><small>Col</small>3</div>
+      </div>
+      <div class="b-wrap">
+        <div class="b-head">
+          <h2 class="b-title">Enter the code from the booth screen</h2>
+          <img class="b-kodee" src="brand/kodee/kodee-regular.svg" alt="Kodee">
+        </div>
+        <div class="b-slots">
+          <div class="key b-slot">&amp;</div>
+          <div class="key b-slot">λ</div>
+          <div class="key b-slot empty"><span class="b-caret"></span></div>
+        </div>
+        <div class="b-grid">
+          <div class="key">λ</div><div class="key">#</div><div class="key">@</div><div class="key">&amp;</div>
+          <div class="key">%</div><div class="key">?</div><div class="key">{}</div><div class="key">=&gt;</div>
+        </div>
+        <div class="b-row">
+          <div class="dim b-hint">Code changes every minute<br>4 tries left</div>
+          <div class="key b-back" aria-label="Backspace"><svg><use href="#i-back"/></svg></div>
+        </div>
+        <div class="b-note dim">// on success: Banked! You are #7 this hour · +1 life next round</div>
+      </div>
+    </section>
+  </figure>
+
+</main>
+
+<script>
+// Tiny Kotlin highlighter for the mock-up text, as in pravci.html.
+// One pass over the raw text, so a later rule never sees the markup of an earlier one.
+// The result is one element: inside a flex row, loose spaces between elements would vanish.
+function kt(text) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const token = /(\/\/.*$)|("[^"]*")|\b(val|var|fun|return|when|while|if|else|package|it)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
+  let out = "", last = 0, m;
+  while ((m = token.exec(text))) {
+    const cls = m[1] ? "cmt" : m[2] ? "str" : m[3] ? "kw" : m[4] ? "num" : "fn";
+    out += esc(text.slice(last, m.index)) + `<span class="${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return `<span>${out}${esc(text.slice(last))}</span>`;
+}
+document.querySelectorAll("[data-kt]").forEach((node) => { node.outerHTML = kt(node.dataset.kt); });
+
+// ?s=<id> shows one screen at the top-left corner, so a window screenshot is exactly that screen.
+(function () {
+  const id = new URLSearchParams(location.search).get("s");
+  const screen = id ? document.getElementById(id) : null;
+  const figure = screen ? screen.closest("figure") : null;
+  if (!figure) return;
+  document.documentElement.classList.add("single");
+  figure.classList.add("on");
+})();
+</script>
+</body>
+</html>

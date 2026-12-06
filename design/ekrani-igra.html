@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kodee Jump: game screens</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* Sketches of the entry screen and of the game screen in its states. Stills only, no game logic.
+     Numbers follow design/tuning.json: band 92 px, approach platform 60 px under it, exit platforms 40 px over it. */
+  body { background: #131416; }
+  .gallery { display: flex; flex-wrap: wrap; gap: 28px 24px; padding: 24px 16px 48px; justify-content: center; }
+  .gallery figure { margin: 0; width: 360px; }
+  .gallery figcaption { padding: 0 2px 10px; }
+  .gallery figcaption b { display: block; font: 700 16px/1.3 var(--ui); }
+  .gallery figcaption span { color: var(--dim); font-size: 14px; line-height: 1.4; }
+  body.single .gallery { display: block; padding: 0; }
+  body.single figure { display: none; }
+  body.single figure.on { display: block; }
+  body.single figcaption { display: none; }
+
+  .guide { position: absolute; top: 44px; bottom: 0; width: 1px; background: #26282c; }
+  .gutter .mark { position: absolute; left: 7px; width: 16px; height: 16px; color: var(--warn); }
+
+  /* announcement: the inspection popup, with the quick-fixes in gate order while the gates are not yet on screen */
+  .popup.announce { position: absolute; left: 40px; right: 10px; top: 54px; z-index: 4; }
+  .popup .head { display: flex; align-items: center; gap: 8px; }
+  .popup .name { font: 700 var(--enemy-size)/1 var(--mono); }
+  .popup .what { margin-left: auto; font-size: 13px; color: var(--dim); }
+  .popup .fixes { display: flex; gap: 8px; margin-top: 9px; }
+  .popup.small { padding: 7px 10px; }
+
+  /* the bug in the code above the gates, underlined the way an IDE marks an error */
+  .enemy { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .enemy .bug { width: 40px; height: 40px; border-radius: 10px; }
+  .enemy .bug svg { width: 26px; height: 26px; }
+  .squiggle { width: 44px; height: 6px; color: var(--error); }
+
+  /* gates: see-through panes Kodee flies through */
+  .gate { position: absolute; border: 1.5px solid var(--kotlin); border-radius: 10px;
+          background: linear-gradient(to top, rgba(127, 82, 255, 0.34), rgba(127, 82, 255, 0.10));
+          display: flex; align-items: center; justify-content: center; }
+  .gate .up { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); width: 22px; height: 8px; color: var(--kotlin); }
+  .gate .hint { position: absolute; left: 7px; top: 6px; width: 18px; height: 18px; color: var(--warn); }
+  .gate .tick { position: absolute; right: 8px; top: 6px; font: 700 18px/1 var(--mono); }
+  .gate.right { border-color: var(--ok); background: linear-gradient(to top, rgba(95, 173, 101, 0.42), rgba(95, 173, 101, 0.12)); }
+  .gate.right .up, .gate.right .tick { color: var(--ok); }
+  .gate.wrong { border-color: var(--error); background: linear-gradient(to top, rgba(247, 84, 100, 0.40), rgba(247, 84, 100, 0.12)); }
+  .gate.wrong .up, .gate.wrong .tick { color: var(--error); }
+  .gate.spent { opacity: 0.35; }
+
+  /* platforms: pieces of code by default, plain bars as the quieter fallback */
+  .plat { position: absolute; }
+  .plat.code { height: 22px; padding: 0 6px; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+               border-bottom: 2px solid var(--gutter-text); border-radius: 4px; font: 400 13px/1 var(--mono); color: var(--code); white-space: pre; }
+  .plat.plain { height: 12px; border-radius: 3px; background: var(--select); box-shadow: inset 0 2px 0 var(--link); }
+
+  /* Air stairs: lines the agents are still writing, drawn as ghost text; the invented one is marked */
+  .stair { position: absolute; width: 96px; height: 22px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line-strong);
+           border-radius: 4px; background: rgba(53, 116, 240, 0.10); font: 400 13px/1 var(--mono); font-style: italic; color: var(--dim); white-space: pre; }
+  .stair.invented { border-color: var(--warn); color: var(--warn);
+                    background: repeating-linear-gradient(135deg, rgba(242, 197, 92, 0.16) 0 6px, transparent 6px 12px); }
+  .agent { position: absolute; display: flex; align-items: center; gap: 4px; font: 700 13px/1 var(--mono); color: var(--fn); }
+  .agent::before { content: ""; width: 2px; height: 16px; background: var(--fn); }
+
+  .kodee { position: absolute; }
+  .fixed { position: absolute; left: 50%; transform: translateX(-50%); height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+           background: #25382a; border: 1.5px solid var(--ok); border-radius: 6px; font: 700 17px/1 var(--mono); color: #b9e3bd; white-space: pre; }
+  .fixed b { color: var(--ok); }
+  .answer { position: absolute; left: 50%; transform: translateX(-50%); height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+            border: 1.5px dashed var(--text); border-radius: 6px; background: rgba(30, 31, 34, 0.92); font: 700 17px/1 var(--mono); white-space: pre; }
+  .gain { position: absolute; font: 700 15px/1 var(--mono); color: var(--ok); }
+
+  /* the swarm: the Problems panel, rising from the bottom as tool windows do */
+  .problems { position: absolute; left: 0; right: 0; bottom: 0; background: #2a1f21; border-top: 2px solid var(--error); z-index: 3; }
+  .problems .bar { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; color: var(--text); background: #33252a; }
+  .problems .count { padding: 2px 6px 1px; border-radius: 8px; background: var(--error); color: var(--editor); font: 700 13px/1 var(--mono); }
+  .problems .rise { margin-left: auto; color: var(--error); font: 700 11px/1 var(--mono); letter-spacing: 3px; }
+  .problems .rows { position: relative; }
+  .problems .rows span { position: absolute; color: var(--error); }
+
+  .air { position: absolute; right: 12px; width: 62px; height: 62px; border-radius: 16px; padding: 2px; background: var(--jb-gradient); z-index: 4; }
+  .air div { width: 100%; height: 100%; border-radius: 14px; background: var(--editor); display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 3px; font: 700 15px/1 var(--mono); color: #fff; }
+  .air small { font-size: 13px; letter-spacing: 1px; color: var(--warn); }
+  .air.off { background: var(--line-strong); }
+  .air.off div { color: var(--dim); }
+  .steer { position: absolute; left: 42px; font: 400 13px/1 var(--mono); color: var(--gutter-text); }
+
+  /* entry screen */
+  .entry .code { position: absolute; left: 0; right: 0; top: 44px; }
+  .entry .row { display: flex; height: 27px; align-items: center; font: 400 14px/1 var(--mono); color: var(--code); white-space: pre; }
+  .entry .row .n { width: 30px; flex: none; text-align: right; padding-right: 6px; font-size: 10px; color: var(--gutter-text); }
+  .entry .row .runmark { width: 16px; flex: none; color: var(--ok); font-size: 12px; text-align: center; }
+  .entry .row.caret { background: var(--panel); }
+  .entry .title { position: absolute; left: 46px; top: 62px; font: 700 40px/0.95 var(--mono); letter-spacing: -0.02em;
+                  background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .entry .edit { margin-left: 8px; padding: 3px 6px 2px; border: 1px solid var(--line); border-radius: 4px; font: 400 13px/1 var(--ui); color: var(--dim); }
+  .entry .play { position: absolute; left: 16px; right: 16px; bottom: 92px; height: 72px; flex-direction: column; gap: 4px; font-size: 26px; }
+  .entry .play span { display: flex; align-items: center; gap: 12px; }
+  .entry .play small { font: 400 13px/1 var(--mono); letter-spacing: 0; opacity: 0.8; }
+  .entry .record { position: absolute; left: 16px; right: 16px; bottom: 62px; text-align: center; font: 400 13px/1 var(--mono); color: var(--dim); }
+  .entry .record b { color: var(--text); }
+  .entry .life { position: absolute; right: 16px; bottom: 174px; padding: 5px 8px 4px; border: 1px solid var(--kotlin); border-radius: 6px;
+                 font: 700 13px/1 var(--mono); color: #cdbcff; }
+</style>
+</head>
+<body>
+<div class="gallery" id="gallery"></div>
+
+<script>
+// ?s=<id> shows one screen at the top-left corner for a screenshot.
+
+const ICONS = {
+  ghost: '<path d="M6 28V14a10 10 0 0 1 20 0v14l-4-4-3 4-3-4-3 4-3-4z"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><circle cx="20" cy="14" r="1.6" fill="currentColor"/>',
+  robot: '<rect x="6" y="10" width="20" height="16" rx="3"/><path d="M16 10V5"/><circle cx="16" cy="4" r="1.5"/><path d="M11 16v3M21 16v3M12 23h8"/>',
+};
+const icon = (name) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+const bulb = (cls) => `<svg class="${cls}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.6a4.6 4.6 0 0 0-2.7 8.3v1.6h5.4V9.9A4.6 4.6 0 0 0 8 1.6z" fill="rgba(242,197,92,0.25)"/><path d="M6 14h4"/></svg>`;
+const wave = (cls, w) => `<svg class="${cls}" width="${w}" height="6" viewBox="0 0 44 6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M0 4q2.75-5 5.5 0t5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0"/></svg>`;
+const UP = '<svg class="up" viewBox="0 0 22 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l9-5 9 5"/></svg>';
+const RUN = '<svg viewBox="0 0 22 22"><path d="M5 3l14 8-14 8z" fill="currentColor"/></svg>';
+
+// One pass over the raw text, so a later rule never sees the markup of an earlier one.
+// The result is one element: inside a flex row, loose spaces between elements would vanish.
+function kt(text) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const token = /(\/\/.*$)|("[^"]*")|\b(val|var|fun|return|when|if|else|package|it)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
+  let out = "", last = 0, m;
+  while ((m = token.exec(text))) {
+    const cls = m[1] ? "cmt" : m[2] ? "str" : m[3] ? "kw" : m[4] ? "num" : "fn";
+    out += esc(text.slice(last, m.index)) + `<span class="${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return `<span>${out}${esc(text.slice(last))}</span>`;
+}
+
+const topBar = (line, ide, air) => `
+  <div class="top">
+    <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+    <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
+    <div class="spacer"></div>
+    <div class="tool${ide ? " on" : ""}">${bulb("")}IDE</div>
+    <div class="tool${air ? " on" : ""}">AIR</div>
+    <div class="ln"><small>Ln</small>${line}</div>
+  </div>`;
+
+function gutter(firstLine, markY) {
+  let html = '<div class="gutter">';
+  for (let y = 20, n = firstLine; y < 600; y += 60, n -= 5) html += `<i style="top:${y}px">${n}</i>`;
+  if (markY) html += bulb("mark").replace('class="mark"', `class="mark" style="top:${markY}px"`);
+  return html + '</div><div class="guide" style="left:74px"></div><div class="guide" style="left:118px"></div>';
+}
+
+function problems(height, count) {
+  let rows = "";
+  for (let i = 0; i < 9; i++) rows += `<span style="left:${14 + ((i * 97) % 290)}px;top:${6 + ((i * 17) % Math.max(8, height - 40))}px">${wave("", 46)}</span>`;
+  return `<div class="problems" style="height:${height}px"><div class="bar"><b>Problems</b><span class="count">${count}</span><span class="rise">▲▲▲</span></div><div class="rows">${rows}</div></div>`;
+}
+
+const plat = (style, x, top, text, width) => style === "code"
+  ? `<div class="plat code" style="left:${x}px;top:${top}px">${kt(text)}</div>`
+  : `<div class="plat plain" style="left:${x}px;top:${top}px;width:${width}px"></div>`;
+
+// Panes of one gate row, left edges and width, from design/tuning.json.
+const paneBoxes = (count) => count === 3 ? [8, 126, 244].map((x) => ({ x, w: 108 })) : [8, 188].map((x) => ({ x, w: 164 }));
+
+// Game screen. o: platforms "code"|"plain", chips [], rightAt, pair {icon,label,fixed}, stage 1|2, state ""|"hit"|"miss", pickedAt, hint, bandTop.
+function game(o) {
+  const band = o.bandTop ?? 310, bandBottom = band + 92;
+  const boxes = paneBoxes(o.chips.length);
+  const style = o.platforms || "code";
+
+  // The approach platform sits in the middle, 60 px under the band; one exit platform 40 px over each pane.
+  let plats = plat(style, 132, bandBottom + 60, "fun go() {", 96)
+    + plat(style, 44, bandBottom + 108, "val x = 1", 84) + plat(style, 190, bandBottom + 124, "return x", 80);
+  boxes.forEach((b, i) => { plats += plat(style, b.x + b.w / 2 - 34, band - 40, ["it.name", "x += 1", "y = 2"][i], 68); });
+
+  const gates = boxes.map((b, i) => {
+    let cls = "gate", extra = "";
+    if (o.state === "hit") { cls += i === o.rightAt ? " right" : " spent"; if (i === o.rightAt) extra = '<span class="tick">✓</span>'; }
+    if (o.state === "miss") { cls += i === o.pickedAt ? " wrong" : ""; if (i === o.pickedAt) extra = '<span class="tick">✕</span>'; }
+    if (o.hint && !o.state && i === o.rightAt) extra = bulb("hint");
+    return `<div class="${cls}" style="left:${b.x}px;top:${band}px;width:${b.w}px;height:92px"><span class="chip">${o.chips[i]}</span>${UP}${extra}</div>`;
+  }).join("");
+
+  let announce = "";
+  if (!o.state && o.stage === 1) {
+    announce = `<div class="popup announce"><div class="head"><span class="bug">${icon(o.pair.icon)}</span><span class="name">${o.pair.label}</span><span class="what">pick a fix</span></div>
+      <div class="fixes">${o.chips.map((c) => `<span class="fix">${c}</span>`).join("")}</div></div>`;
+  } else if (!o.state) {
+    announce = `<div class="popup announce small"><div class="head"><span class="bug">${icon(o.pair.icon)}</span><span class="name">${o.pair.label}</span></div></div>`;
+  }
+
+  const enemyTop = band - 150;
+  let above = `<div class="enemy" style="left:158px;top:${enemyTop}px"><span class="bug">${icon(o.pair.icon)}</span>${wave("squiggle", 44)}</div>`;
+  if (o.state === "hit") above = `<div class="fixed" style="top:${enemyTop + 8}px"><b>✓</b>${o.pair.fixed}</div><div class="gain" style="left:${boxes[o.rightAt].x + 134}px;top:${enemyTop - 92}px">+36 lines</div>`;
+  if (o.state === "miss") above += `<div class="answer" style="top:${enemyTop + 60}px">→ ${o.chips[o.rightAt]}</div>`;
+
+  // Official Kodee, scaled and rotated as a whole. In the jumping picture the feet sit at 84% of its height.
+  let kodee = `<img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:138px;top:${bandBottom + 60 - 70}px;width:84px;height:84px">`;
+  if (o.state === "hit") { const b = boxes[o.rightAt]; kodee = `<img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:${b.x + b.w / 2 - 48}px;top:${enemyTop - 110}px;width:96px;height:96px;transform:rotate(-6deg)">`; }
+  if (o.state === "miss") { const b = boxes[o.pickedAt]; kodee = `<img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:${b.x + b.w / 2 - 42}px;top:${band - 122}px;width:84px;height:84px;transform:rotate(10deg)">`; }
+
+  const swarm = o.state === "miss" ? 146 : 50;
+  return `<div class="screen phone">${gutter(420, 0)}${plats}${gates}${above}${kodee}${announce}
+    ${o.state === "miss" ? "" : `<div class="steer" style="bottom:62px">// drag to steer</div>`}
+    <div class="air${o.airReady ? "" : " off"}" style="bottom:${swarm + 12}px"><div>AIR<small>${o.airReady ? "●●●" : "2/4"}</small></div></div>
+    ${problems(swarm, o.state === "miss" ? 131 : 128)}${topBar(o.state === "hit" ? 448 : 412, o.hint && !o.state, false)}</div>`;
+}
+
+// Air is running: rows of three stairs every 168 px; at most one invented stair in a row, never in two rows in a row.
+function air() {
+  const rows = [[470, -1], [302, 2], [134, -1]];
+  const text = ["agent 1", "agent 2", "agent 3"];
+  let stairs = "";
+  for (const [top, invented] of rows) {
+    [24, 132, 240].forEach((x, i) => {
+      stairs += i === invented
+        ? `<div class="stair invented" style="left:${x}px;top:${top}px">?made up</div>`
+        : `<div class="stair" style="left:${x}px;top:${top}px">// ${text[i]}</div>`;
+    });
+  }
+  const agents = [24, 132, 240].map((x, i) => `<div class="agent" style="left:${x + 30}px;top:108px">A${i + 1}</div>`).join("");
+  return `<div class="screen phone">${gutter(460, 0)}${stairs}${agents}
+    <img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:138px;top:${302 - 70 - 6}px;width:84px;height:84px">
+    <div class="air" style="bottom:62px"><div>AIR<small>4 s</small></div></div>
+    ${problems(50, 96)}${topBar(455, false, true)}</div>`;
+}
+
+function entry() {
+  const rows = [
+    ["1", "", ""], ["2", "", ""], ["3", "", ""], ["4", "", ""],
+    ["5", "", "// drag to steer"],
+    ["6", "", "// fly through the gate"],
+    ["7", "", "// that fixes the bug"],
+    ["8", "", 'val player = "Kodee-4821"', '<span class="edit">change</span>'],
+    ["9", "", ""],
+    ["10", "▶", "fun main() = kodee.jump()", "", "caret"],
+  ];
+  const code = rows.map(([n, run, text, extra, cls]) => `<div class="row ${cls || ""}"><span class="n">${n}</span><span class="runmark">${run}</span>${kt(text)}${extra || ""}</div>`).join("");
+  return `<div class="screen phone entry">
+    <div class="code">${code}</div>
+    <div class="title">Kodee<br>Jump</div>
+    <img class="kodee" src="brand/kodee/kodee-greeting.svg" alt="" style="left:122px;top:282px;width:216px;height:216px">
+    <div class="life">+1 life</div>
+    <div class="btn run play"><span>${RUN}PLAY</span><small>Run 'Kodee Jump'</small></div>
+    <div class="record">hour record <b>line 1290</b> · 29:00 left</div>
+    <div class="status"><span class="plate"><img src="brand/jetbrains.svg" alt="JetBrains"></span><span>Kodee by JetBrains s.r.o. · CC BY 4.0</span></div>
+    <div class="top"><div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div><div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div><div class="spacer"></div><div class="ln"><small>Ln</small>10</div></div>
+  </div>`;
+}
+
+const NULL = { icon: "ghost", label: "null", fixed: "user?.name" };
+const DONE = { icon: "robot", label: "says done", fixed: "review the diff" };
+
+const SCREENS = [
+  { id: "tel-ulaz", title: "Entry", note: "The how-to is three comments, PLAY is the Run button. The +1 life badge shows only while the player holds a life.", html: entry },
+  { id: "tel-igra", title: "Game, announcement", note: "Variant C, step 1: the inspection popup names the problem and lists the fixes in gate order. The IDE bulb marks the right pane, and the IDE tool in the top bar is lit.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pair: NULL, stage: 1, hint: true }) },
+  { id: "igra-red-na-ekranu", title: "Game, gates on screen, three panes", note: "Variant C, step 2: once the row is on screen the popup shrinks to the problem alone. Three panes, a pair from the agents pack.", html: () => game({ chips: ["Trust", "Review", "Merge"], rightAt: 1, pair: DONE, stage: 2 }) },
+  { id: "igra-pogodak", title: "Right pane", note: "The pane turns green with a check, Kodee is launched through the bug, the bug becomes the fixed line.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pair: NULL, state: "hit" }) },
+  { id: "igra-promasaj", title: "Wrong pane", note: "The pane turns red with a cross, the right fix shows in a dashed frame, the Problems panel jumps up.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pickedAt: 1, pair: NULL, state: "miss" }) },
+  { id: "igra-air", title: "Air is running", note: "Three agents write stairs, a row of three every 168 px. The invented one is hatched and says so; it breaks under Kodee.", html: air },
+  { id: "igra-trake", title: "Game, plain platforms", note: "The fallback behind the display switch platformCode: plain bars instead of pieces of code.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pair: NULL, stage: 1, hint: true, platforms: "plain", airReady: true }) },
+];
+
+const only = new URLSearchParams(location.search).get("s");
+if (only) document.body.classList.add("single");
+document.getElementById("gallery").innerHTML = SCREENS.map((s) =>
+  `<figure id="${s.id}" class="${s.id === only ? "on" : ""}"><figcaption><b>${s.id} · ${s.title}</b><span>${s.note}</span></figcaption>${s.html()}</figure>`).join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+/*
+ * Design tokens for the game (working title: Kodee Jump).
+ * Single source for colors, type and base components used by the sketches in design/.
+ * client/, tablet/ and operator/ copy these values; do not redefine them elsewhere.
+ * Meaning is never carried by color alone: every state also has a shape or a glyph.
+ */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+
+:root {
+  /* surfaces */
+  --bg: #14151b;        /* playfield and page background */
+  --bg-2: #1c1e27;      /* gutter, cards */
+  --panel: #232632;     /* raised panels, inputs */
+  --line: #2e3242;      /* hairlines, platform body */
+
+  /* text */
+  --text: #eef0f6;
+  --dim: #9aa0b4;
+
+  /* meaning (always paired with a shape) */
+  --accent: #8b6cff;    /* gates, primary action   | shape: bracketed block */
+  --good: #3ddc97;      /* right gate, saved       | glyph: check */
+  --bad: #ff5d73;       /* enemy, swarm, wrong     | shape: spikes, glyph: cross */
+  --warn: #ffb84d;      /* invented Air step       | shape: hatched outline + "?" */
+  --air: #4cc9f0;       /* Air power               | shape: three dots */
+  --bulb: #ffe066;      /* IDE quick-fix hint      | shape: bulb */
+
+  /* type */
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* phone sizes, in px of a 360-wide screen */
+  --chip-size: 26px;    /* text on a gate; 6 characters fit a 108 px gate */
+  --enemy-size: 22px;   /* enemy label; 12 characters fit 158 px */
+  --hud-size: 18px;
+  --body-size: 15px;
+  --tap-min: 56px;      /* smallest touch target */
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  /* JetBrains Mono joins "?.", "!!" and "=>" into ligatures. Chips must show the literal characters. */
+  font-variant-ligatures: none;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: var(--body-size);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono { font-family: var(--mono); }
+.dim { color: var(--dim); }
+
+/* A sketch at real size. Add .phone (360x640) or .tablet (1024x768). */
+.screen {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+.screen.phone { width: 360px; height: 640px; }
+.screen.tablet { width: 1024px; height: 768px; }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  padding: 0 20px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: 17px;
+  font-weight: 600;
+}
+.btn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #0d0b1a;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  padding: 12px 14px;
+}
+
+/* Code symbol tile: used for the three-symbol booth code. */
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+/* Gate chip, as drawn on a gate platform. */
+.chip {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: var(--chip-size);
+  line-height: 1;
+  color: var(--text);
+  white-space: pre;
+}

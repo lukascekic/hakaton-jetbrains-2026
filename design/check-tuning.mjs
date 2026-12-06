@@ -89,7 +89,8 @@ for (const [level, d] of Object.entries(t.difficulty)) {
 // 8. Launch from a right gate does not run into the next gate row.
 const launchHeight = (g.launchSpeed ** 2) / (2 * t.kodee.gravity);
 check(launchHeight + 240 <= g.everyPx, `launch height ${launchHeight} px + 240 px < gate spacing ${g.everyPx} px`);
-check(launchHeight >= g.enemyAbovePx + 100, `launch height ${launchHeight} px carries Kodee through the enemy at ${g.enemyAbovePx} px`);
+check(launchHeight >= g.bandHeightPx - g.triggerAtPx + g.enemyAbovePx + 100,
+  `launch height ${launchHeight} px carries Kodee through the enemy, ${g.enemyAbovePx} px above the band`);
 
 // 9. Air stairs are reachable with the stair jump, a row of stairs fills the width,
 //    and a stair that collapses drops Kodee onto the row below, not out of the round.
@@ -101,10 +102,24 @@ check(t.air.stairEveryPx < t.world.anchorBelowPx,
   `a collapsed Air stair drops ${t.air.stairEveryPx} px to the row below, less than the fall limit of ${t.world.anchorBelowPx} px`);
 check(t.air.fakeEveryRows >= 2, "an invented stair never comes in two rows in a row, so the stair under it is real");
 
-// 9b. At the wall Kodee still stands over a gate, and the picture stays on the screen.
-check(t.kodee.minCenterPx - t.kodee.feetWidthPx / 2 - t.kodee.landForgivePx <= g.marginPx + g.twoWidthPx
-  && t.kodee.minCenterPx + t.kodee.feetWidthPx / 2 > g.marginPx,
-  `at the wall (center ${t.kodee.minCenterPx} px) the feet overlap the outer gate`);
+// 9a. Gates are panes Kodee flies through. A row is a band; the pane is decided where Kodee's
+//     center crosses the trigger line on the way up. Below the band stands one approach
+//     platform in the middle; above each pane stands an exit platform.
+const riseTime = (height) => (t.kodee.jumpSpeed - Math.sqrt(t.kodee.jumpSpeed ** 2 - 2 * t.kodee.gravity * height)) / t.kodee.gravity;
+const toTrigger = g.approachPx + g.triggerAtPx;
+check(toTrigger <= 0.8 * jumpHeight,
+  `the trigger line is ${toTrigger} px above the approach platform, within 80% of the jump height ${jumpHeight} px`);
+const farthestPane = t.world.widthPx / 2 - (g.marginPx + g.threeWidthPx / 2);
+const sideReach = t.kodee.steerSpeed * riseTime(toTrigger);
+check(sideReach >= farthestPane,
+  `from the approach platform Kodee can steer ${Math.round(sideReach)} px before the trigger; the farthest pane center is ${farthestPane} px away`);
+check(g.bandHeightPx - g.triggerAtPx + g.exitAbovePx <= 0.8 * jumpHeight,
+  `after a wrong pane the bounce at the trigger reaches the exit platform, ${g.bandHeightPx - g.triggerAtPx + g.exitAbovePx} px higher`);
+check(g.approachWidthPx >= t.platforms.widthStartPx, "the approach platform is at least as wide as the widest ordinary platform");
+
+// 9b. At the wall Kodee's center is still inside the outer pane, and the picture stays on the screen.
+check(t.kodee.minCenterPx >= g.marginPx && t.kodee.minCenterPx < g.marginPx + g.threeWidthPx,
+  `at the wall (center ${t.kodee.minCenterPx} px) Kodee is inside the outer pane`);
 check(t.kodee.minCenterPx >= t.kodee.widthPx / 2 && t.kodee.maxCenterPx === t.world.widthPx - t.kodee.minCenterPx,
   "the wall limits keep the whole picture of Kodee on the screen, and are symmetric");
 
