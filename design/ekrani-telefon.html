@@ -98,12 +98,6 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
 #tel-kraj .k-fixed { margin-left: 8px; font: 700 16px/1 var(--mono); color: #b9e3bd; white-space: pre; }
 #tel-kraj .k-todo { margin-top: 10px; font: 400 13px/1.3 var(--mono); font-style: italic; color: var(--todo); }
 #tel-kraj .k-q { margin-top: 2px; font-size: 15px; line-height: 1.3; }
-#tel-kraj .k-acts { margin-top: 10px; display: flex; gap: 8px; }
-#tel-kraj .k-acts div { flex: 1; min-width: 0; padding: 6px 8px 5px; display: flex; flex-direction: column; gap: 3px;
-                        border: 1px solid var(--line); border-radius: 6px; background: var(--chrome); }
-#tel-kraj .k-acts div:last-child { flex: 1.35; }
-#tel-kraj .k-acts span { font-size: 13px; line-height: 1.1; color: var(--dim); }
-#tel-kraj .k-acts b { font: 700 15px/1.1 var(--mono); white-space: nowrap; }
 #tel-kraj .k-btns { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 #tel-kraj .btn.run { min-height: 64px; }
 
@@ -117,11 +111,11 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
 #tel-upis .b-slot { width: 84px; height: 84px; font-size: 36px; }
 #tel-upis .b-slot.empty { border-color: var(--link); border-bottom-width: 4px; background: var(--editor); outline: 1px solid var(--link); }
 #tel-upis .b-caret { width: 3px; height: 40px; background: var(--link); }
-#tel-upis .b-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(4, 76px); gap: 10px 8px; justify-content: space-between; }
-#tel-upis .b-grid .key { height: 82px; font-size: 28px; }
-#tel-upis .b-row { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-#tel-upis .b-hint { font-size: 13px; line-height: 1.4; }
-#tel-upis .b-back { width: 76px; height: 56px; flex: none; }
+/* phone keypad: 1-9, then an empty cell, 0 and backspace */
+#tel-upis .b-grid { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#tel-upis .b-grid .key { height: 60px; font-size: 28px; }
+#tel-upis .b-grid .gap { visibility: hidden; }
+#tel-upis .b-hint { margin-top: 12px; font-size: 13px; line-height: 1.4; }
 #tel-upis .b-back svg { width: 26px; height: 24px; }
 #tel-upis .b-note { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); font: 400 13px/1.45 var(--mono); }
 </style>
@@ -193,11 +187,11 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
 
 <main class="gallery">
 
-  <!-- 1. the fall, before POST /api/run. A round can continue once, with a life or a revive. -->
+  <!-- 1. the fall, before POST /api/run. A round can continue once, with a revive by a recruit. -->
   <figure>
     <figcaption><b>tel-pad · 360×640 · the fall, before the round is sent</b>
-      Shown only if the player holds a life or revive is on, and only on the first fall of a round. Otherwise the round ends and goes straight to tel-kraj.<br>
-      USE +1 LIFE appears only when GET /api/round returned a life; Get revived only when reviveEnabled.</figcaption>
+      Shown only when revive is on (reviveEnabled), and only on the first fall of a round. Otherwise the round ends and goes straight to tel-kraj.<br>
+      Getting revived needs the network; without it the button says "No connection" and only Finish round works.</figcaption>
     <section class="screen phone" id="tel-pad">
       <div class="top">
         <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
@@ -221,12 +215,8 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
           </div>
           <div class="p-btns">
             <div class="btn run p-two">
-              <span class="l1"><svg class="ico"><use href="#i-resume"/></svg>USE +1 LIFE</span>
-              <small>from your booth code · works offline</small>
-            </div>
-            <div class="btn p-two">
-              <span class="l1">Get revived by a friend</span>
-              <small>someone scans a code and plays 15 s</small>
+              <span class="l1"><svg class="ico"><use href="#i-resume"/></svg>GET REVIVED</span>
+              <small>a friend scans a code and plays 15 s</small>
             </div>
             <div class="btn quiet">Finish round</div>
           </div>
@@ -316,12 +306,6 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
         <div class="k-todo">// TODO ask at the booth:</div>
         <div class="k-q">When is !! actually fine?</div>
 
-        <div class="k-acts">
-          <div><span>By hand</span><b>3/5</b></div>
-          <div><span>IDE</span><b>2/3</b></div>
-          <div><span>Air</span><b>+108 lines</b></div>
-        </div>
-
         <div class="k-btns">
           <div class="btn">Enter booth code</div>
           <div class="btn run"><svg class="ico"><use href="#i-run"/></svg>PLAY AGAIN</div>
@@ -333,7 +317,7 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
   <!-- 4. booth sign-in -->
   <figure>
     <figcaption><b>tel-upis · 360×640 · booth sign-in</b>
-      Symbol index 0..7: λ # @ &amp; % ? {} =&gt;. The third slot is the one being entered.</figcaption>
+      Three digits 0–9, as on the booth screen (bankSymbols: 10). The third slot is the one being entered.</figcaption>
     <section class="screen phone" id="tel-upis">
       <div class="top">
         <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
@@ -347,19 +331,18 @@ code { font-family: var(--mono); font-weight: 700; padding: 2px 6px 1px; border:
           <img class="b-kodee" src="brand/kodee/kodee-regular.svg" alt="Kodee">
         </div>
         <div class="b-slots">
-          <div class="key b-slot">&amp;</div>
-          <div class="key b-slot">λ</div>
+          <div class="key b-slot">3</div>
+          <div class="key b-slot">0</div>
           <div class="key b-slot empty"><span class="b-caret"></span></div>
         </div>
         <div class="b-grid">
-          <div class="key">λ</div><div class="key">#</div><div class="key">@</div><div class="key">&amp;</div>
-          <div class="key">%</div><div class="key">?</div><div class="key">{}</div><div class="key">=&gt;</div>
+          <div class="key">1</div><div class="key">2</div><div class="key">3</div>
+          <div class="key">4</div><div class="key">5</div><div class="key">6</div>
+          <div class="key">7</div><div class="key">8</div><div class="key">9</div>
+          <div class="key gap"></div><div class="key">0</div><div class="key b-back" aria-label="Backspace"><svg><use href="#i-back"/></svg></div>
         </div>
-        <div class="b-row">
-          <div class="dim b-hint">Code changes every minute<br>4 tries left</div>
-          <div class="key b-back" aria-label="Backspace"><svg><use href="#i-back"/></svg></div>
-        </div>
-        <div class="b-note dim">// on success: Banked! You are #7 this hour · +1 life next round</div>
+        <div class="dim b-hint">Code changes every minute · 4 tries left</div>
+        <div class="b-note dim">// on success: Banked! You are #7 this hour</div>
       </div>
     </section>
   </figure>

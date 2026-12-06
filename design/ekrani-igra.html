@@ -101,8 +101,6 @@
   .entry .play small { font: 400 13px/1 var(--mono); letter-spacing: 0; opacity: 0.8; }
   .entry .record { position: absolute; left: 16px; right: 16px; bottom: 62px; text-align: center; font: 400 13px/1 var(--mono); color: var(--dim); }
   .entry .record b { color: var(--text); }
-  .entry .life { position: absolute; right: 16px; bottom: 174px; padding: 5px 8px 4px; border: 1px solid var(--kotlin); border-radius: 6px;
-                 font: 700 13px/1 var(--mono); color: #cdbcff; }
 </style>
 </head>
 <body>
@@ -243,7 +241,6 @@ function entry() {
     <div class="code">${code}</div>
     <div class="title">Kodee<br>Jump</div>
     <img class="kodee" src="brand/kodee/kodee-greeting.svg" alt="" style="left:122px;top:282px;width:216px;height:216px">
-    <div class="life">+1 life</div>
     <div class="btn run play"><span>${RUN}PLAY</span><small>Run 'Kodee Jump'</small></div>
     <div class="record">hour record <b>line 1290</b> · 29:00 left</div>
     <div class="status"><span class="plate"><img src="brand/jetbrains.svg" alt="JetBrains"></span><span>Kodee by JetBrains s.r.o. · CC BY 4.0</span></div>
@@ -255,7 +252,7 @@ const NULL = { icon: "ghost", label: "null", fixed: "user?.name" };
 const DONE = { icon: "robot", label: "says done", fixed: "review the diff" };
 
 const SCREENS = [
-  { id: "tel-ulaz", title: "Entry", note: "The how-to is three comments, PLAY is the Run button. The +1 life badge shows only while the player holds a life.", html: entry },
+  { id: "tel-ulaz", title: "Entry", note: "The how-to is three comments, PLAY is the Run button.", html: entry },
   { id: "tel-igra", title: "Game, announcement", note: "Variant C, step 1: the inspection popup names the problem and lists the fixes in gate order. The IDE bulb marks the right pane, and the IDE tool in the top bar is lit.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pair: NULL, stage: 1, hint: true }) },
   { id: "igra-red-na-ekranu", title: "Game, gates on screen, three panes", note: "Variant C, step 2: once the row is on screen the popup shrinks to the problem alone. Three panes, a pair from the agents pack.", html: () => game({ chips: ["Trust", "Review", "Merge"], rightAt: 1, pair: DONE, stage: 2 }) },
   { id: "igra-pogodak", title: "Right pane", note: "The pane turns green with a check, Kodee is launched through the bug, the bug becomes the fixed line.", html: () => game({ chips: ["?.", "!!"], rightAt: 0, pair: NULL, state: "hit" }) },

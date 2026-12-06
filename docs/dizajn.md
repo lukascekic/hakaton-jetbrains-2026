@@ -111,11 +111,10 @@ Prvih 15 s (900 koraka) roja nema, a pad ne završava rundu: Kodee se vraća na 
 
 ### Nastavak posle pada
 
-Po ugovoru: najviše jedan po rundi, uz dozvolu (`life` iz upisa na štandu, ili `revive` od regruta). Odluka pada u trenutku pada, pre nego što se runda pošalje, na ekranu `tel-pad` (odeljak 4):
+Runda se posle pada nastavlja najviše jednom, i samo oživljavanjem: drugi igrač skenira kod i odigra svojih prvih 15 s. **Dodatnog života za upis koda na štandu nema** (Lukina odluka, 2026-12-06 oko 04:08; odeljak 10, nalaz 9). Odluka pada u trenutku pada, pre nego što se runda pošalje, na ekranu `tel-pad` (odeljak 4):
 
-- Ekran se pokazuje samo pri prvom padu u rundi, i samo ako igrač ima `life` ili je oživljavanje uključeno. Inače se runda odmah završava i šalje.
-- **USE +1 LIFE** troši `life` odmah i radi bez mreže. Život se ne troši sam: igrač bira.
-- **Get revived** otvara oživljavanje (`POST /api/revive`) i vodi na ekran sa QR kodom.
+- Ekran se pokazuje samo pri prvom padu u rundi, i samo kad je oživljavanje uključeno. Inače se runda odmah završava i šalje.
+- **GET REVIVED** otvara oživljavanje (`POST /api/revive`) i vodi na ekran sa QR kodom. Traži mrežu; bez nje dugme kaže „No connection" i radi samo Finish round.
 - **Finish round** završava rundu i šalje je.
 
 Posle poteza CONTINUE Kodee stoji na novoj platformi širokoj 200 px, na visini sa koje je pao. Roj je na punoj daljini, i 2 s ne može da ga dotakne.
@@ -275,13 +274,13 @@ Svi su 360×640; ima ih šest, a ekran igre je nacrtan u šest stanja. Gornjih 4
 | Igra, pogodak i promašaj | `ekrani/igra-pogodak@2x.png`, `ekrani/igra-promasaj@2x.png` | Odeljak 2 |
 | Igra, Air | `ekrani/igra-air@2x.png` | Tri reda stepenica, oznake agenata A1 do A3, izmišljena stepenica, i dugme AIR koje odbrojava sekunde |
 | Igra, obične trake | `ekrani/igra-trake@2x.png` | Rezerva iza prekidača `platformCode`; ujedno pokazuje napunjen AIR |
-| Pad | `ekrani/tel-pad@2x.png` | Trenutak pada, **pre** slanja runde: USE +1 LIFE, Get revived, Finish round. Pravila kada se pokazuje su u odeljku 1, „Nastavak posle pada" |
+| Pad | `ekrani/tel-pad@2x.png` | Trenutak pada, **pre** slanja runde, kao prozor Run posle greške: GET REVIVED ili Finish round. Pravila kada se pokazuje su u odeljku 1, „Nastavak posle pada" |
 | Oživljavanje | `ekrani/tel-ozivljavanje@2x.png` | Veliki QR, vreme do isteka poziva, i jedan red stanja: čeka se · regrut se javio i igra · oživljen si, 3-2-1 · poziv je istekao. Server ne javlja koliko regrutu još treba, pa ekran ne odbrojava njegovih 15 s |
-| Kraj runde | `ekrani/tel-kraj@2x.png` | Runda je **već poslata**. „Fell at line 842", stanje slanja, par koji te je najviše mučio (šta si izabrao i zašto ne, pravo rešenje i ispravljen primer), pitanje za čoveka sa štanda, brojevi po činovima. Dugme „Enter booth code" postoji samo kad odgovor nosi `why: "needs_bank"`. PLAY AGAIN je pri dnu |
-| Upis na štandu | `ekrani/tel-upis@2x.png` | Tri polja i osam simbola. Tekst greške sa brojem pokušaja. Posle uspeha: mesto na tabeli i život za sledeću rundu |
+| Kraj runde | `ekrani/tel-kraj@2x.png` | Runda je **već poslata**. „Fell at line 842", stanje slanja, par koji te je najviše mučio (šta si izabrao i zašto ne, pravo rešenje i ispravljen primer), pitanje za čoveka sa štanda. Brojeva po činovima (ručno, IDE, Air) nema; Luka ih je izbacio jer komplikuju ekran. Dugme „Enter booth code" postoji samo kad odgovor nosi `why: "needs_bank"`. PLAY AGAIN je pri dnu |
+| Upis na štandu | `ekrani/tel-upis@2x.png` | Tri polja i tastatura sa ciframa, kao na telefonu. Tekst greške sa brojem pokušaja. Posle uspeha: mesto na tabeli sata |
 
 - PLAY AGAIN počinje novu rundu bez učitavanja stranice.
-- **Redosled posle pada:** pad → (`tel-pad`, ako ima šta da se bira) → nastavak ili kraj → runda se šalje → `tel-kraj` → (upis na štandu, ako treba). Oživljavanje i život su pre slanja runde, a upis na štandu posle. Zato ta dugmad nikad nisu na istom ekranu.
+- **Redosled posle pada:** pad → (`tel-pad`, ako ima šta da se bira) → nastavak ili kraj → runda se šalje → `tel-kraj` → (upis na štandu, ako treba). Oživljavanje je pre slanja runde, a upis na štandu posle. Zato ta dugmad nikad nisu na istom ekranu.
 - Tekstovi stanja slanja su u ugovoru, odeljak 4, „Šta igrač vidi". Ovde su na engleskom, jer je UI na engleskom:
 
   | Stanje | Tekst |
@@ -296,29 +295,46 @@ Svi su 360×640; ima ih šest, a ekran igre je nacrtan u šest stanja. Gornjih 4
   | `why: "permit_invalid"` | „The continue was not valid, so this round is not on the table" |
 
 - Kad je oživljavanje isključeno ili isečeno, dugme „Get revived" ne postoji. Kad upis nije obavezan, `why` nikad nije `needs_bank`, pa nema dugmeta „Enter booth code", a rezultat odmah ide na tabelu.
-- Bedž „+1 life" na ulaznom ekranu stoji dok igrač ima neiskorišćen `life` iz `GET /api/round`.
 - Ko dođe preko koda za oživljavanje vidi na ulazu red „Play 15 s to revive Kodee-4821".
 
-**Simboli koda za upis:** osam, ovim redom od 0 do 7: `λ` `#` `@` `&` `%` `?` `{}` `=>`. Kod ima tri simbola. To je `bankSymbols: 8` iz ugovora.
+**Kod za upis su tri cifre, od 0 do 9** (Luka, 2026-12-06 oko 04:05: „booth kod neka budu brojevi, jednostavnije je"). To je `bankSymbols: 10` u ugovoru; ranije je bilo osam simbola. Cifre se biraju na tastaturi 3×4, kao na telefonu: 1 do 9, pa 0 i brisanje.
 
 ---
 
 ## 5. Ekran štanda
 
-Skice: `ekrani/tablet@2x.png` (1024×768) i `ekrani/tablet-1440x900@2x.png`. iPad-a nema, pa se u demou prikazuje na MacBook-u (Luka, 2026-12-06). Stranica se zato razvlači na ceo prozor, a 1024×768 je najmanja mera.
+Skice: `ekrani/tablet@2x.png` (kula), `ekrani/tablet-tabele@2x.png` (tabele), oba 1024×768, i `ekrani/tablet-1440x900@2x.png`. iPad-a nema, pa se u demou prikazuje na MacBook-u (Luka, 2026-12-06). Stranica se zato razvlači na ceo prozor, a 1024×768 je najmanja mera.
 
-Ekran je jedan veliki prozor IDE-a. Kula je editor: brojevi linija uz ivicu su skala, igrači su mali Kodee-ji na svojim visinama, a rekord je označen red sa žutom oznakom. Desno su naslov u prelivu iz logoa, QR, i paneli sa kodom štanda i tabelama. Pri dnu je traka stanja u dva reda: logo na beloj pločici, red o autoru Kodee-ja i brojevi igrača, pa objašnjenje oznake „received" i dve oznake stanja veze.
+Ekran je jedan veliki prozor IDE-a. **Stalno su na ekranu** QR sa „Scan to play" i kod za upis, u koloni desno, i naslov u prelivu iz logoa. **Ostatak se smenjuje na 5 s** između dva pogleda, kula i tabele (Luka, 2026-12-06 oko 04:05: prethodna skica je bila pretrpana). Koji je pogled uključen pokazuju dve kartice, „Tower" i „Leaderboard", kao kartice panela u IDE-u, sa tankom linijom ispod koja se puni za 5 s. Pri dnu je traka stanja u dva reda: logo na beloj pločici, red o autoru Kodee-ja i brojevi igrača, pa objašnjenje oznake „received" i dve oznake stanja veze.
+
+**Kula** je editor: brojevi linija uz ivicu su skala, a igrači su Kodee-ji na svojim visinama, svaki u drugoj pozi (poza se bira iz nadimka, pa je ista za istog igrača). Kula je podeljena na sekcije po 200 linija, a **svaka sekcija je jedan JetBrains IDE**, sa bojom iz njegovog logoa, zvaničnom ikonom i imenom uz ivicu (Lukina odluka, oko 04:08). Odozdo:
+
+| Linije | Sekcija | Boja |
+|---|---|---|
+| 0–200 | IntelliJ IDEA | `#FE2857` |
+| 200–400 | PyCharm | `#00D886` |
+| 400–600 | WebStorm | `#00C4F4` |
+| 600–800 | GoLand | `#D249FC` |
+| 800–1000 | PhpStorm | `#7256FF` |
+| 1000–1200 | RubyMine | `#FF8100` |
+| 1200–1400 | CLion | `#009AE5` |
+| 1400–1600 | Rider | `#FFB700` |
+| 1600–1800 | DataGrip | `#FF43F2` |
+| 1800–2000 | RustRover | `#FF004C` |
+| 2000 i više | Air | preliv iz logoa, bez ikone |
+
+Ikone su u `design/brand/ide/`. Ime uvek stoji uz boju, pa boja ne nosi značenje sama. Air je na vrhu jer je to alat o kome demo govori; po modelu iz odeljka 1 do njega stiže samo vrlo dobar igrač. Igra na telefonu sekcije ne prikazuje; ako ostane vremena, task 05 može da javi „PyCharm" kad igrač pređe granicu.
 
 Ekran ima dva sloja po daljini.
 
 - **Sa 3 m:** kula sa Kodee-jem za svakog ko igra, linija rekorda sa imenom, naziv igre, i „Scan to play". Na 9,7 inča slovo čitljivo sa 3 m traži font od 63 do 93 px, pa tu staje najviše nekoliko reči.
-- **Izbliza, do 1,5 m:** QR, kod od tri simbola, tabela sata, tabela regruta, brojevi igrača. QR od 10 cm skenira se sa oko 1 m.
+- **Izbliza, do 1,5 m:** QR, kod od tri cifre, tabela sata, tabela regruta, brojevi igrača. QR od 10 cm skenira se sa oko 1 m.
 
-Raspored je po Gemini-jevoj preporuci, koju je Luka prihvatio: kula levo, QR i kod desno gore i stalno, tabele desno dole. Kod od tri simbola je krupan koliko staje (oko 112 px po simbolu), ali se ne čita sa 3 m: za to bi svaki simbol trebao oko 272 px. To je prihvaćeno, jer se upisuje na štandu.
+Kod od tri cifre je krupan koliko staje, ali se ne čita sa 3 m. To je prihvaćeno, jer se upisuje na štandu.
 
-- **Tabele:** tabela sata i tabela regruta stoje stalno jedna pored druge, sa po 5 redova, kao na skici. Ne smenjuju se. Kad regruta nema ili je ta tabela isečena, tabela sata zauzima celu širinu i pokazuje do 10 redova. Kad upis nije obavezan (`bank.code` je `null`), mesto koda zauzima veći QR.
+- **Tabele**, u drugom pogledu: tabela sata, do 10 redova (na skici 8), i pored nje tabela regruta, do 5. Kad regruta nema ili je ta tabela isečena, tabela sata zauzima celu širinu. Kad upis nije obavezan (`bank.code` je `null`), mesto koda zauzima veći QR.
 - **Šta je server izračunao, a šta samo primio:** red tabele čiji `verify` nije `replay` nosi prazan krug i reč „received", a ispod tabele stoji objašnjenje. Kad je `verifyMode` jednak `lenient`, pali se oznaka „receiving only — scores are not replayed".
-- **Kula:** prikazuje najviše 12 igrača, najviših; ostali su broj pri dnu kule („+38 more"). Ugovor šalje do 50. Vrh ose je 1600 linija, ili više kad neko pređe: najviša visina na ekranu, zaokružena naviše na 200.
+- **Kula**, u prvom pogledu: prikazuje najviše 12 igrača, najviših; ostali su broj pri dnu kule („+38 more"). Ugovor šalje do 50. Vrh ose je 1600 linija, ili više kad neko pređe: najviša visina na ekranu, zaokružena naviše na 200.
 - **Bez veze:** pre prvog uspešnog čitanja stranica pokazuje samo naziv i „Connecting…" (`ekrani/tablet-povezivanje@2x.png`). Kad kasnije čitanje ne uspe, ostaje poslednja slika i pali se oznaka „offline — showing last data".
 - Polja su iz `GET /api/tablet` u ugovoru, odeljak 7.
 
@@ -409,18 +425,19 @@ Slažu se sa formatom paketa u ugovoru, odeljak 9. Ovde je zašto.
 
 ## 10. Šta ovaj dokument daje ugovoru taska 01
 
-Ugovor u odeljku 14 čeka četiri stvari (čitano na `8fab0e2`). Odgovori, i četiri nalaza:
+Ugovor u odeljku 14 čeka četiri stvari (čitano na `8fab0e2`). Odgovori, i pet nalaza:
 
 1. **MOVE:** cilj Kodee-jevog centra po širini, 0 do 1023; u simulaciji `vrednost × 90` jedinica, sečeno na 20 do 340 px. Odeljak 1.
 2. **POWER:** vrednost 1 je Air. Drugih u verziji 1 nema; simulacija ih preskače. IDE se pali sam i nema potez.
 3. **Visina:** najviša linija koju su noge dotakle; linija je 12 px. Odeljak 1.
-4. **`bankSymbols`:** 8, simboli i redosled su u odeljku 4.
+4. **`bankSymbols`:** 10, to jest cifre 0 do 9 (odeljak 4). Ugovor u primeru ima 8; vrednost menja vlasnik ugovora, task 04.
 4a. **Sličice i broj parova:** imena sličica su u odeljku 3; broj parova u odeljku 9: bar 4, preporuka 8 do 12.
 4b. **`SimConfig`:** ravna mapa po pravilu iz odeljka 1; `node design/check-tuning.mjs --config 2` je ispisuje.
 5. **Nalaz, oživljavanje:** uz zaštitu prvih 15 s regrut ne može da padne, pa stiže do `ready` i ako ne dira ekran. Ako treba da stvarno igra, `ready` može da traži i visinu, na primer bar 20 linija u koraku 900. Odluka je na tasku 01.
 6. **Nalaz, sijalica:** računa se iz stanja simulacije, pa `view` treba da je nosi. Nov ključ u `localStorage` nije potreban.
 7. **Nalaz, „reset sata":** odeljak 6 ovog fajla.
 8. **Nalaz, jezik paketa:** odeljak 9 ovog fajla.
+9. **Nalaz, dodatni život:** igra ga ne koristi (Lukina odluka, 2026-12-06 oko 04:08). Iz ugovora otpadaju `lives` u `GET /api/round`, `life` u odgovoru `POST /api/bank`, dozvola vrste `life` i događaji koji je troše. Nastavak posle pada ostaje samo uz dozvolu `revive`. Izmenu radi vlasnik ugovora, task 04; task 06 tada nema šta da pravi za život.
 
 ---
 

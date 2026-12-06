@@ -24,13 +24,13 @@ html.single figure { display: none; }
 html.single figure.on { display: block; }
 html.single figcaption, html.single .fold { display: none; }
 html.single figure .screen { outline: none; }
-html.single #tablet, html.single #tablet-povezivanje { width: 100vw; height: 100vh; }
+html.single #tablet, html.single #tablet-tabele, html.single #tablet-povezivanje { width: 100vw; height: 100vh; }
 
 h1, h2, h3, p { margin: 0; }
 svg.ico { width: 20px; height: 20px; flex: none; }
 
 /* ---------- booth screen: one IDE window, fluid, sized in container units ---------- */
-#tablet, #tablet-povezivanje { container-type: size; }
+#tablet, #tablet-tabele, #tablet-povezivanje { container-type: size; }
 
 /* top bar and status bar of tokens.css, scaled to the window */
 .stand .top { height: 5.2cqmin; gap: 1.4cqmin; padding: 0 1.6cqmin; }
@@ -55,28 +55,46 @@ svg.ico { width: 20px; height: 20px; flex: none; }
 .stand .pill { gap: 0.7cqmin; padding: 0.45cqmin 1.2cqmin 0.4cqmin; border-radius: 2cqmin; font-size: 1.7cqmin; }
 .stand .pill svg { width: 1.8cqmin; height: 1.8cqmin; flex: none; }
 
-/* body between the two bars: the editor on the left, tool windows on the right */
-.s-body { position: absolute; left: 0; right: 0; top: 5.2cqmin; bottom: 8.9cqmin; display: grid; grid-template-columns: 42fr 58fr; }
+/* body between the two bars: the alternating view on the left, the fixed column on the right */
+.s-body { position: absolute; left: 0; right: 0; top: 5.2cqmin; bottom: 8.9cqmin; display: grid; grid-template-columns: 58fr 42fr; }
+.s-view { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
 
-/* FAR layer. The editor is the tower: its gutter is the scale in lines, 0 to 1600. */
-.s-editor { position: relative; display: grid; grid-template-columns: 7cqmin 1fr; border-right: 1px solid var(--line); min-width: 0; }
-.s-gut { position: relative; border-right: 1px solid #2a2c30; color: var(--dim); font-size: 2cqmin; }
-.s-code { position: relative; }
-/* The axis box maps 0..1600 lines onto 0..100% with a margin at both ends. */
-.s-axis { position: absolute; left: 0; right: 0; top: 4cqmin; bottom: 3.6cqmin; }
-.s-gut .s-axis span { position: absolute; right: 0.9cqmin; transform: translateY(50%); }
-.s-code .s-axis { background-image: repeating-linear-gradient(to top, #2a2c30 0, #2a2c30 1px, transparent 1px, transparent 12.5%); }
-/* record: a highlighted editor line with a mark in the gutter */
-.s-mark { position: absolute; left: 0.7cqmin; width: 2.2cqmin; height: 2.6cqmin; transform: translateY(50%); color: var(--warn); }
+/* tool-window tabs: which of the two views is on; they swap every 5 s */
+.s-tabs { display: flex; align-items: stretch; height: 4.6cqmin; padding: 0 1cqmin; background: var(--chrome); flex: none; }
+.s-tabs span { display: flex; align-items: center; padding: 0 1.6cqmin; font-size: 2.3cqmin; color: var(--dim); border-bottom: 0.4cqmin solid transparent; }
+.s-tabs span.on { color: var(--text); font-weight: 700; border-bottom-color: var(--link); }
+.s-tabs .s-every { margin-left: auto; padding-right: 0.6cqmin; font-size: 1.8cqmin; font-family: var(--mono); }
+.s-prog { height: 0.5cqmin; background: var(--line); flex: none; }
+.s-prog i { display: block; width: 60%; height: 100%; background: var(--dim); }
+
+/* View A. The editor is the tower: its gutter is the scale in lines, and every 200 lines is one section, one JetBrains IDE. */
+.s-editor { position: relative; flex: 1; min-height: 0; }
+/* The axis boxes map 0..top lines onto 0..100% with a margin at both ends. */
+.s-axis { position: absolute; top: 4cqmin; bottom: 3.6cqmin; }
+.s-bands { left: 0; right: 0; }
+.s-gutax { left: 0; width: 16.5cqmin; }
+.s-codeax { left: 16.5cqmin; right: 0; background-image: repeating-linear-gradient(to top, #2a2c30 0, #2a2c30 1px, transparent 1px, transparent 12.5%); }
+.s-gutline { position: absolute; top: 0; bottom: 0; left: 16.5cqmin; border-left: 1px solid #2a2c30; }
+/* a section: a low tint across the editor, a solid strip at the gutter edge, and the IDE icon and name, so color never carries it alone */
+.s-band { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--c) 11%, transparent); }
+.s-band.air { background: var(--jb-gradient); opacity: 0.16; }
+.s-strip { position: absolute; left: 0; width: 0.9cqmin; background: var(--c); }
+.s-strip.air { background: var(--jb-gradient); }
+.s-sec { position: absolute; left: 1.7cqmin; display: flex; flex-direction: column; align-items: flex-start; gap: 0.3cqmin; transform: translateY(-1.8cqmin); }
+.s-sec img { width: 3.6cqmin; height: 3.6cqmin; display: block; }
+.s-sec b { font-size: 1.8cqmin; line-height: 1.1; white-space: nowrap; color: var(--text); }
+.s-num { position: absolute; right: 0.9cqmin; transform: translateY(50%); color: var(--dim); font-size: 2cqmin; }
+/* record: a highlighted editor line with a bookmark in the gutter */
+.s-mark { position: absolute; right: 5.6cqmin; width: 2.2cqmin; height: 2.6cqmin; transform: translateY(50%); color: var(--warn); }
 .s-rec { position: absolute; left: 0; right: 0; height: 2.6cqmin; margin-bottom: -2.6cqmin; border-top: 0.45cqmin solid var(--warn);
          background: linear-gradient(to bottom, rgba(242, 197, 92, 0.22), rgba(242, 197, 92, 0)); }
 .s-rec-label { position: absolute; right: 1.4cqmin; bottom: calc(100% + 1.2cqmin); display: flex; align-items: baseline; gap: 1.2cqmin; color: var(--warn); white-space: nowrap; }
 .s-rec-tag { font-size: 2.4cqmin; font-weight: 700; border: 0.3cqmin solid var(--warn); border-radius: 0.6cqmin; padding: 0.2cqmin 0.9cqmin; }
 .s-rec-num { font-size: 8cqmin; font-weight: 700; line-height: 0.9; }
 .s-rec-who { font-size: 3cqmin; font-weight: 600; color: var(--text); }
-/* players: the official Kodee, scaled as a whole. Its feet sit at 84% of the picture height, on the player's line. */
+/* players: official Kodee poses, scaled and tilted as a whole. The script sets size and offset so the feet sit on the player's line. */
 .s-p { position: absolute; display: flex; align-items: flex-end; }
-.s-p img { width: 9.6cqmin; height: 9.6cqmin; display: block; margin-bottom: -1.54cqmin; flex: none; }
+.s-p img { display: block; flex: none; }
 .s-p span {
   margin: 0 0 1.9cqmin -0.6cqmin; padding: 0.3cqmin 0.9cqmin; white-space: nowrap;
   font-size: 2.2cqmin; font-weight: 700; color: var(--text);
@@ -89,37 +107,39 @@ svg.ico { width: 20px; height: 20px; flex: none; }
   background: var(--chrome); border: 1px solid var(--line-strong); border-radius: 2cqmin;
 }
 
-/* right side */
-.s-right { display: grid; grid-template-rows: auto auto auto 1fr; gap: 1.3cqmin; padding: 1.4cqmin 2cqmin; min-height: 0; min-width: 0; }
+/* fixed right column: always on screen, whichever view is on */
+.s-fixed { display: flex; flex-direction: column; gap: 1.6cqmin; padding: 1.6cqmin 2cqmin; min-height: 0; min-width: 0; }
 /* the one use of the JetBrains gradient on this screen */
 .s-title {
-  font-size: 9.4cqmin; line-height: 1; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+  font-size: 7.4cqmin; line-height: 1; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
   background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.s-join { display: flex; align-items: center; gap: 2.6cqmin; }
-.s-qr { width: 24cqmin; height: 24cqmin; padding: 1cqmin; background: #fff; border-radius: 1.2cqmin; flex: none; }
+.s-join { display: flex; align-items: center; gap: 2cqmin; }
+.s-qr { width: 28cqmin; height: 28cqmin; padding: 1cqmin; background: #fff; border-radius: 1.2cqmin; flex: none; }
 .s-qr svg { width: 100%; height: 100%; display: block; }
-.s-scan { font-size: 7.6cqmin; font-weight: 800; line-height: 1; }
-.s-url { margin-top: 1.4cqmin; font-size: 3cqmin; font-weight: 700; color: var(--fn); }
+.s-scan { font-size: 6cqmin; font-weight: 800; line-height: 1.02; }
+.s-url { font-size: 2.8cqmin; font-weight: 700; color: var(--fn); }
 
 /* NEAR layer: tool windows */
 .stand .toolwin { border-radius: 1cqmin; min-width: 0; }
 .stand .toolwin > .bar { min-height: 3.6cqmin; padding: 0 1.2cqmin; gap: 0.8cqmin; font-size: 2.2cqmin; letter-spacing: 0; white-space: nowrap; }
 .stand .toolwin > .bar .dim { font-weight: 400; }
-.stand .toolwin > .body { padding: 1cqmin 1.2cqmin; }
-.s-codebody { display: flex; align-items: center; justify-content: space-between; gap: 2cqmin; }
-.s-codetext { display: flex; flex-direction: column; gap: 0.7cqmin; min-width: 0; }
-.s-codetext .s-sub { font-size: 2.1cqmin; line-height: 1.25; color: var(--dim); text-wrap: balance; }
+.stand .toolwin > .body { padding: 1.2cqmin 1.4cqmin; }
+.s-booth { margin-top: auto; }
+.s-codebody { display: flex; flex-direction: column; gap: 1cqmin; }
+.s-keys { display: flex; gap: 1.2cqmin; justify-content: center; }
+.s-keys .key { width: 14cqmin; height: 14cqmin; font-size: 8.4cqmin; border-radius: 1.2cqmin; border-bottom-width: 0.6cqmin; }
+.s-sub { font-size: 2.1cqmin; line-height: 1.25; color: var(--dim); }
 .s-bar { height: 0.8cqmin; border-radius: 0.4cqmin; background: var(--line); overflow: hidden; }
 .s-bar i { display: block; height: 100%; background: var(--link); }
 .s-left { font-size: 2.1cqmin; color: var(--dim); }
-.s-keys { display: flex; gap: 1.2cqmin; flex: none; }
-.s-keys .key { width: 14cqmin; height: 14cqmin; font-size: 7.6cqmin; border-radius: 1.2cqmin; border-bottom-width: 0.6cqmin; }
-.s-tables { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.3cqmin; min-height: 0; align-items: start; }
-.s-tr { display: grid; grid-template-columns: 4.2cqmin 1fr auto; align-items: baseline; gap: 1cqmin; height: 4cqmin; line-height: 4cqmin; }
-/* hour table: a fourth column carries the mark of a row the server did not replay */
-.s-table .s-tr { font-size: 3.45cqmin; grid-template-columns: 4.2cqmin 1fr auto auto; }
-.s-recr .s-tr { font-size: 2.9cqmin; }
+
+/* View B: the leaderboards, side by side */
+.s-tables { flex: 1; display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.6cqmin; padding: 1.6cqmin; min-height: 0; align-items: start; }
+.s-tr { display: grid; grid-template-columns: 4.2cqmin 1fr auto; align-items: baseline; gap: 1cqmin; height: 6cqmin; line-height: 6cqmin; }
+/* hour table: a third column carries the mark of a row the server did not replay */
+.s-table .s-tr { font-size: 3.4cqmin; grid-template-columns: 4.2cqmin 1fr auto auto; }
+.s-recr .s-tr { font-size: 3cqmin; }
 .s-tr .r { font-family: var(--mono); color: var(--dim); }
 .s-tr .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .s-tr .h { font-family: var(--mono); font-weight: 700; }
@@ -258,120 +278,19 @@ svg.ico { width: 20px; height: 20px; flex: none; }
 
 <main class="gallery">
 
-  <!-- 1. shared booth screen -->
+  <!-- 1. shared booth screen, view A: the tower. The fixed right column and the status bar are filled by the script below. -->
   <figure>
-    <figcaption>tablet · 1024×768, fluid (also rendered at 1440×900 for the MacBook demo)<br>
+    <figcaption>tablet · view A, the tower · 1024×768, fluid (also rendered at 1440×900 for the MacBook demo)<br>
+      The left part swaps between the tower and the leaderboard every 5 s; QR and booth code stay. Every 200 lines is one section, one JetBrains IDE; above 2000 the last section is Air.<br>
+      The tower's top is max(1600, highest height rounded up to 200). It draws at most 12 players; pose by nick hash, and never the same pose as the player just below.</figcaption>
+    <section class="screen stand" id="tablet" data-view="tower"></section>
+  </figure>
+
+  <!-- 1b. shared booth screen, view B: the leaderboard -->
+  <figure>
+    <figcaption>tablet-tabele · view B, the leaderboard · 1024×768, fluid<br>
       When there are no recruiters the hour table takes the full width and shows up to 10 rows.</figcaption>
-    <section class="screen stand" id="tablet">
-
-      <div class="top">
-        <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
-        <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
-        <div class="spacer"></div>
-        <div class="s-event"><b>Hakaton 2026</b> · Kodee for the hour record</div>
-      </div>
-
-      <div class="s-body">
-
-        <!-- FAR layer: the editor is the tower -->
-        <div class="s-editor">
-          <div class="s-gut mono">
-            <div class="s-axis">
-              <span style="bottom:0%">0</span><span style="bottom:12.5%">200</span><span style="bottom:25%">400</span>
-              <span style="bottom:37.5%">600</span><span style="bottom:50%">800</span><span style="bottom:62.5%">1000</span>
-              <span style="bottom:75%">1200</span><span style="bottom:87.5%">1400</span><span style="bottom:100%">1600</span>
-              <svg class="s-mark" style="bottom:80.6%"><use href="#i-mark"/></svg>
-            </div>
-          </div>
-          <div class="s-code">
-            <div class="s-axis">
-              <div class="s-rec" style="bottom:80.6%">
-                <div class="s-rec-label">
-                  <span class="s-rec-tag mono">RECORD</span>
-                  <span class="s-rec-num mono">1290</span>
-                  <span class="s-rec-who">· Mika</span>
-                </div>
-              </div>
-              <!-- each Kodee is tilted a little, as a whole, so the tower does not look stamped -->
-              <div class="s-p" style="left:44%;bottom:69%"><img src="brand/kodee/kodee-jumping.svg" alt="" style="transform:rotate(-5deg)"><span class="mono">Mika</span></div>
-              <div class="s-p" style="left:6%;bottom:56.6%"><img src="brand/kodee/kodee-jumping.svg" alt="" style="transform:rotate(4deg)"><span class="mono">Ana</span></div>
-              <div class="s-p" style="left:36%;bottom:40%"><img src="brand/kodee/kodee-jumping.svg" alt=""><span class="mono">Jova</span></div>
-              <div class="s-p" style="left:38%;bottom:25.75%"><img src="brand/kodee/kodee-jumping.svg" alt="" style="transform:rotate(6deg)"><span class="mono">Kodee-4821</span></div>
-              <div class="s-p" style="left:4%;bottom:15.9%"><img src="brand/kodee/kodee-jumping.svg" alt="" style="transform:rotate(-4deg)"><span class="mono">Kodee-3310</span></div>
-              <div class="s-p" style="left:30%;bottom:6%"><img src="brand/kodee/kodee-jumping.svg" alt="" style="transform:rotate(3deg)"><span class="mono">Kodee-9077</span></div>
-            </div>
-            <div class="s-more mono">+38 more</div>
-          </div>
-        </div>
-
-        <div class="s-right">
-          <!-- FAR layer: title, join -->
-          <h1 class="s-title mono">KODEE JUMP</h1>
-          <div class="s-join">
-            <div class="s-qr"><svg viewBox="0 0 29 29"><use href="#fakeqr"/></svg></div>
-            <div>
-              <div class="s-scan">Scan<br>to play</div>
-              <div class="s-url mono">kodee-jump.example</div>
-            </div>
-          </div>
-
-          <!-- NEAR layer: booth code, tables -->
-          <div class="toolwin">
-            <div class="bar">Booth code</div>
-            <div class="body s-codebody">
-              <div class="s-codetext">
-                <span class="s-sub">Enter it on your phone to bank your score</span>
-                <div class="s-bar"><i style="width:68%"></i></div>
-                <span class="s-left mono">changes in 41 s</span>
-              </div>
-              <div class="s-keys">
-                <div class="key">&amp;</div><div class="key">λ</div><div class="key">?</div>
-              </div>
-            </div>
-          </div>
-          <div class="s-tables">
-            <div class="toolwin s-table">
-              <div class="bar"><b class="mono">10:00–11:00</b><span class="dim">· closes in 29:00</span></div>
-              <div class="body">
-                <!-- third cell: mark of a row whose verify is not "replay"; empty for replayed rows -->
-                <div class="s-tr"><span class="r">1</span><span class="n">Mika</span><span></span><span class="h">1290</span></div>
-                <div class="s-tr"><span class="r">2</span><span class="n">Ana</span><span></span><span class="h">1175</span></div>
-                <div class="s-tr"><span class="r">3</span><span class="n">Kodee-4821</span><span></span><span class="h">842</span></div>
-                <div class="s-tr"><span class="r">4</span><span class="n">Jova</span><span class="s-recv"><svg><use href="#i-hollow"/></svg>received</span><span class="h">790</span></div>
-                <div class="s-tr"><span class="r">5</span><span class="n">Kodee-3310</span><span></span><span class="h">655</span></div>
-              </div>
-            </div>
-            <div class="toolwin s-recr">
-              <div class="bar">Top recruiters</div>
-              <div class="body">
-                <div class="s-tr"><span class="r">1</span><span class="n">Kodee-4821</span><span class="h">3</span></div>
-                <div class="s-tr"><span class="r">2</span><span class="n">Ana</span><span class="h">2</span></div>
-                <div class="s-tr"><span class="r">3</span><span class="n">Mika</span><span class="h">1</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <div class="status">
-        <div class="s-srow">
-          <span class="plate"><img src="brand/jetbrains.svg" alt="JetBrains"></span>
-          <!-- attribution required by the mascot's license -->
-          <span>Kodee by JetBrains s.r.o. · CC BY 4.0</span>
-          <span class="spacer"></span>
-          <span class="s-now"><b class="mono">12</b> playing now · <b class="mono">57</b> this hour</span>
-        </div>
-        <div class="s-srow">
-          <span class="s-legend"><svg><use href="#i-hollow"/></svg>received, not replayed by the server</span>
-          <span class="spacer"></span>
-          <!-- both pills are drawn inactive: no connection loss, verifyMode is "replay". Active they turn solid in the warn color. -->
-          <span class="pill off"><svg><use href="#i-off"/></svg>offline — showing last data</span>
-          <span class="pill off"><svg><use href="#i-hollow"/></svg>receiving only — scores are not replayed</span>
-        </div>
-      </div>
-
-    </section>
+    <section class="screen stand" id="tablet-tabele" data-view="tables"></section>
   </figure>
 
   <!-- 2. shared booth screen before the first successful read -->
@@ -485,6 +404,152 @@ svg.ico { width: 20px; height: 20px; flex: none; }
 
 </main>
 
+<script>
+// Builds both views of the booth screen. Example data follows GET /api/tablet (docs/ugovor.md, section 7).
+(function () {
+  // Tower sections: every 200 lines one JetBrains IDE, from the bottom; above 2000 the last section is Air.
+  var IDES = [
+    ['IntelliJ IDEA', 'IntelliJ_IDEA', '#FE2857'], ['PyCharm', 'PyCharm', '#00D886'], ['WebStorm', 'WebStorm', '#00C4F4'],
+    ['GoLand', 'GoLand', '#D249FC'], ['PhpStorm', 'PhpStorm', '#7256FF'], ['RubyMine', 'RubyMine', '#FF8100'],
+    ['CLion', 'CLion', '#009AE5'], ['Rider', 'Rider', '#FFB700'], ['DataGrip', 'DataGrip', '#FF43F2'], ['RustRover', 'RustRover', '#FF004C']
+  ];
+  var SECTION = 200, AIR_FROM = 2000;
+  // Official poses: file, where the feet sit (share of picture height), scale so all bodies look the same size.
+  var POSES = [['jumping', 0.81, 1], ['waving', 0.80, 1], ['greeting', 0.79, 1], ['sitting', 0.76, 1], ['naughty', 0.81, 1], ['regular', 0.91, 0.78]];
+  var SIZE = 10.6; // cqmin
+
+  var record = { nick: 'Mika', height: 1290 };
+  // nick, height in lines, left edge in % of the code area
+  var tower = [['Kodee-9077', 90, 30], ['Kodee-3310', 270, 4], ['Kodee-4821', 450, 36], ['Jova', 630, 6], ['Lena', 800, 40], ['Ana', 960, 4], ['Mika', 1090, 34]];
+  var more = 38;
+  var table = [['Mika', 1290], ['Ana', 1175], ['Kodee-4821', 842], ['Jova', 790, 'bounds'], ['Kodee-3310', 655], ['Lena', 610], ['Kodee-9077', 488], ['Zoka', 402]];
+  var recruiters = [['Kodee-4821', 3], ['Ana', 2], ['Mika', 1], ['Jova', 1], ['Lena', 1]];
+  var code = [3, 0, 5];
+
+  var highest = Math.max(record.height, Math.max.apply(null, tower.map(function (p) { return p[1]; })));
+  var top = Math.max(1600, Math.ceil(highest / SECTION) * SECTION);
+  var pct = function (h) { return (h / top * 100).toFixed(3) + '%'; };
+  var hash = function (s) { var h = 7; for (var i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0; return h; };
+
+  function sections() {
+    var bands = '', gut = '';
+    for (var start = 0; start < top; start += SECTION) {
+      var air = start >= AIR_FROM, ide = IDES[start / SECTION];
+      var place = 'bottom:' + pct(start) + ';height:' + pct(Math.min(SECTION, top - start));
+      if (air) {
+        bands += '<div class="s-band air" style="' + place + '"></div>';
+        gut += '<div class="s-strip air" style="' + place + '"></div><div class="s-sec" style="bottom:' + pct(start) + '"><b>Air</b></div>';
+      } else {
+        bands += '<div class="s-band" style="' + place + ';--c:' + ide[2] + '"></div>';
+        gut += '<div class="s-strip" style="' + place + ';--c:' + ide[2] + '"></div>' +
+          '<div class="s-sec" style="bottom:' + pct(start) + '"><img src="brand/ide/' + ide[1] + '_icon.svg" alt=""><b>' + ide[0] + '</b></div>';
+      }
+    }
+    for (var n = 0; n <= top; n += SECTION) gut += '<span class="s-num mono" style="bottom:' + pct(n) + '">' + n + '</span>';
+    return { bands: bands, gut: gut };
+  }
+
+  function players() {
+    var sorted = tower.slice().sort(function (a, b) { return a[1] - b[1]; });
+    var prev = -1, html = '';
+    sorted.forEach(function (p) {
+      var h = hash(p[0]), pose = h % POSES.length;
+      if (pose === prev) pose = (pose + 1) % POSES.length; // neighbours never share a pose
+      prev = pose;
+      var P = POSES[pose], s = (SIZE * P[2]).toFixed(2), drop = (SIZE * P[2] * (1 - P[1])).toFixed(2);
+      var tilt = ((h >>> 3) % 5 - 2) * 2.5;
+      html += '<div class="s-p" style="left:' + p[2] + '%;bottom:' + pct(p[1]) + '">' +
+        '<img src="brand/kodee/kodee-' + P[0] + '.svg" alt="" style="width:' + s + 'cqmin;height:' + s + 'cqmin;margin-bottom:-' + drop + 'cqmin;transform:rotate(' + tilt + 'deg)">' +
+        '<span class="mono">' + p[0] + '</span></div>';
+    });
+    return html;
+  }
+
+  function towerView() {
+    var sec = sections();
+    return '<div class="s-editor">' +
+      '<div class="s-axis s-bands">' + sec.bands + '</div>' +
+      '<div class="s-gutline"></div>' +
+      '<div class="s-axis s-gutax mono">' + sec.gut + '<svg class="s-mark" style="bottom:' + pct(record.height) + '"><use href="#i-mark"/></svg></div>' +
+      '<div class="s-axis s-codeax">' +
+        '<div class="s-rec" style="bottom:' + pct(record.height) + '"><div class="s-rec-label">' +
+          '<span class="s-rec-tag mono">RECORD</span><span class="s-rec-num mono">' + record.height + '</span><span class="s-rec-who">· ' + record.nick + '</span>' +
+        '</div></div>' + players() +
+      '</div>' +
+      '<div class="s-more mono">+' + more + ' more</div>' +
+    '</div>';
+  }
+
+  function tablesView() {
+    var rows = table.map(function (r, i) {
+      // a row the server did not replay carries a hollow circle and a word, never the color alone
+      var mark = r[2] ? '<span class="s-recv"><svg><use href="#i-hollow"/></svg>received</span>' : '<span></span>';
+      return '<div class="s-tr"><span class="r">' + (i + 1) + '</span><span class="n">' + r[0] + '</span>' + mark + '<span class="h">' + r[1] + '</span></div>';
+    }).join('');
+    var recr = recruiters.map(function (r, i) {
+      return '<div class="s-tr"><span class="r">' + (i + 1) + '</span><span class="n">' + r[0] + '</span><span class="h">' + r[1] + '</span></div>';
+    }).join('');
+    return '<div class="s-tables">' +
+      '<div class="toolwin s-table"><div class="bar"><b class="mono">10:00–11:00</b><span class="dim">· closes in 29:00</span></div><div class="body">' + rows + '</div></div>' +
+      '<div class="toolwin s-recr"><div class="bar">Top recruiters</div><div class="body">' + recr + '</div></div>' +
+    '</div>';
+  }
+
+  function screen(view) {
+    var tw = view === 'tower';
+    return '<div class="top">' +
+        '<div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>' +
+        '<div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>' +
+        '<div class="spacer"></div>' +
+        '<div class="s-event"><b>Hakaton 2026</b> · Kodee for the hour record</div>' +
+      '</div>' +
+      '<div class="s-body">' +
+        '<div class="s-view">' +
+          '<div class="s-tabs"><span class="' + (tw ? 'on' : '') + '">Tower</span><span class="' + (tw ? '' : 'on') + '">Leaderboard</span><span class="s-every">every 5 s</span></div>' +
+          '<div class="s-prog"><i></i></div>' +
+          (tw ? towerView() : tablesView()) +
+        '</div>' +
+        '<div class="s-fixed">' +
+          '<h1 class="s-title mono">KODEE JUMP</h1>' +
+          '<div class="s-join">' +
+            '<div class="s-qr"><svg viewBox="0 0 29 29"><use href="#fakeqr"/></svg></div>' +
+            '<div class="s-scan">Scan<br>to play</div>' +
+          '</div>' +
+          '<div class="s-url mono">kodee-jump.example</div>' +
+          '<div class="toolwin s-booth">' +
+            '<div class="bar">Booth code</div>' +
+            '<div class="body s-codebody">' +
+              '<div class="s-keys">' + code.map(function (d) { return '<div class="key">' + d + '</div>'; }).join('') + '</div>' +
+              '<span class="s-sub">Enter it on your phone to put your score on this hour\'s table</span>' +
+              '<div class="s-bar"><i style="width:68%"></i></div>' +
+              '<span class="s-left mono">changes in 41 s</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="status">' +
+        '<div class="s-srow">' +
+          '<span class="plate"><img src="brand/jetbrains.svg" alt="JetBrains"></span>' +
+          '<span>Kodee by JetBrains s.r.o. · CC BY 4.0</span>' +
+          '<span class="spacer"></span>' +
+          '<span class="s-now"><b class="mono">12</b> playing now · <b class="mono">57</b> this hour</span>' +
+        '</div>' +
+        '<div class="s-srow">' +
+          '<span class="s-legend"><svg><use href="#i-hollow"/></svg>received, not replayed by the server</span>' +
+          '<span class="spacer"></span>' +
+          // both pills are drawn inactive: no connection loss, verifyMode is "replay". Active they turn solid in the warn color.
+          '<span class="pill off"><svg><use href="#i-off"/></svg>offline — showing last data</span>' +
+          '<span class="pill off"><svg><use href="#i-hollow"/></svg>receiving only — scores are not replayed</span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  ['tablet', 'tablet-tabele'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.innerHTML = screen(el.getAttribute('data-view'));
+  });
+})();
+</script>
 <script>
 // ?s=<id> shows one screen at the top-left corner, so a window screenshot is exactly that screen.
 (function () {
