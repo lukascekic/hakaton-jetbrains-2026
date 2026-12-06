@@ -7,6 +7,7 @@ import type { Ctx } from './ctx';
 import type { Env } from './env';
 import { applyHallEvent, createHallState } from './hall/revive';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
+import { opRoutes } from './routes/op';
 import { opStateRoutes } from './routes/opState';
 import { reviveRoutes } from './routes/revive';
 import { roundRoutes } from './routes/round';
@@ -95,6 +96,7 @@ export function buildApp({ env, store, now }: AppDeps): App {
   tabletRoutes(fastify, ctx);
   opStateRoutes(fastify, ctx);
   reviveRoutes(fastify, ctx);
+  opRoutes(fastify, ctx);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({
     ok: true,

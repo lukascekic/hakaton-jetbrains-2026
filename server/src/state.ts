@@ -93,9 +93,12 @@ export function applyEvent(state: State, e: StoredEvent): void {
     case 'event_reset':
       state.epoch += 1;
       break;
-    case 'settings_changed':
-      state.settings = { ...(e.body as { settings: Settings }).settings };
+    case 'settings_changed': {
+      // The outcome carries the settings as accepted (task 06: features not built stay off); the body as sent.
+      const accepted = (e.outcome?.body as { settings?: Settings } | undefined)?.settings;
+      state.settings = { ...(accepted ?? (e.body as { settings: Settings }).settings) };
       break;
+    }
     case 'config_issued': {
       const b = e.body as { configHash: string; config: RoundConfig };
       state.configs.set(b.configHash, b.config);
