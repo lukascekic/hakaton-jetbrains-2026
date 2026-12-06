@@ -43,7 +43,7 @@
     "bandHeightPx": 92,
     "triggerAtPx": 46,
     "approachPx": 60,
-    "approachWidthPx": 96,
+    "approachWidthPx": 200,
     "exitAbovePx": 40,
     "marginPx": 8,
     "twoWidthPx": 164,
