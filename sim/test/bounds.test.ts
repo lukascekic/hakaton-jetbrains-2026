@@ -1,13 +1,15 @@
 // Runs at the contract limits (ugovor, section 1): 36000 steps alive, 6000
-// inputs, inputs on the first and the last step, restore in the middle.
+// inputs, inputs on the first and the last step, restore in the middle. The
+// limits are checked with probe settings without the swarm (it would end any
+// run long before 36000 steps); on configFor(2) the swarm ends the round.
 import { MAX_INPUTS, MAX_STEPS, MOVE_EVERY_STEPS } from '@hakaton/contract';
 import { describe, expect, it } from 'vitest';
 import { configFor, createRun, maxHeight, replay, restore, result, shapeOf, step, type Input, type Run } from '../src/index';
 import { botRun } from './bot';
 
-const round = { seed: 1830492211, simVersion: 1 };
-const shape = shapeOf({ pairs: [{ traps: [{}] }] });
-const config = configFor(2);
+const round = { seed: 1830492211, simVersion: 2 };
+const shape = shapeOf({ pairs: [{ traps: [{}] }, { traps: [{}, {}] }] });
+const config = { ...configFor(2), swarmStartMs: 700000 };
 const full = botRun(round, shape, config, MAX_STEPS);
 
 function stepFrom(run: Run, inputs: readonly Input[], from: number, to: number): void {
@@ -52,6 +54,20 @@ describe('runs at the limits', () => {
     const run = createRun(round, shape, config);
     stepFrom(run, [[0, 1, 0], [steps - 1, 1, 1023]], 0, steps);
     expect(result(run)).toEqual(both);
+  });
+
+  it('on configFor(2) the swarm ends a run: an idle player within 30 s, a perfect one within 180 s', () => {
+    const normal = configFor(2);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const r = { seed, simVersion: 2 };
+      const idle = botRun(r, shape, normal, MAX_STEPS, { idle: true });
+      expect(idle.result.alive).toBe(false);
+      expect(idle.steps).toBeLessThanOrEqual(30 * 60);
+      const right = botRun(r, shape, normal, MAX_STEPS);
+      expect(right.result.alive).toBe(false);
+      expect(right.steps).toBeLessThanOrEqual(180 * 60);
+      expect(right.steps).toBeGreaterThan(60 * 60);
+    }
   });
 
   it('restore in the middle of a full run gives the same end', () => {
