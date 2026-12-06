@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { configFor, createRun, replay, restore, result, shapeOf, step, view, type Input } from '../src/index';
 import { botRun } from './bot';
 
-const round = { seed: 1830492211, simVersion: 1 };
+const round = { seed: 1830492211, simVersion: 2 };
 const shape = shapeOf({ pairs: [{ traps: [{}] }] });
 const config = configFor(2);
 
@@ -49,13 +49,18 @@ describe('sim', () => {
     const { inputs, steps } = botRun(round, shape, config, 3000);
     const played = replay(round, shape, config, inputs, steps, false);
     expect(played.height).toBeGreaterThan(300);
-    const j = inputs.length >> 1;
-    const changed = inputs.map((x, i) => (i === j ? [x[0], x[1], (x[2] + 512) % 1024] as const : x));
-    expect(replay(round, shape, config, changed, steps, false).hash).not.toBe(played.hash);
+    // One changed MOVE often changes nothing (the next MOVE steers back onto the
+    // same platform); some input from the middle on must change the outcome.
+    let changes = 0;
+    for (let j = inputs.length >> 1; j < inputs.length && changes === 0; j += 1) {
+      const changed = inputs.map((x, i) => (i === j ? [x[0], x[1], (x[2] + 512) % 1024] as const : x));
+      if (replay(round, shape, config, changed, steps, false).hash !== played.hash) changes += 1;
+    }
+    expect(changes).toBe(1);
   });
 
-  it('falling deeper than deathDepth below the best height ends the run', () => {
-    const shallow = { ...config, deathDepth: 2560 };
+  it('falling deeper than the fall line below the best height ends the run (after the protection)', () => {
+    const shallow = { ...config, worldAnchorBelowPx: 10, graceMs: 0 };
     const r = replay(round, shape, shallow, [], 600, false);
     expect(r.alive).toBe(false);
     expect(r.fellAtStep).not.toBeNull();
