@@ -135,6 +135,12 @@ const STAIR_ROWS_AHEAD = 3;
 const KEEP_BELOW_PX = 200;
 /** A platform that stopped carrying Kodee stays in the view this many steps. */
 const GONE_STEPS = 30;
+/**
+ * Clearance between platforms: two platforms whose heights are closer than
+ * thickness + CLEAR_PX are at least CLEAR_PX apart sideways, and no platform
+ * stands within CLEAR_PX of a gate band (it runs across the whole world).
+ */
+const CLEAR_PX = 12;
 
 // ---------------------------------------------------------------- config
 
@@ -185,7 +191,7 @@ interface Cfg {
   fakeEvery: number; noGateAfter: number;
   graceSteps: number; safeW: number; contGraceSteps: number;
   swarmStart: number; swarmStartSpeed: number; swarmEvery: number; threeFrom: number; ideAt: number; airAt: number; airEvery: number;
-  lookAhead: number;
+  lookAhead: number; clear: number;
 }
 
 function toCfg(config: SimConfig): Cfg {
@@ -257,6 +263,7 @@ function toCfg(config: SimConfig): Cfg {
     airAt: Math.max(1, n('airAtCorrect')),
     airEvery: Math.max(1, n('airEveryCorrect')),
     lookAhead: px(LOOK_AHEAD_PX),
+    clear: px(CLEAR_PX),
   };
 }
 
@@ -358,11 +365,32 @@ function retire(s: RunState, p: Plat): void {
   p.goneAt = s.step;
 }
 
+/** Retires every platform that would overlap a new one at height y spanning x0..x1. */
+function clearFor(s: RunState, y: number, x0: number, x1: number): void {
+  const c = s.cfg;
+  const near = c.thick + c.clear;
+  for (const p of s.platforms) {
+    if (p.gone || p.y - y >= near || y - p.y >= near) continue;
+    if (p.x >= x1 + c.clear || p.x + p.w + c.clear <= x0) continue;
+    retire(s, p);
+  }
+}
+
+/** y, or just under the gate band it would stand in or touch. */
+function underBands(s: RunState, y: number): number {
+  const c = s.cfg;
+  let out = y;
+  for (const r of s.rows) {
+    if (out > r.y - c.clear && out - c.thick < r.y + c.band + c.clear) out = r.y - c.clear;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- generation
 
 /** The vertical span a pending gate row keeps free of other platforms. */
 function zoneOf(c: Cfg, row: Row): { lo: number; hi: number } {
-  return { lo: row.y - c.approach - c.thick, hi: row.y + c.band + c.exitAbove };
+  return { lo: row.y - c.approach - c.thick - c.clear, hi: row.y + c.band + c.exitAbove };
 }
 
 function genPlainRow(s: RunState): void {
@@ -399,18 +427,22 @@ function genPlainRow(s: RunState): void {
 function genStairs(s: RunState): void {
   const c = s.cfg;
   const limit = s.anchorY + Math.imul(c.stairEvery, STAIR_ROWS_AHEAD);
+  const right = c.airMargin + Math.imul(c.stairsPerRow, c.stairW + c.colGap) - c.colGap;
   while (s.stairNextY <= limit) {
+    // A stair row never stands in a gate band: it moves down under it.
+    const y = underBands(s, s.stairNextY);
+    clearFor(s, y, c.airMargin, right);
     const i = s.stairRow;
     s.stairRow += 1;
     let fake = -1;
     // An invented stair: at most one per row, never in the first row, never two rows in a row.
     if (i > 0 && !s.lastRowFake && i % c.fakeEvery === c.fakeEvery - 1) fake = below(s, 'airRng', c.stairsPerRow);
     for (let col = 0; col < c.stairsPerRow; col += 1) {
-      addPlat(s, c.airMargin + Math.imul(col, c.stairW + c.colGap), s.stairNextY, c.stairW, col === fake ? 'fake' : 'stair');
+      addPlat(s, c.airMargin + Math.imul(col, c.stairW + c.colGap), y, c.stairW, col === fake ? 'fake' : 'stair');
     }
     s.lastRowFake = fake >= 0;
-    s.stairTop = s.stairNextY;
-    s.stairNextY += c.stairEvery;
+    s.stairTop = y;
+    s.stairNextY = y + c.stairEvery;
   }
 }
 
@@ -493,7 +525,7 @@ function createRow(s: RunState, rowY: number): void {
 
   const z = zoneOf(c, row);
   for (const p of s.platforms) {
-    if (p.y > z.lo && p.y < z.hi + c.thick && p.kind !== 'continue') retire(s, p);
+    if (p.y > z.lo && p.y < z.hi + c.thick + c.clear && p.kind !== 'continue') retire(s, p);
   }
   if (s.genY > z.lo && s.genY < z.hi) {
     s.genY = z.hi;
@@ -762,6 +794,7 @@ function graceReturn(s: RunState): void {
 function addSafe(s: RunState, x: number, y: number): void {
   const c = s.cfg;
   const left = clamp(x - (c.safeW >> 1), 0, c.worldW - c.safeW);
+  clearFor(s, y, left, left + c.safeW);
   addPlat(s, left, y, c.safeW, 'continue');
   sortPlats(s);
 }
@@ -778,6 +811,7 @@ function applyContinue(s: RunState): void {
     const exitY = r.y + c.band + c.exitAbove;
     if (r.triggered && s.y < exitY) s.y = exitY;
   }
+  s.y = underBands(s, s.y);
   const half = c.safeW >> 1;
   const x = clamp(s.x - half, 0, c.worldW - c.safeW);
   addSafe(s, s.x, s.y);
