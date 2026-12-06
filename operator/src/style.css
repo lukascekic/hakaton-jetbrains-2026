@@ -1,0 +1,49 @@
+/* Operator panel, from the "operater" screen of design/ekrani-stand.html: the IDE's Settings dialog. */
+@import '../../design/tokens.css';
+
+html, body { margin: 0; background: var(--editor); color: var(--text); font: 400 15px/1.35 var(--ui); }
+[hidden] { display: none !important; }
+#app { max-width: 440px; margin: 0 auto; padding: 60px 16px 40px; position: relative; }
+h3 {
+  display: flex; align-items: center; gap: 8px; margin: 16px 0 6px;
+  font: 600 13px/1.2 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim);
+}
+h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.top { position: absolute; }
+.op-title { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.pill { margin: 8px 0; border-color: var(--ok); }
+.pill.off { border-color: var(--warn); color: var(--warn); }
+.op-field {
+  display: flex; flex-direction: column; justify-content: center; min-height: 56px; margin-bottom: 6px; padding: 4px 12px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); box-sizing: border-box;
+}
+.op-field > span { font-size: 13px; color: var(--dim); line-height: 1.2; }
+.op-field input, .op-field select {
+  font: 600 16px/1.3 var(--ui); color: var(--text); background: transparent; border: 0; padding: 2px 0; outline: none; width: 100%;
+}
+.op-field select option { background: var(--panel); }
+.op-field:focus-within { border-color: var(--link); }
+.op-seglabel { font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+.op-seg { display: grid; grid-template-columns: 1fr 1.25fr 1fr; height: 56px; margin-bottom: 6px; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.op-seg label { display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; cursor: pointer; }
+.op-seg label + label { border-left: 1px solid var(--line-strong); }
+.op-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.op-seg label:has(input:checked) { background: var(--link); color: #fff; font-weight: 700; }
+.op-switch { display: flex; align-items: center; justify-content: space-between; height: 56px; font-size: 16px; font-weight: 600; border-bottom: 1px solid var(--line); cursor: pointer; }
+.op-switch input { width: 24px; height: 24px; accent-color: var(--ok); }
+.btn { width: 100%; box-sizing: border-box; cursor: pointer; text-decoration: none; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.op-save { margin-top: 10px; letter-spacing: 0.04em; }
+.op-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.op-msg { min-height: 20px; margin-top: 6px; font-size: 14px; color: var(--warn); }
+.op-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.op-stats > div { display: flex; flex-direction: column; justify-content: center; height: 50px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.op-stats b { font-family: var(--mono); font-size: 19px; line-height: 1.1; }
+.op-stats span { font-size: 13px; color: var(--dim); line-height: 1.2; white-space: nowrap; }
+.op-note { margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.op-hour { display: flex; flex-direction: column; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.3; }
+.op-hour em { font-style: normal; font-weight: 700; color: var(--warn); }
+.op-list { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.op-danger { min-height: 64px; margin-top: 18px; font-size: 17px; letter-spacing: 0.02em; }
+.op-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; padding: 10px; border: 1px solid var(--error); border-radius: 8px; }
+.op-confirm .op-note { grid-column: 1 / -1; margin: 0 0 4px; }

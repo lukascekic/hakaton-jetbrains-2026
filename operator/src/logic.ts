@@ -31,9 +31,22 @@ function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
 
-/** Enough of a shape check that rendering cannot throw on a wrong body. */
+const isInt = (x: unknown): x is number => Number.isInteger(x);
+const allInts = (o: unknown, keys: string[]): boolean => isObject(o) && keys.every((k) => isInt(o[k]));
+const isTop = (t: unknown): boolean => t === null || (isObject(t) && typeof t.nick === 'string' && isInt(t.height) && typeof t.verify === 'string');
+
+/** Every field the panel reads is checked, so rendering cannot throw on a wrong body. */
 export function isOpState(x: unknown): x is OpStateResponse {
-  return isObject(x) && typeof x.tabletUrl === 'string' && isObject(x.server) && isObject(x.stats);
+  if (!isObject(x) || typeof x.tabletUrl !== 'string') return false;
+  const st = x.settings;
+  if (!isObject(st) || typeof st.eventName !== 'string' || typeof st.prizes !== 'string' || !isInt(st.difficulty)) return false;
+  if (typeof st.packId !== 'string' || typeof st.reviveEnabled !== 'boolean' || typeof st.bankRequired !== 'boolean') return false;
+  if (!Array.isArray(x.packs) || !x.packs.every((p) => isObject(p) && typeof p.packId === 'string' && typeof p.title === 'string')) return false;
+  const stats = ['playersTotal', 'runsTotal', 'runsThisHour', 'recruitsTotal', 'banksThisHour', 'mismatches', 'notReplayed', 'lateRuns', 'playingNow', 'rejectedSinceStart'];
+  if (!allInts(x.stats, stats)) return false;
+  if (!Array.isArray(x.hours) || !x.hours.every((h) => isObject(h) && typeof h.label === 'string' && typeof h.final === 'boolean'
+    && (h.winner === null || (isObject(h.winner) && typeof h.winner.nick === 'string' && isInt(h.winner.height))) && isTop(h.top))) return false;
+  return isObject(x.server) && allInts(x.server, ['epoch', 'restarts', 'events', 'simVersion', 'contractVersion']) && (x.server.verifyMode === 'replay' || x.server.verifyMode === 'lenient');
 }
 
 /** One read of GET /api/op/state. Never throws; failures keep the last data. */
@@ -51,7 +64,7 @@ export async function pollState(fetchFn: Fetch, key: string, prev: OpState, sign
   }
 }
 
-/** The address as given if it is http or https, else null: no javascript: links. */
+/** The address as given if it is http or https, else null: no script links. */
 export function safeHttpUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
@@ -63,28 +76,24 @@ export function safeHttpUrl(url: string): string | null {
 
 export interface OpView {
   tabletUrl: string | null;
-  lines: [label: string, value: string][];
+  /** One line about the server's health (docs/dizajn.md, section 6). */
+  health: string;
 }
 
 export function opView(data: OpStateResponse): OpView {
+  const st = data.stats;
   return {
     tabletUrl: safeHttpUrl(data.tabletUrl),
-    lines: [
-      ['Verzija simulacije', String(data.server.simVersion)],
-      ['Verzija ugovora', String(data.server.contractVersion)],
-      ['Događaji', String(data.server.events)],
-      ['Restarti', String(data.server.restarts)],
-      ['Neslaganja (mismatches)', String(data.stats.mismatches)],
-    ],
+    health: `Verify mode: ${data.server.verifyMode} · not replayed ${st.notReplayed} · mismatches ${st.mismatches} · rejected ${st.rejectedSinceStart} · late ${st.lateRuns} · restarts ${data.server.restarts}`,
   };
 }
 
 export function statusText(status: OpStatus): string | null {
   switch (status) {
-    case 'nokey': return 'Upiši ključ operatera';
-    case 'connecting': return 'Povezivanje';
-    case 'offline': return 'nema veze';
-    case 'unauthorized': return 'Ključ operatera ne važi';
+    case 'nokey': return 'Enter the operator key';
+    case 'connecting': return 'Connecting…';
+    case 'offline': return 'Offline — showing last data';
+    case 'unauthorized': return 'Operator key not valid';
     case 'ok': return null;
   }
 }

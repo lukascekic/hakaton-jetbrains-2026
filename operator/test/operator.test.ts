@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { OpStateResponse } from '@hakaton/contract';
-import { classify, opView, pollState, safeHttpUrl, type OpState } from '../src/logic';
+import { classify, isOpState, opView, pollState, safeHttpUrl, type OpState } from '../src/logic';
+import { Pending, sendCommand, settingsBody, settingsProblem, uuidV4, type Settings } from '../src/command';
 
 // The example from docs/ugovor.md, section 8.
 const SAMPLE: OpStateResponse = {
@@ -19,6 +20,10 @@ const SAMPLE: OpStateResponse = {
 };
 
 const OURS = { 'Content-Type': 'application/json', 'X-Contract-Version': '3' };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: OURS });
+}
 
 describe('classify', () => {
   it('counts only answers with the contract header', () => {
@@ -62,16 +67,18 @@ describe('pollState', () => {
 });
 
 describe('opView', () => {
-  it('the example from section 8 gives the link and the server lines', () => {
+  it('the example from section 8 gives the link and the health line', () => {
     const view = opView(SAMPLE);
     expect(view.tabletUrl).toBe('https://hakaton.autoservisx.rs/tablet/#k=4f3e2d1c');
-    expect(view.lines).toEqual([
-      ['Verzija simulacije', '1'],
-      ['Verzija ugovora', '1'],
-      ['Događaji', '2210'],
-      ['Restarti', '5'],
-      ['Neslaganja (mismatches)', '0'],
-    ]);
+    expect(view.health).toBe('Verify mode: replay · not replayed 1 · mismatches 0 · rejected 4 · late 2 · restarts 5');
+  });
+
+  it('a state missing a field the panel reads does not count', () => {
+    expect(isOpState(SAMPLE)).toBe(true);
+    const { settings: _s, ...noSettings } = SAMPLE;
+    expect(isOpState(noSettings)).toBe(false);
+    expect(isOpState({ ...SAMPLE, packs: [{ packId: 1 }] })).toBe(false);
+    expect(isOpState({ ...SAMPLE, hours: [{ label: 'x' }] })).toBe(false);
   });
 
   it('a link that is not http or https is not offered', () => {
@@ -83,14 +90,85 @@ describe('opView', () => {
 });
 
 describe('source', () => {
-  const FORBIDDEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
+  const FORBIDDEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|DOMParser|srcdoc|eval\(|new Function|javascript:|window\.confirm|confirm\(/;
   const src = fileURLToPath(new URL('../src', import.meta.url));
 
   it('operator/src never writes markup from text (I8)', () => {
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    files.push('../index.html');
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
       expect(FORBIDDEN.test(readFileSync(join(src, f), 'utf8')), f).toBe(false);
     }
+  });
+});
+
+describe('commands', () => {
+  const FORM: Settings = { eventName: ' Hakaton 2026 ', prizes: 'Kodee', difficulty: 3, packId: 'kotlin', reviveEnabled: true, bankRequired: false };
+
+  it('the settings body has exactly the six settings', () => {
+    const body = settingsBody(FORM, 'id-1');
+    expect(Object.keys(body.settings)).toEqual(['eventName', 'prizes', 'difficulty', 'packId', 'reviveEnabled', 'bankRequired']);
+    expect(body.settings.eventName).toBe('Hakaton 2026');
+    expect(body.changeId).toBe('id-1');
+  });
+
+  it('checks the limits the server checks', () => {
+    expect(settingsProblem(FORM)).toBeNull();
+    expect(settingsProblem({ ...FORM, eventName: '  ' })).not.toBeNull();
+    expect(settingsProblem({ ...FORM, eventName: 'x'.repeat(61) })).not.toBeNull();
+    expect(settingsProblem({ ...FORM, prizes: 'x'.repeat(121) })).not.toBeNull();
+    expect(settingsProblem({ ...FORM, difficulty: 0 })).not.toBeNull();
+  });
+
+  it('UUID v4 from getRandomValues', () => {
+    expect(uuidV4()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it('the same command keeps its changeId until a final answer; a changed body gets a new one', () => {
+    let n = 0;
+    const p = new Pending(() => `id-${++n}`);
+    expect(p.idFor('/api/op/settings', { a: 1 })).toBe('id-1');
+    expect(p.idFor('/api/op/settings', { a: 1 })).toBe('id-1');
+    expect(p.idFor('/api/op/settings', { a: 2 })).toBe('id-2');
+    p.done();
+    expect(p.idFor('/api/op/settings', { a: 2 })).toBe('id-3');
+  });
+
+  it('a reset whose answer is lost is retried with the same changeId, and starts only one new event', async () => {
+    let n = 0;
+    const p = new Pending(() => `reset-${++n}`);
+    const sent: string[] = [];
+    let call = 0;
+    const flaky = async (_url: string, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)).changeId);
+      call++;
+      if (call === 1) return new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } });
+      if (call === 2) throw new TypeError('network');
+      return json({ changeId: sent[sent.length - 1], status: 'reset', epoch: 2 });
+    };
+    for (const expected of ['retry', 'retry', 'ok']) {
+      const r = await sendCommand(flaky, 'k', 'POST', '/api/op/reset', { changeId: p.idFor('/api/op/reset', {}) });
+      expect(r.kind).toBe(expected);
+    }
+    expect(new Set(sent)).toEqual(new Set(['reset-1']));
+  });
+
+  it('401 asks for the key; a 422 with our header is final', async () => {
+    expect((await sendCommand(async () => json({ error: 'unauthorized', message: '' }, 401), 'k', 'PUT', '/api/op/settings', {})).kind).toBe('unauthorized');
+    const r = await sendCommand(async () => json({ error: 'unknown_pack', message: 'x' }, 422), 'k', 'PUT', '/api/op/settings', {});
+    expect(r).toEqual({ kind: 'rejected', status: 422, error: 'unknown_pack', message: 'x' });
+  });
+
+  it('sends the key only in the Authorization header', async () => {
+    let url = '';
+    let auth: string | null = null;
+    await sendCommand(async (u, init) => {
+      url = u;
+      auth = new Headers(init?.headers).get('Authorization');
+      return json({});
+    }, 'secret-op-key', 'POST', '/api/op/reset', { changeId: 'x' });
+    expect(url).toBe('/api/op/reset');
+    expect(auth).toBe('Bearer secret-op-key');
   });
 });

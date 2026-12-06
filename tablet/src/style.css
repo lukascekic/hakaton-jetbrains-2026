@@ -141,7 +141,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* shown until the first click, at most 30 s */
 .s-hint {
-  position: absolute; left: 50%; bottom: 11cqmin; transform: translateX(-50%); z-index: 9;
+  position: absolute; left: 50%; top: 6cqmin; transform: translateX(-50%); z-index: 9;
   padding: 0.8cqmin 1.6cqmin; font-size: 2cqmin; color: var(--dim);
   background: var(--chrome); border: 1px solid var(--line-strong); border-radius: 0.8cqmin;
 }
