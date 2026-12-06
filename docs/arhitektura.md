@@ -1,6 +1,6 @@
 # Arhitektura
 
-**Stanje:** nacrt 5, 2026-12-06. Posle falsifier-a i tri kruga pregleda. Ugovor je u `docs/ugovor.md`.
+**Stanje:** nacrt 5, 2026-12-06, posle falsifier-a i tri kruga pregleda; od tada vlasnik je task 04, koji je promenio samo bazni image (odeljak 1). Ugovor je u `docs/ugovor.md`.
 
 Nivo dokaza uz svaku odluku: **A** ugovor ili standard · **H** odluka tima · **1** izvršena provera · **2** zvanična dokumentacija · **3** istraživanje · **4** nezavisna kritika drugog modela · **5** obrazloženje bez provere.
 
@@ -45,7 +45,7 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 ## 1. Stack
 
-**Odluka.** TypeScript svuda. Na serveru Node 24 u Docker kontejneru; lokalno radi i Node 22.13 ili noviji. Jedan repo sa npm radnim prostorima: `contract/`, `sim/`, `server/`, `client/`, `tablet/`, `operator/`, `tools/`.
+**Odluka.** TypeScript svuda. Na serveru Node 22.23.5 u Docker kontejneru (`node:22.23.5-alpine`), isti image kao kontejner za kopije iz taska 03, pa oba otvaraju tabelu događaja istim SQLite-om (task 04, po nalazu falsifier-a; ranije je ovde pisalo Node 24). Lokalno radi Node 22.13 ili noviji. Jedan repo sa npm radnim prostorima: `contract/`, `sim/`, `server/`, `client/`, `tablet/`, `operator/`, `tools/`.
 
 - Telefon: Vite, TypeScript, Canvas 2D, bez okvira za igru.
 - Server: Fastify. Ulaz se proverava po opisima poruka iz `contract/`, iz kojih nastaju i tipovi za telefon i server.

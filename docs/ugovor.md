@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 1** · nacrt 5, 2026-12-06 · posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 2** · 2026-12-06 · task 04 (tri izmene, dnevnik na dnu); pre toga nacrt 5, posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -18,7 +18,9 @@ Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. 
 
 **Adresa.** Sve je na istoj adresi kao igra, pod `/api`. Javnu adresu određuje podešavanje `PUBLIC_URL`. U primerima je `https://hakaton.autoservisx.rs`; pravu vrednost daje task 03, i to nikad nije goli domen.
 
-**Oblik.** Telo zahteva i odgovora je JSON u UTF-8, sa `Content-Type: application/json`. Jedini izuzetak je `GET /api/op/export` (odeljak 12). Svaki odgovor pod `/api` nosi zaglavlja `X-Sim-Version`, `X-Contract-Version` i `Cache-Control: no-store`.
+**Oblik.** Telo zahteva i odgovora je JSON u UTF-8, sa `Content-Type: application/json`. Jedini izuzetak je `GET /api/op/export` (odeljak 12). Svaki odgovor pod `/api` i na `/healthz` nosi zaglavlja `X-Sim-Version`, `X-Contract-Version` i `Cache-Control: no-store`. Primeri u ovom fajlu pokazuju verziju ugovora 1 gde je pisana; važi broj iz zaglavlja naslova, koji kod uzima iz `contract/` (`CONTRACT_VERSION`).
+
+**Stranice i statički fajlovi** (verzija 2). Stranice `/`, `/check`, `/tablet/` i `/operator/`, i `sw.js` kad ga bude, nose `Cache-Control: no-cache`, pa telefon posle objave nove verzije uvek dobije novu stranicu. Ostali fajlovi pod `/assets/` imaju otisak sadržaja u imenu i nose `Cache-Control: public, max-age=31536000, immutable`. Razlog: Cloudflare kešira `.js` (task 03).
 
 **Vreme.** Važi samo sat servera. Server nikad ne šalje trenutak, nego koliko sekundi je ostalo (polja koja se završavaju na `InSec`). `hour` je ceo broj: sekunde servera od 1970. podeljene sa 3600, naniže.
 
@@ -99,7 +101,7 @@ Telo je uvek ovog oblika:
 
 **Računa se samo odgovor našeg servera.** Odgovor koji nema zaglavlje `X-Contract-Version` dolazi od nekog između, na primer od stranice za prijavu na Wi-Fi. Telefon ga tretira kao grešku mreže, bez obzira na status.
 
-**Granice.** Telo do 128 KB za `/api/run` i `/api/revive/{reviveId}/ready`, do 2 KB za ostalo. `steps` najviše 36000. `inputs` najviše 6000 poteza; potez u JSON-u zauzima najviše 16 bajtova. Snimač poteza na telefonu završava rundu kad stigne do bilo koje od ove dve granice, pa svaka završena runda može da se pošalje. Nadimak ima 1 do 16 znakova: slova, cifre, razmak, `-` i `_`. Prikazuje se isključivo kao tekst (I8).
+**Granice.** Telo do 128 KB za `/api/run` i `/api/revive/{reviveId}/ready`, do 2 KB za ostalo. `steps` najviše 36000. `inputs` najviše 6000 poteza; potez u JSON-u zauzima najviše 16 bajtova. Snimač poteza na telefonu završava rundu kad stigne do bilo koje od ove dve granice, pa svaka završena runda može da se pošalje. **Snimač upisuje najviše jedan potez MOVE na šest koraka** (verzija 2): tako cela runda od 36000 koraka staje u 6000 poteza. Simulacija na telefonu dobija iste poteze koje snimač upiše, nikad položaj palca neposredno. Runda koja se završi na granici, a ne padom, ima `alive: true` i server je prima kao svaku drugu. Potezi POWER i CONTINUE dele isti budžet od 6000. Nadimak ima 1 do 16 znakova: slova, cifre, razmak, `-` i `_`. Prikazuje se isključivo kao tekst (I8).
 
 **Učestalost, po `playerId`:** runda jednom u 5 s · pokušaj upisa pet puta u minutu · položaj jednom u sekundi · otvaranje oživljavanja jednom u 10 s.
 
@@ -690,8 +692,10 @@ Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod, redosled, 
 **`GET /healthz`** ne traži ključ:
 
 ```json
-{ "ok": true, "simVersion": 1, "contractVersion": 1, "startedSecAgo": 512, "events": 2210 }
+{ "ok": true, "simVersion": 1, "contractVersion": 2, "commit": "3f8893d", "startedSecAgo": 512, "events": 2210 }
 ```
+
+`commit` (verzija 2) je doslovno vrednost promenljive `APP_VERSION`, koju image dobija pri gradnji (`--build-arg VERSION=`). Alat za objavu iz taska 03 prihvata novu verziju tek kad javna adresa vrati baš taj `commit`.
 
 **Probni režim.** Dve promenljive okruženja, obe samo za provere; u kontejneru na javnoj adresi nisu postavljene.
 
@@ -727,4 +731,5 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | 1, nacrt 2 | 2026-12-06 | Posle falsifier-a: sačuvan ishod se vraća pre provera po trenutnim pravilima · runda sa starom verzijom, od pre reseta ili zakasnela se potvrđuje · način provere se pamti uz rundu · 408 se ponavlja; računa se samo odgovor sa našim zaglavljem · jedan ključ po komandi na telefonu · 6000 poteza i 128 KB |
 | 1, nacrt 3 | 2026-12-06 | Posle prvog kruga pregleda: ključ radnje sadrži vrstu komande · promena nadimka ima `changeId`, a runde i položaji više ne menjaju nadimak · `restore`, `shapeOf`, `PackShape` i `View` u interfejsu simulacije · izvoz je NDJSON, sa primerom · pravila za tabelu sata, izjednačenje i rekord · tabela „šta server radi sa rundom"; `verify` ima i vrednost `none`; `why` ima `old_version` i `permit_invalid` · pristup se proverava pre sačuvanog ishoda · dozvola u stanju `ready` ne ističe · jedna runda donosi najviše jedan život · otvaranje oživljavanja nosi opis runde · sakrivanje po `playerId`; `GET /api/op/players` · poreklo svakog polja statistike · adresa u primerima nije goli domen; `Cache-Control: no-store` |
 | 1, nacrt 4 | 2026-12-06 | Posle drugog kruga pregleda: sadržaj događaja `config_issued`, `pack_seen` i `hour_final`, sa primerima u izvozu; vreme u primeru usklađeno sa satom · ocena runde je odvojena od mesta na tabeli · tabela je konačna 120 s posle kraja sata; dobitnik sata se bira samo među ponovljenim rundama i pamti se · `verify` uz `me` i u panelu; `hours` u stanju panela · vrsta poteza se tumači samo za rundu iste verzije · reset završava oživljavanja u stanjima `open` i `claimed` · identitet se pravi pod bravom · promene nadimka važe redom prijema |
+| 2 | 2026-12-06 | Task 04, Lukina odluka B (03:34): `/healthz` vraća `commit` · stranice nose `no-cache`, a fajlovi pod `/assets/` otisak u imenu · snimač upisuje najviše jedan MOVE na šest koraka; runda na granici ima `alive: true`. Uz to: zaglavlja i na `/healthz`; nadimak „slova" znači latinicu sa našim slovima i ćirilicu (`contract/`, `NICK_PATTERN`) |
 | 1, nacrt 5 | 2026-12-06 | Posle trećeg kruga pregleda: jedna granica sata za rundu, upis i dobitnika, sa strogim poređenjem; `hour_final` se upisuje pre prve radnje na granici ili posle nje · sakrivanje posle granice ne menja dobitnika · izjednačenje za `me` i `best` · telefon bez brave browsera se ne javlja kao regrut · rezervni režim je na spisku onoga što sme da se iseče |
