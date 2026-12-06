@@ -8,8 +8,8 @@ const CSS = `
 .kj.kj-rv { z-index: 10; }
 .kj-rv .kj-wrap { align-items: stretch; gap: 8px; }
 .kj-rv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.kj-rv-fell { margin: 0; font: 700 22px/1.2 var(--mono); color: var(--cmt); letter-spacing: -0.01em; }
-.kj-rv-fell b { font-weight: 700; background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kj-rv-fell { margin: 0; font: 700 21px/1.25 var(--mono); color: var(--cmt); letter-spacing: -0.01em; }
+.kj-rv-fell b { font-weight: 700; white-space: nowrap; background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .kj-rv-ask { margin: 0; font: 800 26px/1.15 var(--ui); color: var(--text); }
 .kj-rv-how { margin: 0; font-size: 15px; line-height: 1.35; color: var(--code); }
 .kj-rv-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
