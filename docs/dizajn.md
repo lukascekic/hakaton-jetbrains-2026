@@ -163,23 +163,27 @@ Pločica u varijanti B stoji ispod kapija, a ne iznad. Svet na ekranu klizi nani
 
 Stranica `design/proba.html` meri čitanje, a ne znanje Kotlina. Posle slike pita koji je problem bio, i gde je stajao imenovani čip.
 
-- Devet pokušaja po gledaocu, oko dva minuta: mirna slika 1 s, kapije u pokretu, pa kapije u pokretu sa tri kapije. U svakom bloku po jednom svaka varijanta.
-- U pokretu red kapija ulazi najvećom brzinom koju igra dozvoljava (170 px/s), a ekran se gasi sekundu posle ulaska. U igri je vremena više: 1,46 s na najmanjem ekranu, 2,1 s na 640 px.
-- Gledalac drži telefon jednom rukom i palcem prati krug. Stranica beleži koliko ga je pratio.
+- **Prvo vežba, koja se ne boduje:** tri rasporeda bez ograničenja vremena, pa jedan pokušaj na vreme. Igrač u igri zna gde da gleda; bez vežbe prva sekunda ode na traženje.
+- Zatim devet pokušaja po gledaocu, oko dva minuta: mirna slika, kapije u pokretu, pa kapije u pokretu sa tri kapije. U svakom bloku po jednom svaka varijanta.
+- **Trajanje se bira na početku:** 1,5 s (kasno u rundi; odatle se kreće), 1,0 s (najteži trenutak: najmanji ekran i najbrži tempo) ili 2,5 s (rano u rundi). U pokretu red kapija pređe put od vrha ekrana do Kodee-ja za tačno to vreme, pa je duže trajanje ujedno i sporiji tempo.
+- Po računu, red kapija je na najmanjem ekranu pri najbržem tempu vidljiv 1,46 s pre nego što stigne do Kodee-jevih nogu (2,1 s na 640 px). Za odluku ostaje manje, oko jedne sekunde, jer do kapije treba i stići.
+- Gledalac drži telefon jednom rukom i palcem vuče Kodee-ja levo-desno, kao u igri. Palac ne mora da gleda. Stranica beleži koliko je palac bio na ekranu.
 - Redosled varijanti se menja sa brojem gledaoca (1, 2, 3), i nijedan par se ne ponavlja istom gledaocu.
 - Parovi na stranici su probni. Prave parove piše task 08.
 
 **Kako se radi:** iz korena repoa pokreni `npx --yes http-server -p 8123 -c-1`, pa na telefonu otvori `http://<adresa laptopa>:8123/design/proba.html`. Telefon i laptop moraju biti na istoj mreži. Svako bira svoj broj gledaoca. Na kraju stranica daje tabelu; prepiši je ovde.
 
-**Prolaz:** varijanta prolazi ako dva od tri gledaoca imaju bar 5 od 6 tačnih odgovora za nju. Tri gledaoca razlikuju „ne čita se" od „čita se", a ne rangiraju dve dobre varijante; između onih koje prođu bira tim.
+**Prolaz:** varijanta prolazi ako na 1,5 s dva od tri gledaoca imaju bar 5 od 6 tačnih odgovora za nju. Ishod na 1,0 s se upisuje posebno; to je mera iz kriterijuma 4. Tri gledaoca razlikuju „ne čita se" od „čita se", a ne rangiraju dve dobre varijante; između onih koje prođu bira tim.
 
-**Ishod probe:** *(nije rađena)*
+**Prvi pokušaj, ne boduje se** (Luka, 2026-12-06 oko 01:50, prva verzija stranice): mirna slika na 1 s, bez vežbe i uz praćenje kruga palcem, bila je prebrza da se pročita. Stranica je posle toga promenjena: dodata je vežba, krug je izbačen, a trajanje se bira. Jedno zapažanje, nivo 5; kaže da hladno čitanje za jednu sekundu ne ide, a ne koja je varijanta bolja.
 
-| Gledalac | Piše Kotlin | U timu | A (od 6) | B (od 6) | C (od 6) | Palac na krugu |
-|---|---|---|---|---|---|---|
-| 1 | | | | | | |
-| 2 | | | | | | |
-| 3 | | | | | | |
+**Ishod probe:** *(nije rađena na novoj verziji)*
+
+| Gledalac | Trajanje | Piše Kotlin | U timu | A (od 6) | B (od 6) | C (od 6) | Palac na ekranu |
+|---|---|---|---|---|---|---|---|
+| 1 | 1,5 s | | | | | | |
+| 2 | 1,5 s | | | | | | |
+| 3 | 1,5 s | | | | | | |
 
 Tim zna parove, pa ova proba meri prepoznavanje. Prvo čitanje mere ljudi van tima; ta proba se ponavlja ujutru i upisuje ispod ove tabele.
 
