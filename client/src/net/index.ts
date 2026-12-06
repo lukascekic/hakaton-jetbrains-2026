@@ -368,11 +368,20 @@ export function submitRun(run: FinishedRun): RunState {
 
 /**
  * Task 06: report the height for the iPad tower every 2 s while a run lasts
- * (POST /api/pos, ugovor, section 5). Never retried, never stored. Task 04
- * does not send positions; task 06 fills in the body.
+ * (POST /api/pos, ugovor, section 5). Never retried, never stored. Calls
+ * more often than every 2 s are dropped here, so the game may call it every frame.
  */
-export function reportPosition(_height: number): void {
-  // Intentionally empty until task 06.
+let lastPositionAt = -Infinity;
+export function reportPosition(height: number): void {
+  const now = Date.now();
+  if (now - lastPositionAt < 2000) return;
+  lastPositionAt = now;
+  if (!me) return; // no identity yet: nothing to report
+  const saved = parse<RoundResponse>(get(K_ROUND));
+  if (!saved) return;
+  const body = { playerId: me.playerId, nick: me.nick, hour: saved.round.hour, height: Math.max(0, Math.floor(height)) };
+  // Fire and forget: a lost position is replaced by the next one in 2 s.
+  void call('POST', '/api/pos', body).catch(() => undefined);
 }
 
 /** Subscribes to state changes of every run this page sends. Returns an unsubscribe function. */
