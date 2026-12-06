@@ -13,7 +13,7 @@ Ovaj fajl je dovoljan da task 05 napravi igru, task 07 ekran štanda i panel ope
 
 Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako se razlikuju, važi fajl.
 
-**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (13 pravila u `check-tuning.mjs`, sva prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija nije izmerena: probu radi tim, na stranici `design/proba.html`. Šta od toga zavisi piše u odeljku 11.
+**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (16 provera u `check-tuning.mjs`, sve prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija nije izmerena: probu radi tim, na stranici `design/proba.html`. Šta od toga zavisi piše u odeljku 11.
 
 ---
 
