@@ -1,0 +1,186 @@
+/*
+ * Design tokens and shared parts for Kodee Jump.
+ * The look: the game is a Kotlin file open in a JetBrains IDE. Every screen is an IDE window
+ * and every game object is something an IDE already has (docs/dizajn.md, section 3).
+ * Single source for colors, type and base components of the sketches in design/.
+ * client/, tablet/ and operator/ copy these values; do not redefine them elsewhere.
+ * Meaning is never carried by color alone: every state also has a shape, a glyph or a word.
+ * The old look, used only by the reading-test page, lives in proba-tokens.css.
+ */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* IDE surfaces, dark editor theme */
+  --editor: #1e1f22;      /* editor and page background */
+  --chrome: #2b2d30;      /* top bar, status bar, tool-window headers */
+  --panel: #26282e;       /* tool-window body, caret row, inputs */
+  --line: #393b40;        /* hairlines */
+  --line-strong: #4a4d54; /* borders of popups, buttons, inputs */
+
+  /* text */
+  --text: #dfe1e5;
+  --code: #bcbec4;
+  --dim: #868a91;
+  --gutter-text: #5a5e66;
+
+  /* syntax */
+  --kw: #cf8e6d;
+  --str: #6aab73;
+  --num: #2aacb8;
+  --fn: #56a8f5;
+  --cmt: #7a7e85;
+  --todo: #a8c023;
+
+  /* meaning, always with a shape, a glyph or a word */
+  --error: #f75464;       /* bug, Problems panel, wrong gate  | cross, squiggle */
+  --ok: #5fad65;          /* right gate, saved, Run           | check, run triangle */
+  --warn: #f2c55c;        /* IDE bulb, record line, invented Air stair | bulb, "?" */
+  --select: #2e436e;      /* plain platforms, selected row */
+  --link: #3574f0;        /* active tab, default button */
+
+  /* brand */
+  --kotlin: #7f52ff;      /* Kodee, gates */
+  --jb-gradient: linear-gradient(45deg, #ff9419 0%, #ff021d 43%, #e600ff 99%);
+
+  /* type */
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ui: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+
+  /* phone sizes, in px of a 360-wide screen */
+  --chip-size: 26px;      /* text on a gate; 6 characters fit a 108 px pane */
+  --enemy-size: 22px;     /* problem name; 12 characters fit 158 px */
+  --body-size: 15px;      /* never below 13 px */
+  --tap-min: 56px;        /* smallest touch target */
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  /* JetBrains Mono joins "?.", "!!" and "=>" into ligatures. Chips must show the literal characters. */
+  font-variant-ligatures: none;
+  margin: 0;
+  background: var(--editor);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: var(--body-size);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono { font-family: var(--mono); }
+.dim { color: var(--dim); }
+.kw { color: var(--kw); } .str { color: var(--str); } .num { color: var(--num); }
+.fn { color: var(--fn); } .cmt { color: var(--cmt); } .todo { color: var(--todo); }
+
+/* A sketch at real size. */
+.screen { position: relative; overflow: hidden; background: var(--editor); }
+.screen.phone { width: 360px; height: 640px; }
+.screen.stand { width: 1024px; height: 768px; }
+
+/* IDE top bar: logo mark, file tab, tools, caret position. Phone height 44 px. */
+.top {
+  position: absolute; inset: 0 0 auto 0; height: 44px; z-index: 5;
+  display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  background: var(--chrome); border-bottom: 1px solid var(--line);
+}
+/* The whole logo file is loaded; the 26 px frame shows only its mark. */
+.jbmark { width: 26px; height: 26px; overflow: hidden; flex: none; }
+.jbmark img { height: 26px; display: block; }
+.tab {
+  align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 4px;
+  font-size: 13px; color: var(--text); border-bottom: 2px solid var(--link); margin-bottom: -1px;
+}
+.tab img { width: 14px; height: 14px; }
+.top .spacer { flex: 1; }
+.tool {
+  height: 26px; min-width: 26px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--line); border-radius: 6px; font: 700 13px/1 var(--mono); color: var(--dim);
+}
+.tool.on { color: var(--warn); border-color: var(--warn); }
+.tool svg { width: 14px; height: 14px; }
+.ln { font: 700 15px/1 var(--mono); color: var(--text); }
+.ln small { font-weight: 400; font-size: 13px; color: var(--dim); margin-right: 4px; }
+
+/* Editor gutter with line numbers: the height ruler. Decorative size, 10 px. */
+.gutter { position: absolute; left: 0; top: 44px; bottom: 0; width: 30px; border-right: 1px solid #2a2c30; }
+.gutter i { position: absolute; right: 6px; font: 400 10px/1 var(--mono); font-style: normal; color: var(--gutter-text); }
+
+/* Status bar at the bottom of a window. */
+.status {
+  position: absolute; inset: auto 0 0 0; min-height: 44px; padding: 0 12px;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--chrome); border-top: 1px solid var(--line); font-size: 13px; color: var(--dim);
+}
+/* The full JetBrains logo has black letters, so it always sits on a white plate. */
+.plate { padding: 5px 7px; border-radius: 5px; background: #fff; flex: none; }
+.plate img { height: 18px; display: block; }
+
+/* Buttons. Default is the IDE's secondary button. */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: var(--tap-min); padding: 0 18px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--chrome); color: var(--text);
+  font: 600 16px/1.15 var(--ui);
+}
+.btn.run { border-color: var(--ok); background: var(--ok); color: #10200f; font-weight: 800; font-size: 22px; letter-spacing: 0.04em; }
+.btn.primary { border-color: var(--link); background: var(--link); color: #fff; font-weight: 700; }
+.btn.danger { border-color: var(--error); background: transparent; color: var(--error); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--dim); text-decoration: underline; }
+.btn svg { width: 20px; height: 20px; flex: none; }
+
+/* Tool window: a titled panel, as Run, Problems or Project in the IDE. */
+.toolwin { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.toolwin > .bar {
+  display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px;
+  background: var(--chrome); border-bottom: 1px solid var(--line);
+  font: 600 13px/1 var(--ui); letter-spacing: 0.02em; color: var(--text);
+}
+.toolwin > .body { padding: 10px; }
+
+/* Inspection popup: the problem and its quick-fixes. */
+.popup {
+  padding: 9px 10px 10px; background: var(--chrome);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.bug {
+  width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center;
+  border-radius: 7px; background: #47262b; border: 1.5px solid var(--error); color: var(--error);
+}
+.bug svg { width: 20px; height: 20px; }
+.fix {
+  flex: 1; text-align: center; padding: 6px 0 5px; white-space: pre;
+  background: var(--editor); border: 1px solid var(--line-strong); border-radius: 5px;
+  font: 700 19px/1 var(--mono);
+}
+
+/* Gate chip. */
+.chip { font: 700 var(--chip-size)/1 var(--mono); color: #fff; white-space: pre; }
+
+/* Keycap: one symbol of the three-symbol booth code. */
+.key {
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-strong); border-bottom-width: 4px; border-radius: var(--radius);
+  background: var(--chrome); font-family: var(--mono); font-weight: 700; color: var(--text);
+}
+
+/* Small state label: glyph and words, never color alone. */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 3px;
+  border: 1px solid var(--line-strong); border-radius: 20px; font: 600 13px/1 var(--ui); color: var(--text);
+}
+.pill.off { border-style: dashed; color: var(--dim); }

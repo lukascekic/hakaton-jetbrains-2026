@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gate reading test</title>
+<link rel="stylesheet" href="proba-tokens.css">
+<style>
+  /* The stage is always 360 world px wide and is scaled to the device width. */
+  html, body { height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: absolute; left: 0; top: 0; width: 360px; transform-origin: 0 0; overflow: hidden; background: var(--bg); }
+  .layer { position: absolute; inset: 0; }
+
+  /* editor gutter: line numbers double as the height ruler */
+  .gutter { position: absolute; left: 0; top: 0; bottom: 0; width: 24px; background: var(--bg-2); border-right: 1px solid var(--line); }
+  .lineno { position: absolute; left: 0; width: 22px; text-align: right; font: 400 9px/1 var(--mono); color: #5d6378; }
+
+  .platform { position: absolute; height: 12px; border-radius: 6px; background: #3b4056; box-shadow: inset 0 2px 0 #565d7a; }
+
+  /* gate: taller than a platform, bordered, with a bright top edge and end notches */
+  .gate { position: absolute; height: 44px; border: 2px solid var(--accent); border-radius: 8px; background: #211c3b;
+          box-shadow: inset 0 4px 0 var(--accent); display: flex; align-items: center; justify-content: center; }
+  .gate::before, .gate::after { content: ""; position: absolute; top: -8px; width: 10px; height: 8px; background: var(--accent); }
+  .gate::before { left: 8px; border-radius: 3px 3px 0 0; }
+  .gate::after { right: 8px; border-radius: 3px 3px 0 0; }
+  .gate .chip { padding-top: 4px; }
+  .gate.right-picked { border-color: var(--good); box-shadow: inset 0 4px 0 var(--good); background: #12352a; }
+  .gate.wrong-picked { border-color: var(--bad); box-shadow: inset 0 4px 0 var(--bad); background: #3a1620; }
+  .gate .mark { position: absolute; right: 6px; top: -30px; font: 700 22px/1 var(--mono); }
+  .gate.right-picked .mark { color: var(--good); }
+  .gate.wrong-picked .mark { color: var(--bad); }
+
+  /* enemy: spiky badge with an icon; the label is mono bold */
+  .enemy { position: absolute; display: flex; align-items: center; gap: 8px; color: var(--bad); }
+  .enemy .badge { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
+                  background: #3a1620; border: 2px solid var(--bad);
+                  clip-path: polygon(50% 0, 62% 14%, 82% 8%, 84% 28%, 100% 38%, 88% 54%, 96% 74%, 76% 78%, 68% 98%, 50% 86%, 32% 98%, 24% 78%, 4% 74%, 12% 54%, 0 38%, 16% 28%, 18% 8%, 38% 14%); }
+  .enemy svg { width: 26px; height: 26px; }
+  .enemy .label { font: 700 var(--enemy-size)/1 var(--mono); color: var(--text); white-space: pre; }
+  .enemy.in-world.labelled { padding: 6px 12px 6px 6px; background: rgba(20, 21, 27, 0.92); border: 2px solid var(--bad); border-radius: 12px; }
+  .bracket { position: absolute; border: 2px solid var(--bad); border-top: none; border-radius: 0 0 10px 10px; opacity: 0.8; }
+
+  /* announcement banner, fixed to the screen under the HUD */
+  .banner { position: absolute; left: 20px; right: 20px; top: 46px; padding: 8px 12px; background: rgba(28, 30, 39, 0.96);
+            border: 2px solid var(--bad); border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .banner .enemy { position: static; }
+  .banner .preview { display: flex; gap: 8px; width: 100%; }
+  .banner .preview span { flex: 1; text-align: center; padding: 5px 0 3px; border: 2px solid var(--accent); border-radius: 6px;
+                          font: 700 20px/1 var(--mono); background: #211c3b; white-space: pre; }
+  .incoming { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); color: var(--bad); font: 700 16px/1 var(--mono); }
+
+  .fixed { position: absolute; left: 50%; transform: translateX(-50%); padding: 7px 12px 5px; border: 2px solid var(--good); border-radius: 10px;
+           background: #12352a; color: var(--good); font: 700 18px/1 var(--mono); white-space: pre; }
+  .answer { position: absolute; left: 50%; transform: translateX(-50%); padding: 7px 12px 5px; border: 2px dashed var(--text); border-radius: 10px;
+            background: rgba(20, 21, 27, 0.92); font: 700 20px/1 var(--mono); white-space: pre; }
+  .float { position: absolute; font: 700 16px/1 var(--mono); color: var(--good); }
+
+  .bulb { position: absolute; width: 30px; height: 38px; color: var(--bulb); }
+  .kodee { position: absolute; width: 40px; height: 44px; }
+  .streak { position: absolute; width: 4px; border-radius: 2px; background: linear-gradient(#0000, var(--good)); }
+
+  /* swarm: sawtooth edge and bug marks, never color alone */
+  .swarm { position: absolute; left: 0; right: 0; bottom: 0; background: #4a1522;
+           clip-path: polygon(0 12px, 5% 0, 10% 12px, 15% 0, 20% 12px, 25% 0, 30% 12px, 35% 0, 40% 12px, 45% 0, 50% 12px, 55% 0, 60% 12px, 65% 0, 70% 12px, 75% 0, 80% 12px, 85% 0, 90% 12px, 95% 0, 100% 12px, 100% 100%, 0 100%); }
+  .swarm i { position: absolute; width: 12px; height: 9px; border-radius: 50%; background: var(--bad); }
+  .swarm i::before, .swarm i::after { content: ""; position: absolute; top: 3px; width: 18px; height: 2px; left: -3px; background: var(--bad); }
+  .swarm i::after { top: 6px; }
+  .swarm-up { position: absolute; left: 0; right: 0; text-align: center; color: var(--bad); font: 700 14px/1 var(--mono); letter-spacing: 6px; }
+
+  .hud { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; justify-content: space-between;
+         padding: 0 10px 0 32px; background: rgba(20, 21, 27, 0.85); border-bottom: 1px solid var(--line); font: 700 var(--hud-size)/1 var(--mono); }
+  .hud .tags { display: flex; gap: 6px; }
+  .hud .tag { padding: 4px 6px 3px; border: 1.5px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--dim); }
+  .hud .tag.on { border-color: var(--bulb); color: var(--bulb); }
+  .airbtn { position: absolute; right: 12px; width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--air); background: #0f2c38;
+            color: var(--air); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 15px/1.1 var(--mono); }
+  .airbtn small { font-size: 16px; letter-spacing: 2px; }
+  .thumbzone { position: absolute; left: 24px; right: 0; bottom: 0; border-top: 1px dashed #3b4056; color: #7a8097;
+               font: 400 13px/1 var(--mono); display: flex; align-items: flex-end; padding: 0 0 64px 12px; }
+
+  .caption { position: absolute; left: 32px; right: 8px; bottom: 64px; padding: 10px 12px; background: rgba(35, 38, 50, 0.97);
+             border: 1px solid var(--dim); border-radius: 10px; font: 500 15px/1.35 var(--ui); }
+
+  /* test UI */
+  #ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 20px 24px;
+        background: var(--bg); overflow: auto; }
+  #ui h1 { font: 700 20px/1.2 var(--mono); margin: 0; }
+  #ui p { margin: 0; line-height: 1.35; }
+  #ui .row { display: flex; gap: 10px; }
+  #ui .row .btn { flex: 1; }
+  #ui .btn.sel { border-color: var(--good); }
+  #ui .btn.sel::after { content: " \2713"; color: var(--good); }
+  #ui textarea { width: 100%; height: 200px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                 font: 400 11px/1.3 var(--mono); padding: 8px; user-select: text; -webkit-user-select: text; }
+  #count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 96px/1 var(--mono); background: var(--bg); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scene" class="layer"></div>
+  <div id="count" class="hidden"></div>
+  <div id="ui" class="hidden"></div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Reading test for the gate display (task 02, acceptance criterion 4).
+// Three variants of showing the problem and the gates:
+//   A  banner   - the problem is announced in a banner at the top of the screen
+//   B  at-gate  - the problem hangs as a tag right under the gate row
+//   C  preview  - the banner shows the problem and a small copy of the chips
+// The page measures reading, not Kotlin knowledge: after the gates disappear it asks
+// what the problem was and where a named chip stood. The gates stay for 4 s by default
+// (as at the start of a round), for 6 s, or until the viewer lifts the thumb.
+//
+// URL parameters
+//   (none)                 run a test session
+//   shot=A|B|C             draw one still frame and nothing else (for screenshots)
+//     pair=0..8  gates=2|3  hint=1  state=hit|miss  hud=full  air=1
+//   auto=1                 self-test: run a session without touches and print results
+//     e=4000|6000|0        exposure in ms for the self-test; 0 means no limit
+//
+// The pairs below are test content only. Real pairs are the job of task 08.
+// ---------------------------------------------------------------------------
+
+const PAIRS = [
+  { icon: "ghost", label: "null",         right: "?.",     traps: ["!!", "=="],       fixed: "user?.name" },
+  { icon: "bomb",  label: "crash",        right: "?:",     traps: ["!!", "as"],       fixed: "name ?: \"guest\"" },
+  { icon: "clone", label: "copy-paste",   right: "data",   traps: ["class", "enum"],  fixed: "data class User(...)" },
+  { icon: "lock",  label: "mutation",     right: "val",    traps: ["var", "let"],     fixed: "val total = a + b" },
+  { icon: "maze",  label: "if-else maze", right: "when",   traps: ["if", "for"],      fixed: "when (x) { ... }" },
+  { icon: "mask",  label: "wrong type",   right: "as?",    traps: ["as", "is"],       fixed: "x as? String" },
+  { icon: "leak",  label: "file leak",    right: "use{}",  traps: ["open", "try"],    fixed: "file.use { ... }" },
+  { icon: "robot", label: "says done",    right: "Review", traps: ["Trust", "Merge"], fixed: "review the diff" },
+  { icon: "clock", label: "slow agent",   right: "Split",  traps: ["Wait", "Retry"],  fixed: "3 agents in parallel" },
+  // Index 9 is used only for practice and never scored.
+  { icon: "bomb",  label: "practice",     right: "yes",    traps: ["no", "hm"],       fixed: "" },
+];
+
+// 32x32 line icons. Shape carries the meaning; color only supports it.
+const ICONS = {
+  ghost: '<path d="M6 28V14a10 10 0 0 1 20 0v14l-4-4-3 4-3-4-3 4-3-4z"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><circle cx="20" cy="14" r="1.6" fill="currentColor"/>',
+  bomb: '<circle cx="14" cy="19" r="9"/><path d="M20 12l5-5M25 3v3M29 7h-3M28 4l-2 2"/>',
+  clone: '<rect x="4" y="11" width="16" height="16" rx="2"/><rect x="12" y="4" width="16" height="16" rx="2"/>',
+  lock: '<rect x="7" y="14" width="18" height="13" rx="2"/><path d="M11 14v-4a5 5 0 0 1 10 0v4"/>',
+  maze: '<path d="M4 4h24v24H4V10h18v12H10v-6h6"/>',
+  mask: '<path d="M4 8q12-5 24 0 0 14-12 20Q4 22 4 8z"/><path d="M9 14h5M18 14h5"/>',
+  leak: '<path d="M16 4s-9 11-9 16a9 9 0 0 0 18 0c0-5-9-16-9-16z"/>',
+  robot: '<rect x="6" y="10" width="20" height="16" rx="3"/><path d="M16 10V5"/><circle cx="16" cy="4" r="1.5"/><path d="M11 16v3M21 16v3M12 23h8"/>',
+  clock: '<circle cx="16" cy="16" r="12"/><path d="M16 9v7l5 3"/>',
+};
+const icon = (name) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+
+// Placeholder character. The official Kodee image replaces it; it is moved and tilted as a whole.
+const KODEE = '<svg viewBox="0 0 40 44"><rect x="3" y="4" width="34" height="32" rx="11" fill="#b9a7ff"/><circle cx="14" cy="18" r="4.5" fill="#fff"/><circle cx="26" cy="18" r="4.5" fill="#fff"/><circle cx="15" cy="19" r="2" fill="#14151b"/><circle cx="27" cy="19" r="2" fill="#14151b"/><rect x="8" y="36" width="9" height="6" rx="3" fill="#8b6cff"/><rect x="23" y="36" width="9" height="6" rx="3" fill="#8b6cff"/></svg>';
+const BULB = '<svg viewBox="0 0 30 38" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M15 3a10 10 0 0 0-6 18v4h12v-4a10 10 0 0 0-6-18z" fill="rgba(255,224,102,0.18)"/><path d="M10 30h10M12 35h6"/></svg>';
+
+// Numbers copied from design/tuning.json. Keep them equal.
+const T = { width: 360, anchorBelow: 240, hud: 40, margin: 8, two: { w: 164, gap: 16 }, three: { w: 108, gap: 10 }, gateH: 44, pace: 170 };
+
+const params = new URLSearchParams(location.search);
+const stage = document.getElementById("stage");
+const sceneEl = document.getElementById("scene");
+const ui = document.getElementById("ui");
+const countEl = document.getElementById("count");
+
+let viewH = 640;
+function fitStage() {
+  // Still frames are drawn 1:1 at the top-left corner: a headless browser window cannot be made 360 px wide.
+  const scale = params.has("shot") ? 1 : window.innerWidth / T.width;
+  viewH = params.has("shot") ? Number(params.get("h") || 640) : Math.min(760, Math.round(window.innerHeight / scale));
+  stage.style.height = viewH + "px";
+  stage.style.transform = `scale(${scale})`;
+}
+fitStage();
+window.addEventListener("resize", fitStage);
+
+const el = (cls, html = "", style = {}) => {
+  const node = document.createElement("div");
+  node.className = cls;
+  node.innerHTML = html;
+  Object.assign(node.style, style);
+  return node;
+};
+const px = (n) => Math.round(n) + "px";
+
+// Chips in screen order. `rightAt` is the index of the right chip.
+function chipsFor(pair, gates, rightAt) {
+  const traps = pair.traps.slice(0, gates - 1);
+  const chips = traps.slice();
+  chips.splice(rightAt, 0, pair.right);
+  return chips;
+}
+function gateBoxes(gates) {
+  const g = gates === 3 ? T.three : T.two;
+  return Array.from({ length: gates }, (_, i) => ({ x: T.margin + i * (g.w + g.gap), w: g.w }));
+}
+
+// Draw one frame. `rowY` is the screen y of the top of the gate row.
+function drawScene(o) {
+  const pair = PAIRS[o.pair];
+  const chips = chipsFor(pair, o.gates, o.rightAt);
+  const boxes = gateBoxes(o.gates);
+  const rowY = o.rowY;
+  sceneEl.innerHTML = "";
+  const add = (node) => sceneEl.appendChild(node);
+
+  // gutter with line numbers; line 0 is far below, so numbers scroll with the world
+  const gutter = el("gutter");
+  const baseLine = 400;
+  for (let y = ((rowY % 60) + 60) % 60 - 60; y < viewH; y += 60) {
+    const line = baseLine + Math.round((rowY - y) / 12);
+    gutter.appendChild(el("lineno", String(line), { top: px(y) }));
+  }
+  add(gutter);
+
+  // ordinary platforms around the row
+  for (const [dy, x, w] of [[96, 52, 64], [190, 236, 60], [284, 120, 64], [380, 250, 60], [-210, 228, 56], [-300, 70, 56], [-390, 180, 56]]) {
+    add(el("platform", "", { top: px(rowY + dy), left: px(x), width: px(w) }));
+  }
+
+  // gates
+  boxes.forEach((b, i) => {
+    const gate = el("gate", `<span class="chip">${chips[i]}</span>`, { top: px(rowY), left: px(b.x), width: px(b.w) });
+    if (o.state === "hit" && i === o.rightAt) { gate.classList.add("right-picked"); gate.insertAdjacentHTML("beforeend", '<span class="mark">✓</span>'); }
+    if (o.state === "miss" && i === o.pickedAt) { gate.classList.add("wrong-picked"); gate.insertAdjacentHTML("beforeend", '<span class="mark">✕</span>'); }
+    add(gate);
+  });
+  if (o.hint) {
+    const b = boxes[o.rightAt];
+    add(el("bulb", BULB, { top: px(rowY - 50), left: px(b.x + b.w / 2 - 15) }));
+  }
+
+  // the enemy in the world, and what the right or wrong pick turns it into
+  const enemyY = rowY - 118;
+  if (o.state === "hit") {
+    add(el("fixed", `✓ ${pair.fixed}`, { top: px(enemyY + 6) }));
+  } else {
+    add(el("enemy in-world", `<span class="badge">${icon(pair.icon)}</span>`, { top: px(enemyY), left: px(T.width / 2 - 22) }));
+  }
+  // Variant B: the problem hangs as a tag right under the gate row, on the path the eye
+  // takes from Kodee up to the gates. Things above the row scroll in later than the row,
+  // so a label above the gates would arrive after the answers.
+  if (o.variant === "B" && o.state !== "hit" && o.state !== "miss") {
+    const tag = el("enemy in-world labelled", `<span class="badge">${icon(pair.icon)}</span><span class="label">${pair.label}</span>`, { top: px(rowY + T.gateH + 16) });
+    add(tag);
+    tag.style.left = px((T.width - tag.offsetWidth) / 2);
+    add(el("bracket", "", { left: px(boxes[0].x + boxes[0].w / 2), right: px(T.width - boxes[boxes.length - 1].x - boxes[boxes.length - 1].w / 2), top: px(rowY + T.gateH + 4), height: px(12) }));
+  }
+  if (o.state === "miss") add(el("answer", `→ ${pair.right}`, { top: px(enemyY + 58) }));
+
+  // Kodee
+  const feetY = viewH - T.anchorBelow;
+  if (o.state === "hit") {
+    const kx = boxes[o.rightAt].x + boxes[o.rightAt].w / 2 - 20;
+    add(el("kodee", KODEE, { left: px(kx), top: px(rowY - 250), transform: "scaleY(1.12) scaleX(0.92)" }));
+    for (const dx of [8, 18, 28]) add(el("streak", "", { left: px(kx + dx), top: px(rowY - 200), height: px(150) }));
+    add(el("float", "+36 lines", { left: px(kx + 50), top: px(rowY - 236) }));
+  } else {
+    const kx = o.state === "miss" ? boxes[o.pickedAt].x + boxes[o.pickedAt].w / 2 - 20 : (o.kodeeX ?? 150);
+    const ky = o.state === "miss" ? rowY - 44 : feetY - 44 - (o.bounce ?? 30);
+    add(el("kodee", KODEE, { left: px(kx), top: px(ky), transform: o.state === "miss" ? "rotate(-8deg)" : "" }));
+  }
+
+  // swarm
+  const swarmH = o.state === "miss" ? 150 : (o.swarm ?? 46);
+  const swarm = el("swarm", "", { height: px(swarmH) });
+  swarm.innerHTML = Array.from({ length: 16 }, (_, i) => `<i style="left:${14 + ((i * 53) % 320)}px;top:${18 + ((i * 29) % Math.max(10, swarmH - 30))}px"></i>`).join("");
+  add(swarm);
+  if (o.state === "miss") add(el("swarm-up", "▲ ▲ ▲", { bottom: px(swarmH + 6) }));
+
+  // screen-fixed parts
+  if (o.hud === "full") {
+    add(el("thumbzone", "drag here to steer", { height: px(Math.round(viewH / 2) - 40) }));
+    if (o.air) add(el("airbtn", "<small>●●●</small>AIR", { bottom: px(swarmH + 22) }));
+  }
+  if (o.showAnnounce && o.state !== "hit" && o.state !== "miss") {
+    if (o.variant === "A") add(el("banner", `<div class="enemy"><span class="badge">${icon(pair.icon)}</span><span class="label">${pair.label}</span></div>`));
+    if (o.variant === "C") add(el("banner", `<div class="enemy"><span class="badge">${icon(pair.icon)}</span><span class="label">${pair.label}</span></div><div class="preview">${chips.map((c) => `<span>${c}</span>`).join("")}</div>`));
+    if (o.variant === "B" && rowY < 60) add(el("incoming", "▲ ▲ ▲"));
+  }
+  const tags = o.hud === "full" ? `<span class="tags"><span class="tag${o.hint ? " on" : ""}">IDE</span><span class="tag">AIR ${o.air ? "✓" : "2/4"}</span></span>` : "";
+  add(el("hud", `<span>line ${o.line ?? 412}</span>${tags}`));
+  if (o.caption) add(el("caption", o.caption));
+}
+
+// ----------------------------- still frames --------------------------------
+if (params.has("shot")) {
+  const gates = Number(params.get("gates") || 2);
+  const state = params.get("state") || "";
+  document.fonts.ready.then(() => drawScene({
+    variant: params.get("shot"), pair: Number(params.get("pair") || 0), gates, rightAt: Number(params.get("at") || 0),
+    pickedAt: Number(params.get("picked") || 1), rowY: Number(params.get("row") || 270), showAnnounce: true,
+    hint: params.get("hint") === "1", state, hud: params.get("hud") || "", air: params.get("air") === "1",
+    bounce: 0, kodeeX: Number(params.get("kx") || 44), caption: params.get("cap") || "",
+  }));
+} else {
+  runSession();
+}
+
+// ------------------------------- session -----------------------------------
+function runSession() {
+  const auto = params.get("auto") === "1";
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const session = { viewer: 1, knowsKotlin: null, onTeam: null, exposure: 4000, trials: [] };
+
+  // Thumb control as in the game: the character follows the sideways movement of the thumb,
+  // not its position. The viewer never has to look at the thumb, so the eyes stay on the gates.
+  const thumb = { down: false, lastX: 0, target: 70 };
+  const worldX = (e) => e.clientX / (window.innerWidth / T.width);
+  stage.addEventListener("pointerdown", (e) => { thumb.down = true; thumb.lastX = worldX(e); });
+  stage.addEventListener("pointermove", (e) => {
+    if (!thumb.down) return;
+    const x = worldX(e);
+    thumb.target = Math.max(46, Math.min(340, thumb.target + (x - thumb.lastX) * 1.5));
+    thumb.lastX = x;
+  });
+  stage.addEventListener("pointerup", () => { thumb.down = false; });
+  stage.addEventListener("pointercancel", () => { thumb.down = false; });
+  // A tap on the scene. The short delay ignores the release of the tap that opened the scene.
+  const waitTap = () => auto ? Promise.resolve() : new Promise((r) => setTimeout(() => stage.addEventListener("pointerup", r, { once: true }), 400));
+
+  function show(html) { ui.innerHTML = html; ui.classList.remove("hidden"); }
+  function hide() { ui.classList.add("hidden"); }
+  function ask(html, values) {
+    show(html);
+    if (auto) return Promise.resolve(values.auto);
+    return new Promise((resolve) => {
+      ui.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("pointerup", () => resolve(b.dataset.v), { once: true }));
+    });
+  }
+
+  // 9 trials per viewer: still x 3 variants, moving x 3, moving with three gates x 3.
+  // Variant order rotates with the viewer number; no pair is shown twice to one viewer.
+  function plan(viewer) {
+    const order = ["ABC", "BCA", "CAB"][(viewer - 1) % 3].split("");
+    const pairOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (i + 3 * (viewer - 1)) % 9);
+    const blocks = [{ mode: "still", gates: 2 }, { mode: "moving", gates: 2 }, { mode: "moving", gates: 3 }];
+    const trials = [];
+    blocks.forEach((block, b) => order.forEach((variant, v) => {
+      const n = b * 3 + v;
+      // Three-gate rows use the pairs with two short traps; Air pairs land in the last block for two of three viewers.
+      trials.push({ ...block, variant, pair: pairOrder[n], rightAt: (n * 2 + viewer) % block.gates });
+    }));
+    return trials;
+  }
+
+  async function countdown() {
+    countEl.classList.remove("hidden");
+    for (const n of ["3", "2", "1"]) { countEl.textContent = n; await wait(auto ? 20 : 600); }
+    countEl.classList.add("hidden");
+  }
+
+  // How far the gate row travels on this screen: from just under the HUD to just above
+  // the character's head. On a short screen that is a short way, as in the game.
+  const travel = () => Math.max(80, Math.min(220, viewH - T.anchorBelow - 44 - 30 - T.gateH - 12 - T.hud));
+
+  // Show the stimulus. `session.exposure` is the time in ms, or 0 for no limit.
+  // Still: one frame. Moving: the announcement comes first, then the row scrolls in and
+  // covers its whole way in the exposure time, so a longer exposure is also a slower pace.
+  // Without a limit the row scrolls in over 3 s and stays, and the viewer ends the trial
+  // by lifting the thumb; the page records how long the gates were looked at.
+  function stimulus(trial) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const enterAt = trial.mode === "moving" ? 1400 : 0;
+      const limit = session.exposure;
+      const scrollMs = limit || 3000;
+      const way = travel();
+      thumb.target = 70;
+      let frames = 0, down = 0, raf = 0, done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        stage.removeEventListener("pointerup", onLift);
+        sceneEl.innerHTML = "";
+        resolve({ shownMs: Math.max(0, Math.round(performance.now() - start) - enterAt), thumbDown: frames ? Math.round((100 * down) / frames) : 0 });
+      };
+      // A lift counts only once the gates are on screen.
+      const onLift = () => { if (performance.now() - start > enterAt + 300) finish(); };
+      const tick = () => {
+        if (done) return;
+        const t = performance.now() - start;
+        const rowY = trial.mode === "moving" ? T.hud + Math.min(1, (t - enterAt) / scrollMs) * way : T.hud + way * 0.75;
+        frames++; if (thumb.down) down++;
+        drawScene({ ...trial, rowY, showAnnounce: true, bounce: 10 + 20 * Math.abs(Math.sin(t / 260)), kodeeX: thumb.target - 20 });
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+      if (limit) setTimeout(finish, enterAt + limit);
+      else if (auto) setTimeout(finish, enterAt + 2000);
+      else stage.addEventListener("pointerup", onLift);
+    });
+  }
+
+  // Practice, never scored: the three layouts without a time limit, then one timed try.
+  // In the game a player knows where to look; without practice the first second goes on finding the layout.
+  async function practice(order) {
+    await ask(`<h1>Practice first</h1><p>Three layouts, no time limit. Look where the problem is and where the gates are, then tap the screen.</p><div class="btn primary" data-v="go">SHOW ME</div>`, { auto: "go" });
+    hide();
+    const where = { A: "the problem is in the banner at the top.", B: "the problem hangs right under the gates.", C: "the banner shows the problem and a small copy of the gates." };
+    for (const variant of order) {
+      drawScene({ variant, pair: 9, gates: 2, rightAt: 0, rowY: T.hud + travel() * 0.75, showAnnounce: true, bounce: 0, kodeeX: 46,
+                  caption: `Layout ${variant}: ${where[variant]} <span class="dim">Tap to continue.</span>` });
+      await waitTap();
+    }
+    sceneEl.innerHTML = "";
+    await runTrial({ mode: "moving", gates: 2, variant: order[0], pair: 9, rightAt: 1, practice: true }, 0, 0);
+    await ask(`<h1>That one did not count.</h1><p>Now nine short trials, about two minutes.</p><div class="btn primary" data-v="go">START</div>`, { auto: "go" });
+  }
+
+  async function runTrial(trial, index, count) {
+    const pair = PAIRS[trial.pair];
+    const seconds = (session.exposure / 1000).toFixed(0);
+    const timing = !session.exposure ? "No time limit. Lift your thumb when you have read the problem and the gates."
+      : trial.mode === "still" ? `A still picture for ${seconds} s.` : `The gates scroll in. ${seconds} s to read them.`;
+    await ask(`<h1>${trial.practice ? "Practice with the timing" : `Trial ${index + 1} of ${count}`}</h1><p>Hold the phone in one hand, thumb on the lower half of the screen. Drag sideways to move the character, as in the game.</p><p>${timing}</p><div class="btn primary" data-v="go">READY</div>`, { auto: "go" });
+    hide();
+    await countdown();
+    const seen = await stimulus(trial);
+
+    // Question 1: which problem. Three distractors, fixed by the trial so every viewer gets the same set.
+    const options = [trial.pair, (trial.pair + 2) % 9, (trial.pair + 4) % 9, (trial.pair + 7) % 9].sort((a, b) => ((a * 7 + index) % 9) - ((b * 7 + index) % 9));
+    const q1 = await ask(`<h1>What was the problem?</h1>${options.map((p) => `<div class="btn mono" data-v="${p}">${PAIRS[p].label}</div>`).join("")}<div class="btn" data-v="-1">Did not see</div>`, { auto: String(trial.pair) });
+
+    // Question 2: where a named chip stood. This is reading, not Kotlin knowledge.
+    const names = trial.gates === 3 ? ["LEFT", "MIDDLE", "RIGHT"] : ["LEFT", "RIGHT"];
+    const q2 = await ask(`<h1>Where was <span class="mono" style="color:var(--accent)">${pair.right}</span> ?</h1><div class="row">${names.map((n, i) => `<div class="btn" data-v="${i}">${n}</div>`).join("")}</div><div class="btn" data-v="-1">Did not see</div>`, { auto: String(trial.rightAt) });
+
+    if (trial.practice) return;
+    session.trials.push({ ...trial, label: pair.label, chip: pair.right, problemOk: Number(q1) === trial.pair, placeOk: Number(q2) === trial.rightAt, ...seen });
+  }
+
+  function report() {
+    const rows = [];
+    for (const variant of ["A", "B", "C"]) {
+      for (const [mode, gates] of [["still", 2], ["moving", 2], ["moving", 3]]) {
+        const t = session.trials.find((x) => x.variant === variant && x.mode === mode && x.gates === gates);
+        if (t) rows.push(`| ${session.viewer} | ${variant} | ${mode} | ${gates} | ${t.label} / ${t.chip} | ${t.problemOk ? "yes" : "no"} | ${t.placeOk ? "yes" : "no"} | ${t.thumbDown}% | ${t.shownMs} |`);
+      }
+    }
+    const score = (v) => session.trials.filter((x) => x.variant === v).reduce((s, x) => s + (x.problemOk ? 1 : 0) + (x.placeOk ? 1 : 0), 0);
+    // Middle value of the three viewing times of a variant. It differs between variants only without a limit.
+    const looked = (v) => session.trials.filter((x) => x.variant === v).map((x) => x.shownMs).sort((a, b) => a - b)[1];
+    const head = `viewer ${session.viewer} · exposure ${session.exposure ? session.exposure + " ms" : "no limit"} · knows Kotlin: ${session.knowsKotlin} · on the team: ${session.onTeam} · view ${T.width}x${viewH}\nscore of 6 per variant: A ${score("A")} · B ${score("B")} · C ${score("C")}\nmedian time looking at the gates, ms: A ${looked("A")} · B ${looked("B")} · C ${looked("C")}\n\n| viewer | variant | mode | gates | pair | problem | place | thumb down | gates shown ms |\n|---|---|---|---|---|---|---|---|---|\n`;
+    return head + rows.join("\n");
+  }
+
+  (async () => {
+    await document.fonts.ready;
+    const v = await ask(`<h1>Gate reading test</h1><p>A short practice, then nine trials. You see a problem and two or three gates for a moment, then answer two questions.</p><p class="dim">Which viewer are you?</p><div class="row"><div class="btn" data-v="1">1</div><div class="btn" data-v="2">2</div><div class="btn" data-v="3">3</div></div><div class="row"><div class="btn" data-v="4">4</div><div class="btn" data-v="5">5</div><div class="btn" data-v="6">6</div></div>`, { auto: params.get("viewer") || "1" });
+    session.viewer = Number(v);
+    session.knowsKotlin = await ask(`<h1>Do you write Kotlin?</h1><div class="row"><div class="btn" data-v="yes">YES</div><div class="btn" data-v="no">NO</div></div>`, { auto: "yes" });
+    session.onTeam = await ask(`<h1>Are you on the team that builds this game?</h1><div class="row"><div class="btn" data-v="yes">YES</div><div class="btn" data-v="no">NO</div></div>`, { auto: "yes" });
+    session.exposure = Number(await ask(`<h1>How long are the gates shown?</h1><p class="dim">Start with 4 s. "No limit" also measures how long you needed.</p><div class="btn" data-v="4000">4 s · as at the start of a round</div><div class="btn" data-v="6000">6 s</div><div class="btn" data-v="0">No limit · lift your thumb when you have read it</div>`, { auto: params.get("e") || "4000" }));
+    const trials = plan(session.viewer);
+    await practice(["ABC", "BCA", "CAB"][(session.viewer - 1) % 3].split(""));
+    for (let i = 0; i < trials.length; i++) await runTrial(trials[i], i, trials.length);
+    const text = report();
+    try { localStorage.setItem("proba.viewer." + session.viewer, text); } catch (e) { /* storage may be blocked; the text is on screen */ }
+    show(`<h1>Done. Thank you.</h1><p>Copy this into docs/dizajn.md, section 2, "Ishod probe".</p><textarea id="out" readonly></textarea><div class="btn primary" data-v="again">NEXT VIEWER</div>`);
+    document.getElementById("out").textContent = text;
+    ui.querySelector("[data-v]").addEventListener("pointerup", () => location.reload());
+  })();
+}
+</script>
+</body>
+</html>
