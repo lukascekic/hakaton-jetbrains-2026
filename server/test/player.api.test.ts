@@ -139,7 +139,12 @@ describe('service worker', () => {
     expect(src).not.toMatch(/\/api/);
 
     const m = makeApp({ APP_VERSION: 'v-test' });
-    const res = await m.app.fastify.inject({ method: 'GET', url: '/sw.js' });
+    for (const url of ['/sw', '/sw.js']) {
+      const r = await m.app.fastify.inject({ method: 'GET', url });
+      expect(r.statusCode, url).toBe(200);
+      expect(r.headers['cache-control'], url).toBe('no-cache');
+    }
+    const res = await m.app.fastify.inject({ method: 'GET', url: '/sw' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/javascript');
     expect(res.headers['cache-control']).toBe('no-cache');

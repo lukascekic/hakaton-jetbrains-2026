@@ -53,8 +53,16 @@ self.addEventListener('fetch', (event) => {
 `;
 }
 
+/**
+ * Served at /sw, without an extension: Cloudflare treats a .js path as a
+ * static file and gives browsers max-age=14400 whatever the server says
+ * (measured on the public address, 07:19). /sw passes like a page, with
+ * no-cache. /sw.js stays for a phone that registered it before.
+ */
 export function serviceWorkerRoutes(fastify: FastifyInstance, ctx: Ctx, pages: ReadonlyMap<string, StaticFile>): void {
   const source = serviceWorkerSource(ctx.env.appVersion, pages);
-  fastify.get('/sw.js', async (_req, reply) =>
-    reply.type('text/javascript; charset=utf-8').header('Cache-Control', CACHE_PAGE).header('Service-Worker-Allowed', '/').send(source));
+  const send = async (_req: unknown, reply: import('fastify').FastifyReply) =>
+    reply.type('text/javascript; charset=utf-8').header('Cache-Control', CACHE_PAGE).header('Service-Worker-Allowed', '/').send(source);
+  fastify.get('/sw', send);
+  fastify.get('/sw.js', send);
 }

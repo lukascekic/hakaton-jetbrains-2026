@@ -342,7 +342,8 @@ let swAsked = false;
 function registerServiceWorker(): void {
   if (swAsked || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   swAsked = true;
-  void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+  // /sw, not /sw.js: Cloudflare would give a .js path four hours in the browser cache.
+  void navigator.serviceWorker.register('/sw', { scope: '/' }).catch(() => undefined);
 }
 
 /** The round to play next. Throws only when there is neither a server nor a saved round. */
