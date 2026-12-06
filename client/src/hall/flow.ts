@@ -92,13 +92,25 @@ export async function reviveFlow(fall: Fall, me: { playerId: string; nick: strin
   }
 
   // 2. Wait for the recruit, reading every 2 s.
+  let reopened = false;
   for (;;) {
     if (gaveUp) return end('gave_up', 'Round finished.');
     let status: ReviveStatus | null = null;
     try {
       const r = await deps.call('GET', `/api/revive/${reviveId}`);
       if (r.status === 200) status = r.json as ReviveStatus;
-      else if (r.status === 404) return end('refused', 'The revive is gone.');
+      else if (r.status === 404 && resume && !reopened) {
+        // The page was refreshed after the call was saved but before the server had it
+        // (review 06, finding A4): send the same open command once, with the same id.
+        reopened = true;
+        const body = { reviveId, playerId: me.playerId, nick: me.nick, runId: fall.runId, round: fall.round, atStep: fall.fellAtStep, height: fall.height };
+        const o = await deps.call('POST', '/api/revive', body);
+        if (o.status !== 200) {
+          const code = (o.json as { error?: string } | null)?.error ?? '';
+          return end('refused', TEXT[code] ?? 'The revive could not start.');
+        }
+        continue;
+      } else if (r.status === 404) return end('refused', 'The revive is gone.');
     } catch {
       // a lost read changes nothing; read again
     }

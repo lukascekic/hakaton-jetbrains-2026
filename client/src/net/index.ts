@@ -139,16 +139,35 @@ function readOrMakePlayer(): string {
   return again !== null && UUID_RE.test(again) ? again : made;
 }
 
+/** True only when this page read or made game.player under a lock the browser granted, and keeps it (task 06, review A6). */
+let lockedIdentity = false;
+
 async function playerUnderLock(): Promise<string> {
   const locks = typeof navigator !== 'undefined' ? (navigator as Navigator).locks : undefined;
   if (locks && typeof locks.request === 'function') {
     try {
-      return await locks.request('game.player', async () => readOrMakePlayer());
+      let granted = false;
+      const id = await locks.request('game.player', async () => {
+        granted = true;
+        return readOrMakePlayer();
+      });
+      // Under a lock but without storage, two tabs could still hold two ids in memory.
+      lockedIdentity = granted && storageWorks(id);
+      return id;
     } catch {
       // the lock failed; same as no lock
     }
   }
   return readOrMakePlayer();
+}
+
+/**
+ * Task 06: may this phone answer a revive call? Only an identity made under a
+ * granted browser lock and kept in storage counts (ugovor, sections 6 and 11).
+ * Call after initNet.
+ */
+export function identityLocked(): boolean {
+  return lockedIdentity;
 }
 
 function storageWorks(playerId: string): boolean {
@@ -385,6 +404,12 @@ export function submitRun(run: FinishedRun): RunState {
     ...(run.permit ? { permit: { kind: run.permit.kind, id: run.permit.id } } : {}),
   };
   const key = K_RUN + runId;
+  // The first body kept under a runId stands (task 06, review A1): a frozen run
+  // resumed after a refresh must not replace the run that is already waiting.
+  if (get(key) !== null) {
+    void send(key);
+    return { kind: 'saved', runId };
+  }
   // Kept before the first send (ugovor, section 11).
   const kept = put(key, JSON.stringify({ path: '/api/run', body }));
   void send(key);

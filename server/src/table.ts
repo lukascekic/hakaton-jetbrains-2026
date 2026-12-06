@@ -68,6 +68,19 @@ export function closeHours(ctx: Ctx, ts: number = ctx.now()): void {
   }
 }
 
+/**
+ * The first run of an hour can itself arrive at or after that hour's boundary.
+ * closeHours does not see that hour yet (it has no run), so the run handler
+ * calls this right before it records such a run: the hour gets its
+ * hour_final (no winner: a late run never counts) before any action stamped at
+ * or after its boundary (ugovor, section 12; review 06, finding A3). Only for
+ * a run about to be accepted, so a refused one leaves no trace.
+ */
+export function closeHourOf(ctx: Ctx, ts: number, epoch: number, hour: number): void {
+  if (ts < hourBoundary(hour) || ctx.state.finals.has(hourKey(epoch, hour))) return;
+  ctx.record({ ts, type: 'hour_final', key: null, epoch, body: { hour, winner: winnerOf(ctx.state, epoch, hour) }, outcome: null });
+}
+
 const hh = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Belgrade', hour: '2-digit', hourCycle: 'h23' });
 
 /** "HH:00–HH:00" in Europe/Belgrade. */

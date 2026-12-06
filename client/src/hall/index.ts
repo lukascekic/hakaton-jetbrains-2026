@@ -8,7 +8,7 @@
 import { HEADER_CONTRACT_VERSION, REQUEST_TIMEOUT_MS, type Pack, type RoundConfig, type RoundDescriptor } from '@hakaton/contract';
 import type { Input } from '@hakaton/sim';
 import qrcode from 'qrcode-generator';
-import { initNet, onRunState } from '../net';
+import { identityLocked, initNet, onRunState } from '../net';
 import { enterCode, type BoothResult } from './booth';
 import { claimMission, reviveIdFrom, reviveFlow, type Deps, type Fall, type FallResult, type FallView, type Mission, type Reply } from './flow';
 import { newestFrozen, removeFrozen, type FrozenRun, type KeyValue } from './frozen';
@@ -55,6 +55,22 @@ function storage(): KeyValue {
   }
 }
 const store = storage();
+
+/**
+ * The newest frozen run whose run has not been finished yet. A run that is
+ * already kept for sending (game.cmd.run:{runId}) is over: its frozen record is
+ * dropped, so a refresh never offers it again (review 06, finding A1).
+ */
+function liveFrozen(): FrozenRun | null {
+  for (;;) {
+    const f = newestFrozen(store, Date.now());
+    if (!f) return null;
+    let sent = false;
+    try { sent = store.getItem(`game.cmd.run:${f.runId}`) !== null; } catch { sent = false; }
+    if (!sent) return f;
+    removeFrozen(store, f.runId);
+  }
+}
 
 // A frozen run is kept until its run is answered for good.
 onRunState((s) => {
@@ -172,7 +188,7 @@ function depsFor(host: HTMLElement): Deps {
  */
 export async function onFall(fall: Fall, host: HTMLElement): Promise<FallResult> {
   if (!fall.config.reviveEnabled) return { kind: 'end' };
-  const resume = newestFrozen(store, Date.now());
+  const resume = liveFrozen();
   const again = resume && resume.runId === fall.runId ? resume : undefined;
   if (!again) {
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
@@ -199,7 +215,7 @@ export async function onFall(fall: Fall, host: HTMLElement): Promise<FallResult>
  * cannot be restored and the game drops it with dropFrozen.
  */
 export function frozenRun(): (Fall & { reviveId: string; pack: Pack | null }) | null {
-  const f = newestFrozen(store, Date.now());
+  const f = liveFrozen();
   if (!f) return null;
   let pack: Pack | null = null;
   try {
@@ -227,8 +243,8 @@ export async function recruitMission(): Promise<Mission | null> {
   if (!reviveId) return null;
   try { history.replaceState(null, '', location.pathname); } catch { /* keep the address */ }
   const me = await initNet();
-  const locked = typeof navigator !== 'undefined' && typeof (navigator as Navigator & { locks?: { request?: unknown } }).locks?.request === 'function';
-  return claimMission(reviveId, { playerId: me.playerId, nick: me.nick, locked }, { call });
+  // Only an identity made under a granted lock and kept in storage may answer (review 06, finding A6).
+  return claimMission(reviveId, { playerId: me.playerId, nick: me.nick, locked: identityLocked() }, { call });
 }
 
 /**

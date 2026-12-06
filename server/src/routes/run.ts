@@ -11,7 +11,7 @@ import { revivePermitValid } from '../hall/revive';
 import { roundSigOk } from '../sign';
 import { hourBoundary } from '../state';
 import { inputsKnown } from '../inputs';
-import { closeHours } from '../table';
+import { closeHourOf, closeHours } from '../table';
 
 /** One run per player every 5 s (ugovor, section 1). */
 export const RUN_EVERY_MS = 5000;
@@ -97,6 +97,7 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     };
 
     // 6. One event, then the reply.
+    closeHourOf(ctx, ts, r.epoch, r.hour);
     ctx.record({ ts, type: 'run_accepted', key, epoch: r.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });

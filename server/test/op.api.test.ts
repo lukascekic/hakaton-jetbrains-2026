@@ -343,3 +343,55 @@ describe('GET /api/table', () => {
     expect((await m.app.fastify.inject({ method: 'GET', url: '/api/table?hour=-1' })).statusCode).toBe(400);
   });
 });
+
+describe('hour boundary, first run of the hour (review 06, finding A3)', () => {
+  it('writes hour_final before the first run of an hour when that run arrives at the boundary, once, also after a restart', async () => {
+    const m = makeApp();
+    const playerId = randomUUID();
+    // The round is issued inside the hour, and no run of this hour exists yet.
+    const r = (await m.app.fastify.inject({ method: 'GET', url: `/api/round?player=${playerId}` })).json() as RoundResponse;
+    const shape = shapeOf(m.app.packs.get('kotlin')!.json);
+    const ref = { seed: r.round.seed, simVersion: r.round.simVersion };
+    const { inputs, steps } = botRun(ref, shape, r.config.sim, 1200);
+    const end = replay(ref, shape, r.config.sim, inputs, steps, false);
+    const body = { runId: randomUUID(), playerId, nick: 'Kasni', round: r.round, steps, inputs: inputs.map((x) => [x[0], x[1], x[2]]), claim: { height: end.height, hash: end.hash } };
+    m.clock.t = (HOUR + 1) * 3_600_000 + 120_000;
+    const res = await m.app.fastify.inject({ method: 'POST', url: '/api/run', headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
+    expect(res.json()).toMatchObject({ why: 'late', onTable: false });
+    const order = m.store.readAll().filter((e) => e.type === 'hour_final' || e.type === 'run_accepted').map((e) => e.type);
+    expect(order).toEqual(['hour_final', 'run_accepted']);
+    expect((m.store.readAll().find((e) => e.type === 'hour_final')!.body as { winner: unknown }).winner).toBeNull();
+    m.store.close();
+    const m2 = makeApp(m.dir, m.clock);
+    await m2.app.fastify.inject({ method: 'GET', url: '/api/table' });
+    expect(m2.store.readAll().filter((e) => e.type === 'hour_final')).toHaveLength(1);
+  });
+});
+
+describe('review 06, findings A5 and A7', () => {
+  it('A5: a settings change accepted under other switches gets its first outcome when sent again', async () => {
+    const m = makeApp();
+    const changeId = randomUUID();
+    const requested = { ...DEFAULT_SETTINGS, reviveEnabled: true, bankRequired: true };
+    const accepted = { ...requested, reviveEnabled: false, bankRequired: false }; // as an older version with the switches off
+    const outcome = { changeId, settings: accepted, configHash: 'deadbeef' };
+    m.app.record({ ts: m.clock.t, type: 'settings_changed', key: `op.settings:${changeId}`, epoch: 1, body: { changeId, settings: accepted, requested }, outcome: { status: 200, body: outcome } });
+    const again = await op(m, 'PUT', '/api/op/settings', { changeId, settings: requested });
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual(outcome);
+    const other = await op(m, 'PUT', '/api/op/settings', { changeId, settings: { ...requested, difficulty: 3 } });
+    expect(other.statusCode).toBe(409);
+    expect(m.store.readAll().filter((e) => e.type === 'settings_changed')).toHaveLength(1);
+  });
+
+  it('A7: a player seen only on the tower can be hidden, and leaves the tower', async () => {
+    const m = makeApp();
+    const playerId = randomUUID();
+    const pos = await m.app.fastify.inject({ method: 'POST', url: '/api/pos', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ playerId, nick: 'Ruzno', hour: HOUR, height: 100 }) });
+    expect(pos.statusCode).toBe(204);
+    expect((await tablet(m)).tower).toHaveLength(1);
+    const hide = await op(m, 'POST', '/api/op/hide', { changeId: randomUUID(), playerId, hidden: true });
+    expect(hide.statusCode).toBe(200);
+    expect((await tablet(m)).tower).toEqual([]);
+  });
+});

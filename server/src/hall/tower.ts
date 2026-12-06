@@ -34,6 +34,11 @@ export class Tower {
       .map(([, p]) => ({ nick: p.nick, height: p.height }));
   }
 
+  /** Whether this player sent a position in the last 6 s. */
+  has(playerId: string): boolean {
+    return this.byPlayer.has(playerId);
+  }
+
   /** How many players sent a position in the last 6 s. */
   playingNow(now: number): number {
     this.prune(now);

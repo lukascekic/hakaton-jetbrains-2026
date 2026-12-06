@@ -66,10 +66,21 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       reviveEnabled: req.body.settings.reviveEnabled && REVIVE_READY,
       bankRequired: req.body.settings.bankRequired && BANK_READY,
     };
-    const body = { changeId: req.body.changeId, settings };
+    // The event body keeps the accepted settings (read by every version) and the request as sent
+    // (`requested`), so a retry is matched against what was really sent, also after a deploy that
+    // changed what features.ts allows (review 06, finding A5).
+    const body = { changeId: req.body.changeId, settings, requested: req.body.settings };
     const key = `op.settings:${body.changeId}`;
-    const again = stored(reply, key, body);
-    if (again) return again;
+    const prior = ctx.store.findByKey(key);
+    if (prior) {
+      const p = prior.body as { changeId: string; settings: Settings; requested?: Settings };
+      // An older record has no `requested`: then it is compared after the same switch step.
+      const same = p.requested !== undefined
+        ? canonicalJson({ changeId: p.changeId, settings: p.requested }) === canonicalJson(req.body)
+        : canonicalJson({ changeId: p.changeId, settings: p.settings }) === canonicalJson({ changeId: body.changeId, settings });
+      if (!same) return fail(reply, 409, 'id_conflict', 'This changeId was accepted with another body.');
+      return reply.code(prior.outcome!.status).send(prior.outcome!.body);
+    }
 
     if (!ctx.packs.has(settings.packId)) return fail(reply, 422, 'unknown_pack', `No pack ${settings.packId} on this server.`);
     const out = { changeId: body.changeId, settings, configHash: shortHash(canonicalJson(configOf(settings))) };
@@ -103,7 +114,8 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     const again = stored(reply, key, body);
     if (again) return again;
 
-    if (!state.nicks.has(body.playerId)) return fail(reply, 404, 'not_found', 'No such player.');
+    // A player seen only on the tower can be hidden too (review 06, finding A7).
+    if (!state.nicks.has(body.playerId) && !ctx.tower.has(body.playerId)) return fail(reply, 404, 'not_found', 'No such player.');
     const out = { changeId: body.changeId, playerId: body.playerId, hidden: body.hidden };
     ctx.record({ ts, type: 'player_hidden', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
