@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kodee Jump: IDE look</title>
+<style>
+  /* Layout idea: the game is a Kotlin file open in a JetBrains IDE. Every game object is something an IDE already has:
+     height = line number, problem = inspection popup, gates = quick-fixes, hint = intention bulb, swarm = the Problems panel. */
+  @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
+  @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; font-display: block; }
+
+  :root {
+    color-scheme: dark;
+    /* IDE surfaces (dark editor theme) */
+    --editor: #1e1f22;
+    --chrome: #2b2d30;
+    --line: #393b40;
+    --popup: #2b2d30;
+    --caret-row: #26282e;
+    /* text */
+    --text: #dfe1e5;
+    --code: #bcbec4;
+    --dim: #868a91;
+    --gutter-text: #5a5e66;
+    /* syntax */
+    --kw: #cf8e6d;
+    --str: #6aab73;
+    --num: #2aacb8;
+    --fn: #56a8f5;
+    --cmt: #7a7e85;
+    /* meaning, always with a shape or a glyph */
+    --error: #f75464;
+    --ok: #5fad65;
+    --warn: #f2c55c;
+    --select: #2e436e;
+    --link: #3574f0;
+    /* brand */
+    --kotlin: #7f52ff;
+    --jb-gradient: linear-gradient(45deg, #ff9419 0%, #ff021d 43%, #e600ff 99%);
+    /* type */
+    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --ui: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #131416; color: var(--text); font-family: var(--ui); font-size: 15px;
+               font-variant-ligatures: none; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: var(--mono); }
+
+  /* gallery */
+  .gallery { display: flex; flex-wrap: wrap; gap: 28px 24px; padding: 24px 16px 48px; justify-content: center; }
+  .gallery figure { margin: 0; width: 360px; }
+  .gallery figcaption { padding: 0 2px 10px; }
+  .gallery figcaption b { display: block; font: 700 16px/1.3 var(--ui); }
+  .gallery figcaption span { color: var(--dim); font-size: 14px; line-height: 1.4; }
+  body.single .gallery { display: block; padding: 0; }
+  body.single figure { display: none; }
+  body.single figure.on { display: block; }
+  body.single figcaption { display: none; }
+
+  /* one phone screen, 360 x 640 */
+  .phone { position: relative; width: 360px; height: 640px; overflow: hidden; background: var(--editor); }
+
+  /* IDE top bar: logo, file tab, tool icons, caret position */
+  .top { position: absolute; inset: 0 0 auto 0; height: 44px; background: var(--chrome); border-bottom: 1px solid var(--line);
+         display: flex; align-items: center; gap: 10px; padding: 0 10px; z-index: 5; }
+  .jbmark { width: 26px; height: 26px; overflow: hidden; flex: none; }
+  .jbmark img { height: 26px; display: block; }
+  .tab { align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 13px; color: var(--text);
+         border-bottom: 2px solid var(--link); margin-bottom: -1px; }
+  .tab img { width: 14px; height: 14px; }
+  .top .spacer { flex: 1; }
+  .tool { height: 26px; min-width: 26px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 4px;
+          border-radius: 6px; font: 700 11px/1 var(--mono); color: var(--dim); border: 1px solid var(--line); }
+  .tool.on { color: var(--warn); border-color: var(--warn); }
+  .tool svg { width: 14px; height: 14px; }
+  .ln { font: 700 15px/1 var(--mono); color: var(--text); }
+  .ln small { font-weight: 400; font-size: 11px; color: var(--dim); margin-right: 4px; }
+
+  /* editor gutter with line numbers: the height ruler */
+  .gutter { position: absolute; left: 0; top: 44px; bottom: 0; width: 30px; border-right: 1px solid #2a2c30; }
+  .gutter i { position: absolute; right: 6px; font: 400 10px/1 var(--mono); font-style: normal; color: var(--gutter-text); }
+  .guide { position: absolute; top: 44px; bottom: 0; width: 1px; background: #26282c; }
+
+  /* problem announcement: the IDE inspection popup with its quick-fixes, in gate order */
+  .popup { position: absolute; left: 40px; right: 10px; top: 54px; padding: 9px 10px 10px; background: var(--popup);
+           border: 1px solid #4a4d54; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); z-index: 4; }
+  .popup .head { display: flex; align-items: center; gap: 8px; }
+  .popup .name { font: 700 22px/1 var(--mono); }
+  .popup .what { margin-left: auto; font-size: 13px; color: var(--dim); }
+  .popup .fixes { display: flex; gap: 8px; margin-top: 9px; }
+  .popup .fixes span { flex: 1; text-align: center; padding: 6px 0 5px; background: #1e1f22; border: 1px solid #4a4d54; border-radius: 5px;
+                       font: 700 19px/1 var(--mono); white-space: pre; }
+  .bug { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 7px;
+         background: #47262b; border: 1.5px solid var(--error); color: var(--error); }
+  .bug svg { width: 20px; height: 20px; }
+
+  /* the bug itself, in the code above the gates, underlined the way an IDE marks an error */
+  .enemy { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .enemy .bug { width: 40px; height: 40px; border-radius: 10px; }
+  .enemy .bug svg { width: 26px; height: 26px; }
+  .squiggle { width: 44px; height: 6px; color: var(--error); }
+
+  /* gates: see-through panes Kodee flies through, not platforms */
+  .gate { position: absolute; border: 1.5px solid var(--kotlin); border-radius: 10px;
+          background: linear-gradient(to top, rgba(127, 82, 255, 0.34), rgba(127, 82, 255, 0.10)); display: flex; align-items: center; justify-content: center; }
+  .gate .chip { font: 700 28px/1 var(--mono); color: #fff; white-space: pre; }
+  .gate .up { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); width: 22px; height: 8px; color: var(--kotlin); }
+  .gate.right { border-color: var(--ok); background: linear-gradient(to top, rgba(95, 173, 101, 0.42), rgba(95, 173, 101, 0.12)); }
+  .gate.right .up { color: var(--ok); }
+  .gate.spent { opacity: 0.35; }
+  .gate .tick { position: absolute; right: 8px; top: 6px; font: 700 18px/1 var(--mono); color: var(--ok); }
+
+  /* platforms, two styles */
+  .plat { position: absolute; }
+  .plat.code { height: 22px; padding: 0 6px; display: flex; align-items: center; background: var(--caret-row); border: 1px solid var(--line);
+               border-bottom: 2px solid #5a5e66; border-radius: 4px; font: 400 13px/1 var(--mono); color: var(--code); white-space: pre; }
+  .plat.plain { height: 12px; border-radius: 3px; background: var(--select); box-shadow: inset 0 2px 0 var(--link); }
+  .kw { color: var(--kw); } .str { color: var(--str); } .num { color: var(--num); } .fn { color: var(--fn); } .cmt { color: var(--cmt); }
+
+  .kodee { position: absolute; }
+  .fixed { position: absolute; left: 50%; transform: translateX(-50%); height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+           background: #25382a; border: 1.5px solid var(--ok); border-radius: 6px; font: 700 17px/1 var(--mono); color: #b9e3bd; white-space: pre; }
+  .fixed b { color: var(--ok); }
+  .gain { position: absolute; font: 700 15px/1 var(--mono); color: var(--ok); }
+
+  /* the swarm: the Problems panel, rising from the bottom as tool windows do */
+  .problems { position: absolute; left: 0; right: 0; bottom: 0; background: #2a1f21; border-top: 2px solid var(--error); z-index: 3; }
+  .problems .bar { height: 22px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--text); background: #33252a; }
+  .problems .count { padding: 2px 6px 1px; border-radius: 8px; background: var(--error); color: #1e1f22; font: 700 11px/1 var(--mono); }
+  .problems .rise { margin-left: auto; color: var(--error); font: 700 11px/1 var(--mono); letter-spacing: 3px; }
+  .problems .rows { position: relative; height: 100%; }
+  .problems .rows svg { position: absolute; color: var(--error); }
+
+  .air { position: absolute; right: 12px; width: 62px; height: 62px; border-radius: 16px; padding: 2px; background: var(--jb-gradient); z-index: 4; }
+  .air div { width: 100%; height: 100%; border-radius: 14px; background: #1e1f22; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 3px; font: 700 15px/1 var(--mono); color: #fff; }
+  .air small { font-size: 9px; letter-spacing: 3px; color: var(--warn); }
+  .steer { position: absolute; left: 42px; font: 400 13px/1 var(--mono); color: var(--gutter-text); }
+
+  /* entry screen */
+  .entry .code { position: absolute; left: 0; right: 0; top: 44px; }
+  .entry .row { display: flex; height: 27px; align-items: center; font: 400 14px/1 var(--mono); color: var(--code); white-space: pre; }
+  .entry .row .n { width: 30px; flex: none; text-align: right; padding-right: 6px; font-size: 10px; color: var(--gutter-text); }
+  .entry .row .run { width: 16px; flex: none; color: var(--ok); font-size: 12px; text-align: center; }
+  .entry .row.caret { background: var(--caret-row); }
+  .entry .title { position: absolute; left: 46px; top: 62px; font: 700 40px/0.95 var(--mono); letter-spacing: -0.02em;
+                  background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .entry .edit { margin-left: 8px; padding: 3px 6px 2px; border: 1px solid var(--line); border-radius: 4px; font: 400 12px/1 var(--ui); color: var(--dim); }
+  .play { position: absolute; left: 16px; right: 16px; bottom: 96px; height: 72px; border-radius: 10px; background: var(--ok); color: #10200f;
+          display: flex; align-items: center; justify-content: center; gap: 12px; font: 800 26px/1 var(--ui); letter-spacing: 0.04em; }
+  .play svg { width: 22px; height: 22px; }
+  .play small { position: absolute; bottom: 8px; font: 400 12px/1 var(--mono); letter-spacing: 0; opacity: 0.75; }
+  .record { position: absolute; left: 16px; right: 16px; bottom: 66px; text-align: center; font: 400 13px/1 var(--mono); color: var(--dim); }
+  .record b { color: var(--text); }
+  .life { position: absolute; right: 16px; bottom: 176px; display: flex; align-items: center; gap: 6px; padding: 5px 8px 4px;
+          border: 1px solid var(--kotlin); border-radius: 6px; font: 700 13px/1 var(--mono); color: #cdbcff; }
+  .status { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 10px;
+            background: var(--chrome); border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  .plate { padding: 5px 7px; border-radius: 5px; background: #fff; flex: none; }
+  .plate img { height: 18px; display: block; }
+</style>
+</head>
+<body>
+<div class="gallery" id="gallery"></div>
+
+<script>
+// Mock-ups of the visual direction "the game is a Kotlin file in a JetBrains IDE". Stills only, no game logic.
+// ?s=<id> shows one screen at the top-left corner for a screenshot.
+
+const ICONS = {
+  ghost: '<path d="M6 28V14a10 10 0 0 1 20 0v14l-4-4-3 4-3-4-3 4-3-4z"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><circle cx="20" cy="14" r="1.6" fill="currentColor"/>',
+};
+const icon = (name) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+const BULB = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.6a4.6 4.6 0 0 0-2.7 8.3v1.6h5.4V9.9A4.6 4.6 0 0 0 8 1.6z" fill="rgba(242,197,92,0.25)"/><path d="M6 14h4"/></svg>';
+const SQUIGGLE = '<svg class="squiggle" viewBox="0 0 44 6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M0 4q2.75-5 5.5 0t5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0"/></svg>';
+const UP = '<svg class="up" viewBox="0 0 22 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l9-5 9 5"/></svg>';
+const RUN = '<svg viewBox="0 0 22 22"><path d="M5 3l14 8-14 8z" fill="currentColor"/></svg>';
+const BUGLINE = '<svg width="46" height="6" viewBox="0 0 44 6" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M0 4q2.75-5 5.5 0t5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0 5.5 0"/></svg>';
+
+// Tiny Kotlin highlighter for the mock-up text.
+// One pass over the raw text, so a later rule never sees the markup of an earlier one.
+// The result is one element: inside a flex row, loose spaces between elements would vanish.
+function kt(text) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const token = /(\/\/.*$)|("[^"]*")|\b(val|var|fun|return|when|if|else|package|it)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
+  let out = "", last = 0, m;
+  while ((m = token.exec(text))) {
+    const cls = m[1] ? "cmt" : m[2] ? "str" : m[3] ? "kw" : m[4] ? "num" : "fn";
+    out += esc(text.slice(last, m.index)) + `<span class="${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return `<span>${out}${esc(text.slice(last))}</span>`;
+}
+
+const topBar = (line, hint) => `
+  <div class="top">
+    <div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div>
+    <div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div>
+    <div class="spacer"></div>
+    <div class="tool${hint ? " on" : ""}">${BULB}IDE</div>
+    <div class="tool">AIR</div>
+    <div class="ln"><small>Ln</small>${line}</div>
+  </div>`;
+
+function gutter(firstLine) {
+  let html = '<div class="gutter">';
+  for (let y = 20, n = firstLine; y < 600; y += 60, n -= 5) html += `<i style="top:${y}px">${n}</i>`;
+  return html + '</div><div class="guide" style="left:74px"></div><div class="guide" style="left:118px"></div>';
+}
+
+function problems(height, count) {
+  let rows = "";
+  for (let i = 0; i < 7; i++) rows += `<span style="position:absolute;left:${14 + ((i * 97) % 290)}px;top:${6 + ((i * 13) % Math.max(8, height - 40))}px;color:var(--error)">${BUGLINE}</span>`;
+  return `<div class="problems" style="height:${height}px"><div class="bar"><b>Problems</b><span class="count">${count}</span><span class="rise">▲▲▲</span></div><div class="rows">${rows}</div></div>`;
+}
+
+// Game screen. platforms: "code" or "plain". state: "" or "hit".
+function game(platforms, state) {
+  const plats = [
+    { y: 442, x: 64, w: 88, t: "val x = 1" }, { y: 500, x: 214, w: 80, t: "fun go()" }, { y: 536, x: 150, w: 80, t: "return x" },
+    { y: 262, x: 252, w: 72, t: "it.name" }, { y: 196, x: 48, w: 64, t: "x += 1" },
+  ];
+  const platHtml = plats.map((p) => platforms === "code"
+    ? `<div class="plat code" style="left:${p.x}px;top:${p.y}px">${kt(p.t)}</div>`
+    : `<div class="plat plain" style="left:${p.x}px;top:${p.y}px;width:${p.w}px"></div>`).join("");
+  const hit = state === "hit";
+  const gates = `
+    <div class="gate${hit ? " right" : ""}" style="left:8px;top:292px;width:164px;height:92px"><span class="chip">?.</span>${UP}${hit ? '<span class="tick">✓</span>' : ""}</div>
+    <div class="gate${hit ? " spent" : ""}" style="left:188px;top:292px;width:164px;height:92px"><span class="chip">!!</span>${UP}</div>`;
+  const announce = hit ? "" : `
+    <div class="popup"><div class="head"><span class="bug">${icon("ghost")}</span><span class="name">null</span><span class="what">pick a fix</span></div>
+      <div class="fixes"><span>?.</span><span>!!</span></div></div>`;
+  const above = hit
+    ? `<div class="fixed" style="top:222px"><b>✓</b>user?.name</div><div class="gain" style="left:146px;top:128px">+36 lines</div>`
+    : `<div class="enemy" style="left:158px;top:214px"><span class="bug">${icon("ghost")}</span>${SQUIGGLE}</div>`;
+  // Official Kodee, moved and tilted as a whole. Feet sit at 84% of the picture height.
+  const kodee = hit
+    ? `<img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:40px;top:92px;width:96px;height:96px;transform:rotate(-6deg)">`
+    : `<img class="kodee" src="brand/kodee/kodee-jumping.svg" alt="" style="left:66px;top:374px;width:84px;height:84px">`;
+  return `<div class="phone">${gutter(420)}${platHtml}${gates}${above}${kodee}${announce}
+    <div class="steer" style="bottom:${hit ? 64 : 62}px">// drag to steer</div>
+    <div class="air" style="bottom:62px"><div>AIR<small>●●●</small></div></div>
+    ${problems(50, 128)}${topBar(hit ? 448 : 412, !hit)}</div>`;
+}
+
+function entry() {
+  const rows = [
+    ["1", "", ""], ["2", "", ""], ["3", "", ""], ["4", "", ""],
+    ["5", "", "// drag to steer"],
+    ["6", "", "// fly through the gate"],
+    ["7", "", "// that fixes the bug"],
+    ["8", "", 'val player = "Kodee-4821"', '<span class="edit">change</span>'],
+    ["9", "", ""],
+    ["10", "▶", "fun main() = kodee.jump()", "", "caret"],
+  ];
+  const code = rows.map(([n, run, text, extra, cls]) => `<div class="row ${cls || ""}"><span class="n">${n}</span><span class="run">${run}</span>${kt(text)}${extra || ""}</div>`).join("");
+  return `<div class="phone entry">
+    <div class="code">${code}</div>
+    <div class="title">Kodee<br>Jump</div>
+    <img class="kodee" src="brand/kodee/kodee-greeting.svg" alt="" style="left:122px;top:282px;width:216px;height:216px">
+    <div class="life">+1 life</div>
+    <div class="play">${RUN}PLAY<small>Run 'Kodee Jump'</small></div>
+    <div class="record">hour record <b>line 1290</b> · 29:00 left</div>
+    <div class="status"><span class="plate"><img src="brand/jetbrains.svg" alt="JetBrains"></span><span>Kodee by JetBrains s.r.o. · CC BY 4.0</span></div>
+    <div class="top"><div class="jbmark"><img src="brand/jetbrains.svg" alt="JetBrains"></div><div class="tab"><img src="brand/Kotlin_icon.svg" alt="">Main.kt</div><div class="spacer"></div><div class="ln"><small>Ln</small>10</div></div>
+  </div>`;
+}
+
+const SCREENS = [
+  { id: "ide-igra-kod", title: "Igra, platforme su linije koda", note: "Kodee skače po komadima koda. Čita se samo kapija; kod na platformama je sitan i tiši.", html: () => game("code", "") },
+  { id: "ide-igra-mirno", title: "Igra, platforme su obične trake", note: "Isti ekran, mirnija varijanta: platforme su traka u boji selekcije, bez teksta.", html: () => game("plain", "") },
+  { id: "ide-pogodak", title: "Pogodak kroz prozirnu kapiju", note: "Kapija nije platforma: Kodee proleti kroz nju. Prava pozeleni, bug postaje ispravljen kod.", html: () => game("code", "hit") },
+  { id: "ide-ulaz", title: "Ulazni ekran", note: "Uputstvo su komentari u kodu, a PLAY je dugme Run.", html: () => entry() },
+];
+
+const only = new URLSearchParams(location.search).get("s");
+if (only) document.body.classList.add("single");
+document.getElementById("gallery").innerHTML = SCREENS.map((s) =>
+  `<figure id="${s.id}" class="${s.id === only ? "on" : ""}"><figcaption><b>${s.title}</b><span>${s.note}</span></figcaption>${s.html()}</figure>`).join("");
+</script>
+</body>
+</html>
