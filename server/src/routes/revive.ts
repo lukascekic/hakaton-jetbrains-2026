@@ -12,6 +12,7 @@ import {
   decideClaim, decideOpen, decideReady, RECRUIT_STEPS, refuseReady, reviveStatus, type Refusal,
 } from '../hall/revive';
 import { roundSigOk } from '../sign';
+import { closeHours } from '../table';
 
 /** A player may open one revive every 10 s (ugovor, section 1). */
 export const OPEN_EVERY_MS = 10_000;
@@ -68,6 +69,8 @@ export function reviveRoutes(fastify: FastifyInstance, ctx: Ctx): void {
 
   fastify.post<{ Body: OpenBody }>('/api/revive', { schema: { body: OpenBody } }, async (req, reply) => {
     const body = req.body;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const key = `revive.open:${body.reviveId}`;
     const again = stored(reply, key, body);
     if (again) return again;
@@ -75,7 +78,6 @@ export function reviveRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (!roundSigOk(env.eventSecret, body.round)) return fail(reply, 422, 'bad_signature', 'Round signature does not match.');
     const config = state.configs.get(body.round.configHash);
     if (!config) return fail(reply, 422, 'bad_signature', 'The round names a config this server never issued.');
-    const ts = ctx.now();
     const last = lastOpen.get(body.playerId);
     if (last !== undefined && ts - last < OPEN_EVERY_MS) {
       return fail(reply, 429, 'rate_limited', 'One revive every 10 s.', { retryAfterSec: Math.ceil((last + OPEN_EVERY_MS - ts) / 1000) });
@@ -89,18 +91,21 @@ export function reviveRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   });
 
   fastify.get<{ Params: Params }>('/api/revive/:reviveId', { schema: { params: Params } }, async (req, reply) => {
-    const status = reviveStatus(hall, req.params.reviveId, ctx.now());
+    const ts = ctx.now();
+    closeHours(ctx, ts);
+    const status = reviveStatus(hall, req.params.reviveId, ts);
     return status ?? fail(reply, 404, 'not_found', MESSAGES.not_found!);
   });
 
   fastify.post<{ Params: Params; Body: ClaimBody }>('/api/revive/:reviveId/claim', { schema: { params: Params, body: ClaimBody } }, async (req, reply) => {
     const { reviveId } = req.params;
     const body = req.body;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const key = `revive.claim:${reviveId}:${body.playerId}`;
     const again = stored(reply, key, body);
     if (again) return again;
 
-    const ts = ctx.now();
     const d = decideClaim(hall, { now: ts, epoch: state.epoch }, reviveId, body);
     if (!d.ok) return refused(reply, d);
     ctx.record({ ts, type: 'revive_claimed', key, epoch: state.epoch, body, outcome: { status: 200, body: d.body } });
@@ -115,13 +120,14 @@ export function reviveRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       if (!inputsInOrder(body.inputs, body.steps)) {
         return fail(reply, 400, 'invalid', 'Inputs must be ordered by step, each step in 0 .. steps - 1.');
       }
+      const ts = ctx.now();
+      closeHours(ctx, ts);
       const key = `revive.ready:${reviveId}`;
       const again = stored(reply, key, body);
       if (again) return again;
 
       const r = body.round;
       if (!roundSigOk(env.eventSecret, r)) return fail(reply, 422, 'bad_signature', 'Round signature does not match.');
-      const ts = ctx.now();
       const at = { now: ts, epoch: state.epoch };
       const early = refuseReady(hall, at, reviveId, body, SIM_VERSION);
       if (early) return refused(reply, early);

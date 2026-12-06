@@ -257,7 +257,7 @@ describe('export', () => {
 });
 
 describe('hour boundary', () => {
-  it('writes hour_final before a run stamped at the boundary, also when the request started before it', async () => {
+  it('writes hour_final before a run stamped at the boundary', async () => {
     const m = makeApp();
     await playRun(m, randomUUID(), 'Mika'); // the hour has a run, so it gets a winner record
     const playerId = randomUUID();
@@ -268,10 +268,9 @@ describe('hour boundary', () => {
     const end = replay(ref, shape, r.config.sim, inputs, steps, false);
     const body = { runId: randomUUID(), playerId, nick: 'Kasni', round: r.round, steps, inputs, claim: { height: end.height, hash: end.hash } };
 
-    // The first clock reading of the request (the onRequest hook) is 1 ms before the boundary, every later one at it.
+    // The run arrives exactly at the boundary; its handler reads the clock once (task 04 review, and challenge finding 3).
     const boundary = (HOUR + 1) * 3_600_000 + 120_000;
-    let readings = 0;
-    Object.defineProperty(m.clock, 't', { get: () => (readings++ === 0 ? boundary - 1 : boundary) });
+    m.clock.t = boundary;
     const res = await m.app.fastify.inject({ method: 'POST', url: '/api/run', headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
     expect(res.json()).toMatchObject({ why: 'late', onTable: false });
 

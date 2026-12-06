@@ -74,7 +74,7 @@ interface RunState extends Run {
 }
 
 /** Integer division, truncated toward zero. The only place a "/" may appear. */
-export function idiv(a: number, b: number): number {
+function idiv(a: number, b: number): number {
   // eslint-disable-next-line no-restricted-syntax
   return (a / b) | 0;
 }

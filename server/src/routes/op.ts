@@ -11,6 +11,7 @@ import { configFor } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import { shortHash } from '../files';
 import { BANK_READY, REVIVE_READY } from '../hall/features';
+import { closeHours } from '../table';
 import type { Settings } from '../state';
 import { operatorOk } from './opState';
 
@@ -54,6 +55,8 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.put<{ Body: SettingsBody }>('/api/op/settings', { schema: { body: SettingsBody } }, async (req, reply) => {
     const no = denied(req, reply);
     if (no) return no;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const body = req.body;
     const key = `op.settings:${body.changeId}`;
     const again = stored(reply, key, body);
@@ -68,13 +71,15 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     };
     const out = { changeId: body.changeId, settings, configHash: shortHash(canonicalJson(configOf(settings))) };
     // The request body is kept as sent, so a retry matches; the state takes the settings from the outcome.
-    ctx.record({ ts: ctx.now(), type: 'settings_changed', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
+    ctx.record({ ts, type: 'settings_changed', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });
 
   fastify.post<{ Body: ResetBody }>('/api/op/reset', { schema: { body: ResetBody } }, async (req, reply) => {
     const no = denied(req, reply);
     if (no) return no;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const body = req.body;
     const key = `op.reset:${body.changeId}`;
     const again = stored(reply, key, body);
@@ -82,13 +87,15 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
 
     // The event row belongs to the event it ends; applying it moves the state to the next one.
     const out = { changeId: body.changeId, status: 'reset' as const, epoch: state.epoch + 1 };
-    ctx.record({ ts: ctx.now(), type: 'event_reset', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
+    ctx.record({ ts, type: 'event_reset', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });
 
   fastify.post<{ Body: HideBody }>('/api/op/hide', { schema: { body: HideBody } }, async (req, reply) => {
     const no = denied(req, reply);
     if (no) return no;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const body = req.body;
     const key = `op.hide:${body.changeId}`;
     const again = stored(reply, key, body);
@@ -96,13 +103,15 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
 
     if (!state.nicks.has(body.playerId)) return fail(reply, 404, 'not_found', 'No such player.');
     const out = { changeId: body.changeId, playerId: body.playerId, hidden: body.hidden };
-    ctx.record({ ts: ctx.now(), type: 'player_hidden', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
+    ctx.record({ ts, type: 'player_hidden', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });
 
   fastify.get('/api/op/players', async (req, reply) => {
     const no = denied(req, reply);
     if (no) return no;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     type Best = { height: number; verify: 'replay' | 'bounds' | 'none'; id: number };
     const byPlayer = new Map<string, { runs: number; best: Best; bestReplay: number | null }>();
     for (const list of state.runsByHour.values()) {
@@ -132,6 +141,8 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get('/api/op/export', async (req, reply) => {
     const no = denied(req, reply);
     if (no) return no;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     // One JSON object a line, in id order, every line ending with a newline; empty export is an empty body.
     const lines = ctx.store.readAll().map((e) =>
       `${JSON.stringify({ id: e.id, ts: e.ts, type: e.type, key: e.key, epoch: e.epoch, body: e.body, outcome: e.outcome })}\n`);

@@ -5,7 +5,7 @@ import { fail, type Ctx } from '../ctx';
 import { safeEqual } from '../sign';
 import { hourKey, hourOf } from '../state';
 import { recruiters } from '../hall/revive';
-import { closesInSec, hourLabel, hourTable, recordOf } from '../table';
+import { closeHours, closesInSec, hourLabel, hourTable, recordOf } from '../table';
 
 export function tabletRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get('/api/tablet', async (req, reply) => {
@@ -15,6 +15,7 @@ export function tabletRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       return fail(reply, 401, 'unauthorized', 'Display key is missing or wrong.');
     }
     const ts = ctx.now();
+    closeHours(ctx, ts);
     const hour = hourOf(ts);
     const rows = hourTable(state, state.epoch, hour);
     const players = new Set<string>();

@@ -5,7 +5,7 @@ import { SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import { safeEqual } from '../sign';
 import { hourBoundary, hourKey, hourOf, type RunRecord } from '../state';
-import { hourLabel, hourTable, recordOf } from '../table';
+import { closeHours, hourLabel, hourTable, recordOf } from '../table';
 
 /** The operator key from "Authorization: Bearer {key}", checked in constant time. */
 export function operatorOk(ctx: Ctx, header: string | undefined): boolean {
@@ -18,6 +18,7 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (!operatorOk(ctx, req.headers.authorization)) return fail(reply, 401, 'unauthorized', 'Operator key is missing or wrong.');
     const { state, env } = ctx;
     const ts = ctx.now();
+    closeHours(ctx, ts);
     const hour = hourOf(ts);
     const epoch = state.epoch;
 

@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
 import { canonicalJson, NICK_PATTERN } from '@hakaton/contract';
 import { fail, type Ctx } from '../ctx';
+import { closeHours } from '../table';
 
 const strict = { additionalProperties: false } as const;
 const Uuid = Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' });
@@ -26,6 +27,8 @@ export function playerRoutes(fastify: FastifyInstance, ctx: Ctx): void {
    */
   fastify.post<{ Body: PlayerBody }>('/api/player', { schema: { body: PlayerBody } }, async (req, reply) => {
     const body = req.body;
+    const ts = ctx.now();
+    closeHours(ctx, ts);
     const key = `player:${body.changeId}`;
     const prior = ctx.store.findByKey(key);
     if (prior) {
@@ -33,7 +36,7 @@ export function playerRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       return reply.code(prior.outcome!.status).send(prior.outcome!.body);
     }
     const out = { changeId: body.changeId, status: 'saved' as const };
-    ctx.record({ ts: ctx.now(), type: 'player_named', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
+    ctx.record({ ts, type: 'player_named', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });
 

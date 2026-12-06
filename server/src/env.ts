@@ -28,6 +28,15 @@ export function deriveDisplayKey(eventSecret: string): string {
   return createHmac('sha256', eventSecret).update('display-key:v1').digest('hex').slice(0, 32);
 }
 
+function isPlainHttpsOrigin(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && u.pathname === '/' && !u.search && !u.hash && !u.username && !u.password && value === u.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function readEnv(src: NodeJS.ProcessEnv = process.env): Env {
   const production = src.NODE_ENV === 'production';
   const port = Number(src.PORT || 8080);
@@ -39,8 +48,8 @@ export function readEnv(src: NodeJS.ProcessEnv = process.env): Env {
     const problems: string[] = [];
     if (operatorKey.length < 16 || operatorKey === DEV_OPERATOR_KEY) problems.push('OPERATOR_KEY must be set, at least 16 characters');
     if (eventSecret.length < 32 || eventSecret === DEV_EVENT_SECRET) problems.push('EVENT_SECRET must be set, at least 32 characters');
-    if (!/^https:\/\/[^/]+$/.test(publicUrl)) problems.push('PUBLIC_URL must be https://<name>, without a path');
-    if (src.DISPLAY_KEY !== undefined && src.DISPLAY_KEY.length < 32) problems.push('DISPLAY_KEY, when set, must be at least 32 characters');
+    if (!isPlainHttpsOrigin(publicUrl)) problems.push('PUBLIC_URL must be https://<name>, without a path, query, fragment or user');
+    if (src.DISPLAY_KEY && src.DISPLAY_KEY.length < 32) problems.push('DISPLAY_KEY, when set, must be at least 32 characters');
     if (src.FAULT_DROP_AFTER_COMMIT || src.FAULT_EXIT_AFTER_COMMIT) problems.push('FAULT_* switches are for checks only, never on the public address');
     if (problems.length > 0) throw new Error(`refusing to start in production:\n  - ${problems.join('\n  - ')}`);
   }
