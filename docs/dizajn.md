@@ -347,7 +347,8 @@ Ugovor u odeljku 14 čeka tri stvari. Odgovori, i četiri nalaza:
 
 | Šta | Zašto nije | Ko i kada |
 |---|---|---|
-| Da li se kapija čita za sekundu | traži ljude | tim odmah, na `proba.html`; ljudi van tima ujutru |
+| Da li se kapija čita na početku runde (4 s) | traži ljude | tim odmah, na `proba.html`; ljudi van tima ujutru |
+| Da li se kapija čita pri tempu sa kraja runde (1 do 1,5 s) | proba to po Lukinoj odluci ne meri | prva igriva verzija, task 05 |
 | Trajanje runde i preživljavanje početnika | traži igrivu verziju | prvi prolaz taska 04 ili 05, na telefonu |
 | Da li je prevlačenje u donjoj polovini prirodno | traži igrivu verziju | isto |
 | Visina ekrana na iPhone SE u Safariju (528 px sveta) | nemamo uređaj; broj je iz znanja | kad stigne pozajmljen iPhone |
