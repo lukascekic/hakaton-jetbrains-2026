@@ -57,6 +57,7 @@ export function buildApp({ env, store, now }: AppDeps): App {
 
   /** Events in the table when a request arrived; P2 cuts only replies whose command wrote one. */
   const eventsAtStart = new WeakMap<object, number>();
+  const startedAtNs = new WeakMap<object, bigint>();
 
   const fastify = Fastify({
     logger: false,
@@ -73,10 +74,16 @@ export function buildApp({ env, store, now }: AppDeps): App {
       if (!req.url.startsWith('/healthz')) closeHours(ctx);
     }
     eventsAtStart.set(req, state.events);
+    startedAtNs.set(req, process.hrtime.bigint());
   });
 
   // Check P2 (ugovor, section 12): a command whose event was written loses its reply.
   fastify.addHook('onSend', async (req, reply, payload) => {
+    // Criterion 3 of task 06 is measured on the server: time from the request reaching the app to the reply.
+    const t0 = startedAtNs.get(req);
+    if (t0 !== undefined && req.url.startsWith('/api/')) {
+      reply.header('Server-Timing', `app;dur=${(Number(process.hrtime.bigint() - t0) / 1e6).toFixed(2)}`);
+    }
     const before = eventsAtStart.get(req);
     if (env.faultDropAfterCommit > 0 && (req.method === 'POST' || req.method === 'PUT') && req.url.startsWith('/api/')
       && reply.statusCode < 300 && before !== undefined && state.events > before && Math.random() < env.faultDropAfterCommit) {
