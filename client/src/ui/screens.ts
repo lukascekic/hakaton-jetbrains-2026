@@ -192,14 +192,16 @@ export function showStart(host: HTMLElement, view: StartView, start: () => void)
   root.dataset.screen = 'start';
 
   const code = el('div', 'kj-code');
-  const nick = nickRow(8, view);
+  const nick = nickRow(9, view);
   code.append(
     codeRow(1, []), codeRow(2, []), codeRow(3, []), codeRow(4, []),
-    codeRow(5, [['cmt', '// drag to steer']]),
-    codeRow(6, [['cmt', '// fly through the gate']]),
-    codeRow(7, [['cmt', '// that fixes the bug']]),
+    // A short how-to (Luka, 2026-12-06, from the first players): steering, gates, the bulb, AIR, the name.
+    codeRow(5, [['cmt', '// drag to steer, fly through gates']]),
+    codeRow(6, [['cmt', '// that fixes the bug']]),
+    codeRow(7, [['cmt', '// the bulb marks the right gate']]),
+    codeRow(8, [['cmt', '// AIR lit? tap it for agent stairs']]),
     nick.row, nick.hint,
-    codeRow(10, [['kw', 'fun'], ['', ' '], ['fn', 'main'], ['', '() = kodee.'], ['fn', 'jump'], ['', '()']], '▶', 'caret'),
+    codeRow(11, [['kw', 'fun'], ['', ' '], ['fn', 'main'], ['', '() = kodee.'], ['fn', 'jump'], ['', '()']], '▶', 'caret'),
   );
   const title = el('h1', 'kj-title');
   title.append('Kodee', el('br', ''), 'Jump');
@@ -317,8 +319,18 @@ export function showEnd(host: HTMLElement, view: EndView, first: RunState, actio
   scroll.append(head, state, next);
   if (view.lesson !== null) scroll.append(...lessonPanel(view.lesson));
 
+  // The booth code, big, when the server asks for it (Luka, 2026-12-06: it was
+  // too small and the rest drew the eye): a call above the buttons, a big
+  // button, and PLAY AGAIN steps back while it shows.
+  const call = el('div', 'kj-booth-call');
+  call.dataset.role = 'booth-call';
+  call.hidden = true;
+  call.append(
+    el('div', 't', 'Get on the table: enter the booth code'),
+    el('div', 's', 'Walk to the JetBrains booth and type the 3 digits on its screen. Without it this score is not on the hour\'s table.'),
+  );
   const buttons = el('div', 'kj-btns');
-  const booth = el('button', 'kj-btn', 'Enter booth code');
+  const booth = el('button', 'kj-btn booth', 'ENTER BOOTH CODE');
   booth.type = 'button';
   booth.dataset.act = 'booth';
   booth.hidden = true;
@@ -326,7 +338,7 @@ export function showEnd(host: HTMLElement, view: EndView, first: RunState, actio
   again.type = 'button';
   again.dataset.act = 'again';
   again.append(drawing(RUN), 'PLAY AGAIN');
-  buttons.append(booth, again);
+  buttons.append(call, booth, again);
   wrap.append(scroll, buttons);
   root.append(wrap);
 
@@ -351,6 +363,8 @@ export function showEnd(host: HTMLElement, view: EndView, first: RunState, actio
       lines('wait', SENDING, texts);
     }
     booth.hidden = !(s.kind === 'accepted' && s.response.why === 'needs_bank');
+    call.hidden = booth.hidden;
+    again.classList.toggle('quiet', !booth.hidden);
   };
   setState(first);
 
@@ -371,6 +385,8 @@ export function showEnd(host: HTMLElement, view: EndView, first: RunState, actio
     setBanked: (onTable) => {
       banked = true;
       booth.hidden = true;
+      call.hidden = true;
+      again.classList.remove('quiet');
       lines('ok', CHECK, bankedLines(accepted?.height ?? view.height, onTable));
     },
   };

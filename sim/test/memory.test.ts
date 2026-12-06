@@ -12,7 +12,8 @@ import { configFor, shapeOf, type GateLogEntry } from '../src/index';
 import { botRun } from './bot';
 
 const shape = shapeOf({ pairs: [{ traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }, { traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }] });
-const config = configFor(2);
+// Three plates are off in the tuning since 2026-12-06 (Luka: two answers at most); the mechanism stays, so this test turns it on.
+const config = { ...configFor(2), threeGatesFromRow: 5 };
 const SEEDS = 200;
 
 interface Tally { right: number; total: number }

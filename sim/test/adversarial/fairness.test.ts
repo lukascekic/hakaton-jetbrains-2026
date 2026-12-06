@@ -19,7 +19,8 @@ const SHAPE: PackShape = shapeOf({
     { traps: [{}, {}] },
   ],
 });
-const NORMAL = configFor(2);
+// lead, 2026-12-06: three plates are off in the tuning (Luka: two answers at most); the mechanism is tested with them on.
+const NORMAL = { ...configFor(2), threeGatesFromRow: 5 };
 
 /**
  * Plays a round where the bot follows the IDE bulb when present, otherwise

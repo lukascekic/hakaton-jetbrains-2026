@@ -130,6 +130,13 @@ const CSS = `
 .kj-q { margin-top: 2px; font-size: 15px; line-height: 1.3; }
 .kj-btns { flex: none; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .kj-btns .run { min-height: 64px; }
+/* The booth code is the next step when the server asks for it (Luka, 2026-12-06: it was too small next to the rest). */
+.kj-booth-call { margin: 12px 0 4px; padding: 12px 14px; border: 2px solid transparent; border-radius: 10px; background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--jb-gradient) border-box; }
+.kj-booth-call[hidden] { display: none; }
+.kj-booth-call .t { font: 800 22px/1.2 var(--mono); color: #fff; }
+.kj-booth-call .s { margin-top: 6px; font: 400 15px/1.35 var(--mono); color: var(--code); }
+.kj-btn.booth { min-height: 68px; font-size: 22px; font-weight: 800; color: #fff; border: 0; background: var(--jb-gradient); }
+.kj-btns .run.quiet { min-height: 48px; font-size: 16px; background: transparent; color: var(--ok); }
 
 /* ---- a plain message, and a short note over the game ---- */
 .kj-msg { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 18px; line-height: 1.4; }

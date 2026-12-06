@@ -11,7 +11,8 @@ import {
 import { botRun } from '../bot';
 
 const PX = 256;
-const NO_SWARM: SimConfig = { ...configFor(2), swarmStartMs: 700000 };
+// lead, 2026-12-06: three plates are off in the tuning (Luka: two answers at most); the mechanism is tested with them on.
+const NO_SWARM: SimConfig = { ...configFor(2), swarmStartMs: 700000, threeGatesFromRow: 5 };
 
 function steerToRowTrigger(
   round: RoundRef,
@@ -279,7 +280,8 @@ describe('adversarial: gate rules', () => {
     const expectedFrom: Record<1 | 2 | 3, number> = { 1: 0, 2: 5, 3: 3 };
 
     for (const diff of [1, 2, 3] as const) {
-      const cfg: SimConfig = { ...configFor(diff), swarmStartMs: 700000 };
+      // lead, 2026-12-06: the tuning has three plates off (Luka); the rows they would come from are set here.
+      const cfg: SimConfig = { ...configFor(diff), swarmStartMs: 700000, threeGatesFromRow: expectedFrom[diff] };
       const fromRow = expectedFrom[diff];
       let sawThree = false;
 

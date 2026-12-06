@@ -126,7 +126,8 @@ describe('gates', () => {
   });
 
   it('three plates come from row 5 on Normal, only for pairs with two traps; never on Easy', () => {
-    const b = botRun(round, shape, noSwarm, 20000, { pick: 'random', seed: 11 });
+    // Three plates are off in the tuning (Luka, 2026-12-06); the rule is tested with them on from row 5.
+    const b = botRun(round, shape, { ...noSwarm, threeGatesFromRow: 5 }, 20000, { pick: 'random', seed: 11 });
     const log = b.log;
     expect(log.some((e) => e.plates === 3)).toBe(true);
     log.forEach((e, i) => {
