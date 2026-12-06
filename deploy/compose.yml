@@ -1,0 +1,47 @@
+# Our own compose project on the shared server. It lives in its own folder and
+# never references anything that was on the server before us.
+#
+# The container publishes no host port. It sits on the network "hakaton-edge"
+# together with the reverse proxy only, so it cannot reach the database, the
+# cache or the other application on this host.
+name: hakaton
+
+services:
+  game:
+    image: hakaton-game:${TAG:?set TAG to the image tag to run}
+    container_name: hakaton-game
+    # tini as PID 1: a killed app process ends the container, and the restart
+    # policy brings it back. "docker kill" would count as a manual stop.
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - hakaton-data:/data
+    networks:
+      - edge
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  edge:
+    name: hakaton-edge
+    # Created once by hand, so that "compose down" never removes the network
+    # the proxy is attached to.
+    external: true
+
+volumes:
+  hakaton-data:
+    name: hakaton-data

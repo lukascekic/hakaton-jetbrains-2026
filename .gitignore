@@ -7,3 +7,8 @@ build/
 .gradle/
 *.log
 .idea/
+
+# Task 03: server-side secrets and laptop-side deploy state never enter the repo
+.env
+deploy/local.env
+deploy/.state/

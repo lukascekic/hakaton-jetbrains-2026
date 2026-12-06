@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe</title>
+<style>
+  body { font: 18px/1.4 system-ui, sans-serif; margin: 1.2rem; max-width: 32rem; }
+  input, button { font: inherit; padding: .6rem .8rem; margin: .3rem 0; width: 100%; box-sizing: border-box; }
+  pre { background: #f2f2f2; padding: .6rem; white-space: pre-wrap; word-break: break-word; }
+  .bad { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Probe</h1>
+<pre id="health">loading…</pre>
+
+<h2>Number</h2>
+<pre id="current">…</pre>
+<input id="value" type="number" inputmode="numeric" placeholder="a number">
+<button id="write">Write</button>
+<pre id="writeResult"></pre>
+
+<h2>Delay</h2>
+<input id="label" placeholder="network label, e.g. hall Wi-Fi">
+<button id="measure">Measure 50 pings</button>
+<pre id="delay"></pre>
+
+<script>
+// The write token arrives after '#', so it is never sent in a URL to the
+// server and never reaches access logs. It is kept in memory only, and the
+// address bar is cleaned so a screenshot does not show it.
+const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
+if (location.hash) history.replaceState(null, '', location.pathname);
+
+const $ = (id) => document.getElementById(id);
+const getJson = async (path, options) => {
+  const res = await fetch(path, { cache: 'no-store', ...options });
+  return { status: res.status, body: await res.json() };
+};
+
+async function refresh() {
+  try {
+    const health = await getJson('/health');
+    $('health').textContent = `version ${health.body.version}\ninstance ${health.body.instance}\nstarted ${health.body.startedAt}`;
+    const number = await getJson('/number');
+    $('current').textContent = number.body.value === null
+      ? 'nothing written yet'
+      : `${number.body.value}  (written ${number.body.writtenAt})`;
+  } catch (err) {
+    $('health').textContent = `no answer: ${err.message}`;
+  }
+}
+
+$('write').onclick = async () => {
+  const value = Number($('value').value);
+  if (!token) { $('writeResult').textContent = 'No token. Open the page as /#t=<token>.'; return; }
+  try {
+    const res = await getJson('/number', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Probe-Token': token },
+      body: JSON.stringify({ value }),
+    });
+    $('writeResult').textContent = res.status === 200 ? `written: ${res.body.value}` : `refused (${res.status}): ${res.body.error}`;
+  } catch (err) {
+    $('writeResult').textContent = `failed: ${err.message}`;
+  }
+  refresh();
+};
+
+$('measure').onclick = async () => {
+  const WARMUP = 3, SAMPLES = 50;
+  const times = [];
+  let failed = 0;
+  $('delay').textContent = 'measuring…';
+  for (let i = 0; i < WARMUP + SAMPLES; i++) {
+    const start = performance.now();
+    try {
+      const res = await fetch(`/ping?i=${i}`, { cache: 'no-store' });
+      if (res.status !== 204) throw new Error(String(res.status));
+      if (i >= WARMUP) times.push(performance.now() - start);
+    } catch (err) {
+      if (i >= WARMUP) failed++;
+    }
+  }
+  times.sort((a, b) => a - b);
+  const at = (q) => times.length ? Math.round(times[Math.min(times.length - 1, Math.ceil(q * times.length) - 1)]) : NaN;
+  const label = $('label').value || 'unlabelled';
+  $('delay').textContent =
+    `${label}: n=${times.length} failed=${failed} median=${at(0.5)} ms p95=${at(0.95)} ms max=${at(1)} ms\n` +
+    `${new Date().toISOString()}`;
+  $('delay').className = failed ? 'bad' : '';
+};
+
+refresh();
+</script>
+</body>
+</html>
