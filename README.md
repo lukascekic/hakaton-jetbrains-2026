@@ -5,6 +5,18 @@ Igra za štand: Kodee skače naviše, igrač ga vodi palcem. Telefon igra, serve
 - Arhitektura: `docs/arhitektura.md`. Ugovor između delova: `docs/ugovor.md` (verzija 3).
 - Javna adresa: `https://hakaton.autoservisx.rs`. Objava i vraćanje: `deploy/README.md`.
 
+## Kako smo radili
+
+Kod su pisali agenti u JetBrains Air-u, u terminalima. Tim ih je vodio kroz workflow sa kapijama:
+1. dva modela nezavisno, jedan bez uvida u drugi, pišu svoj pogled na task (sealed pass);
+2. lead ih poredi;
+3. drugi model proverava plan i isporuku;
+4. član tima odlučuje na kartici taska.
+
+- **Stanje workflow-a** je u repou [`hakaton-stanje`](https://github.com/lukascekic/hakaton-stanje): kartice taskova, pass fajlovi oba modela, pregledi i odluke tima. Odvojen je od koda jer ga dele svi agenti i sva tri laptopa, pa nije ni u jednoj grani ovog repoa.
+- Odluke: `projects/hakaton/decisions.md`. Taskovi i njihovo stanje: `projects/hakaton/TASKS.md`.
+- Pet Air sesija koje smo predali, i šta je rađeno u Air-u a šta drugim alatom: `projects/hakaton/prezentacija/sesije.md`.
+
 ## Lokalno, jednom komandom
 
 Treba Node 22.13 ili noviji.
