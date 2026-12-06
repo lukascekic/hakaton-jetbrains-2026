@@ -16,8 +16,9 @@ import { proofHash } from './proof-hash.mjs';
 // docs/dizajn.md, section 3.
 const ENEMY_ICONS = ['ghost', 'bomb', 'clone', 'lock', 'maze', 'mask', 'leak', 'robot', 'clock'];
 const CHIP_ICONS = ['eye', 'split', 'plan', 'test', 'branch', 'two'];
-// docs/dizajn.md, section 9: at least 4 pairs; the Kotlin pack promises at least 8 (task 08, criterion 1).
-const MIN_PAIRS = { default: 4, kotlin: 8 };
+// docs/dizajn.md, section 9: at least 4 pairs. Task 08 promises more: Kotlin at least 8 (criterion 1),
+// "Agents and Air" at least 5 (criterion 6).
+const MIN_PAIRS = { default: 4, kotlin: 8, air: 5 };
 const MIN_TWO_TRAP_PAIRS = 4;
 const MAX_LAST_CHAR_PAIRS = 2;
 const LANG = 'en'; // decisions.md, 2026-12-06: pack texts are in English.
@@ -74,12 +75,33 @@ function checkChip(chip, where, problems) {
 }
 
 // Kotlin source without comments, so a chip named only in a comment does not count as used.
-// Skips "..." and '...' literals; a quote nested inside a ${...} template is not handled.
+// Skips """...""", "..." and '...' literals; a quote nested inside a ${...} template is not handled.
+// Block comments nest in Kotlin, so /* /* */ */ is one comment.
 function stripComments(src) {
   let out = '';
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
-    if (c === '"' || c === "'") {
+    if (src.startsWith('"""', i)) {
+      const end = src.indexOf('"""', i + 3);
+      const stop = end < 0 ? src.length : end + 3;
+      out += src.slice(i, stop);
+      i = stop - 1;
+    } else if (src.startsWith('/*', i)) {
+      let depth = 0;
+      let j = i;
+      while (j < src.length) {
+        if (src.startsWith('/*', j)) {
+          depth++;
+          j += 2;
+        } else if (src.startsWith('*/', j)) {
+          depth--;
+          j += 2;
+          if (depth === 0) break;
+        } else j++;
+      }
+      out += ' ';
+      i = j - 1;
+    } else if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
       out += src.slice(i, j + 1);
@@ -87,10 +109,6 @@ function stripComments(src) {
     } else if (src.startsWith('//', i)) {
       while (i < src.length && src[i] !== '\n') i++;
       out += '\n';
-    } else if (src.startsWith('/*', i)) {
-      const end = src.indexOf('*/', i + 2);
-      i = end < 0 ? src.length : end + 1;
-      out += ' ';
     } else out += c;
   }
   return out;
