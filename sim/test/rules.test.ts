@@ -165,15 +165,18 @@ describe('gates', () => {
 });
 
 describe('IDE bulb', () => {
-  it('stands on the first row; after ideAtCorrect right plates on the next 3 rows; then on 1 row after each wrong', () => {
+  it('stands on the first row of every pair; after ideAtCorrect right plates on the next 3 rows; then on 1 row after each wrong', () => {
     for (const seed of [5, 6, 7, 8]) {
       const log = botRun({ seed, simVersion: 2 }, shape, noSwarm, 20000, { pick: 'random', seed }).log;
-      let left = 1;
+      let left = 0;
       let correct = 0;
       let unlocked = false;
+      const seen = new Set<number>();
       for (const e of log) {
-        expect(e.bulb).toBe(left > 0);
-        if (left > 0) left -= 1;
+        const first = !seen.has(e.pairIndex);
+        seen.add(e.pairIndex);
+        expect(e.bulb).toBe(first || left > 0);
+        if (!first && left > 0) left -= 1;
         if (e.right) {
           correct += 1;
           if (!unlocked && correct >= 2) {

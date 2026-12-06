@@ -251,3 +251,33 @@ describe('after a revive: 7 s of protection and a boost when nothing is near', (
     expect(v.events.map((e) => e.kind)).toContain('launch');
   });
 });
+
+// Luka, 2026-12-06: the bulb on every pair the first time it shows in a round,
+// so the player sees the right answer once and then tries to remember it.
+describe('the bulb on the first row of every pair', () => {
+  it('in every round the first row of each pair has the bulb', () => {
+    let rows = 0;
+    let firsts = 0;
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const b = botRun({ seed, simVersion: 5 }, shape, normal, 9000);
+      const run = createRun({ seed, simVersion: 5 }, shape, normal);
+      let i = 0;
+      for (let k = 0; k < b.steps; k += 1) {
+        const now: Input[] = [];
+        while (i < b.inputs.length && b.inputs[i]![0] === k) now.push(b.inputs[i++]!);
+        step(run, now);
+      }
+      const seen = new Set<number>();
+      for (const g of view(run).gateLog) {
+        rows += 1;
+        if (!seen.has(g.pairIndex)) {
+          firsts += 1;
+          expect(g.bulb, `seed ${seed}, row ${g.rowId}, pair ${g.pairIndex}`).toBe(true);
+          seen.add(g.pairIndex);
+        }
+      }
+    }
+    expect(firsts).toBeGreaterThan(60);
+    expect(rows).toBeGreaterThan(firsts);
+  });
+});

@@ -9,7 +9,7 @@
 // 15 s of protection, the IDE bulb, Air stairs and CONTINUE after a fall.
 import tuning from '../../design/tuning.json' with { type: 'json' };
 
-export const SIM_VERSION = 4;
+export const SIM_VERSION = 5;
 
 export type Input = readonly [step: number, kind: number, value: number];
 export interface RoundRef { seed: number; simVersion: number }
@@ -286,6 +286,8 @@ interface Plat { x: number; y: number; w: number; kind: PlatformKind; gone: bool
 interface Plate { x: number; w: number; choice: number; state: PlateState }
 interface Row {
   id: number; y: number; pairIndex: number; plates: Plate[]; bulbPlate: number | null;
+  /** The bulb is there because this is the pair's first row in the round. */
+  first: boolean;
   announced: boolean; announceStep: number; triggered: boolean; triggerStep: number;
 }
 type Stream = 'rng' | 'pairRng' | 'gateRng' | 'airRng';
@@ -314,6 +316,8 @@ interface RunState extends Run {
   nextRowId: number;
   roundPairs: number[]; pairOrder: number[]; pairCursor: number; reusePair: number;
   correct: number; ideUnlocked: boolean; bulbRowsLeft: number;
+  /** Pairs (bit per pair index) that already had a row in this round. */
+  seenPairs: number;
   airCharge: number; airNeed: number; airActive: boolean; airUntil: number;
   stairNextY: number; stairRow: number; stairTop: number; lastRowFake: boolean; noGateBelow: number;
   swarmOn: boolean; swarmY: number; swarmSpeed: number;
@@ -525,11 +529,16 @@ function createRow(s: RunState, rowY: number): void {
     plates.push({ x: c.gMargin + Math.imul(i, w + gap), w, choice, state: 'idle' });
   }
   let bulbPlate: number | null = null;
-  if (s.bulbRowsLeft > 0) {
+  const bit = 1 << (pairIndex & 31);
+  const first = (s.seenPairs & bit) === 0;
+  s.seenPairs |= bit;
+  if (first) {
+    bulbPlate = rightPos;
+  } else if (s.bulbRowsLeft > 0) {
     bulbPlate = rightPos;
     s.bulbRowsLeft -= 1;
   }
-  const row: Row = { id, y: rowY, pairIndex, plates, bulbPlate, announced: false, announceStep: -1, triggered: false, triggerStep: -1 };
+  const row: Row = { id, y: rowY, pairIndex, plates, bulbPlate, first, announced: false, announceStep: -1, triggered: false, triggerStep: -1 };
   s.rows.push(row);
   s.pending = row;
 
@@ -563,7 +572,8 @@ function dropPending(s: RunState): void {
   if (row === null) return;
   s.pending = null;
   s.reusePair = row.pairIndex;
-  if (row.bulbPlate !== null) s.bulbRowsLeft += 1;
+  if (row.first) s.seenPairs &= ~(1 << (row.pairIndex & 31));
+  else if (row.bulbPlate !== null) s.bulbRowsLeft += 1;
   s.rows = s.rows.filter((r) => r !== row);
   for (const p of s.platforms) if (p.rowId === row.id) retire(s, p);
 }
@@ -704,7 +714,9 @@ export function createRun(round: RoundRef, shape: PackShape, config: SimConfig):
     awaiting: false,
     nextRowId: 0,
     roundPairs: [], pairOrder: [], pairCursor: 0, reusePair: -1,
-    correct: 0, ideUnlocked: false, bulbRowsLeft: 1, // the bulb stands on the first row of every round
+    // The bulb stands on the first row of every pair in the round (Luka, 2026-12-06), so the
+    // first time shows the right answer and the next time tests it; IDE rows come on top.
+    correct: 0, ideUnlocked: false, bulbRowsLeft: 0, seenPairs: 0,
     airCharge: 0, airNeed: c.airAt, airActive: false, airUntil: 0,
     stairNextY: 0, stairRow: 0, stairTop: 0, lastRowFake: false, noGateBelow: 0,
     swarmOn: false, swarmY: 0, swarmSpeed: 0,
@@ -943,7 +955,7 @@ function hashOf(s: RunState): string {
     s.step, s.x, s.y, s.vy, s.targetX, s.bestY, s.anchorY, s.alive ? 1 : 0, s.fellAtStep ?? -1,
     s.rng, s.pairRng, s.gateRng, s.airRng, s.genY, s.genCenter,
     s.pending ? s.pending.id : -1, s.awaiting ? 1 : 0, s.nextRowId, s.pairCursor, s.reusePair,
-    s.correct, s.ideUnlocked ? 1 : 0, s.bulbRowsLeft,
+    s.correct, s.ideUnlocked ? 1 : 0, s.bulbRowsLeft, s.seenPairs,
     s.airCharge, s.airNeed, s.airActive ? 1 : 0, s.airUntil, s.stairNextY, s.stairRow, s.stairTop, s.lastRowFake ? 1 : 0, s.noGateBelow,
     s.swarmOn ? 1 : 0, s.swarmY, s.swarmSpeed, s.touchX, s.touchY, s.continueUsed ? 1 : 0, s.contGraceUntil,
     s.gateLog.length, s.platforms.length, s.rows.length, s.roundPairs.length, s.pairOrder.length,
@@ -954,7 +966,7 @@ function hashOf(s: RunState): string {
     put(p.x); put(p.y); put(p.w); put(KINDS.indexOf(p.kind)); put(p.gone ? 1 : 0); put(p.goneAt); put(p.rowId);
   }
   for (const r of s.rows) {
-    put(r.id); put(r.y); put(r.pairIndex); put(r.bulbPlate ?? -1); put(r.announced ? 1 : 0); put(r.announceStep);
+    put(r.id); put(r.y); put(r.pairIndex); put(r.bulbPlate ?? -1); put(r.first ? 1 : 0); put(r.announced ? 1 : 0); put(r.announceStep);
     put(r.triggered ? 1 : 0); put(r.triggerStep);
     for (const p of r.plates) {
       put(p.x); put(p.w); put(p.choice); put(PLATE_STATES.indexOf(p.state));

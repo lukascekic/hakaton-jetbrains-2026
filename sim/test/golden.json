@@ -1,8 +1,8 @@
 {
- "simVersion": 4,
+ "simVersion": 5,
  "round": {
   "seed": 1830492211,
-  "simVersion": 4
+  "simVersion": 5
  },
  "shape": {
   "trapsPerPair": [
@@ -69,8 +69,8 @@
   "continueGraceMs": 7000,
   "continueBoostSpeed": 1260,
   "swarmStartMs": 15000,
-  "swarmStartSpeed": 45,
-  "swarmStepEveryMs": 10000,
+  "swarmStartSpeed": 15,
+  "swarmStepEveryMs": 6000,
   "threeGatesFromRow": 5,
   "ideAtCorrect": 2,
   "airAtCorrect": 4,
@@ -203,25 +203,25 @@
   [5970,1,579]
  ],
  "checkpoints": [
-  { "step": 600, "hash": "f3321ddf" },
-  { "step": 1200, "hash": "4e4b9a5c" },
-  { "step": 1800, "hash": "fd4e6fa9" },
-  { "step": 2400, "hash": "06b2fbf0" },
-  { "step": 3000, "hash": "f2967c50" },
-  { "step": 3600, "hash": "492c1c8b" },
-  { "step": 4200, "hash": "8537c7c8" },
-  { "step": 4800, "hash": "1ac586c1" },
-  { "step": 5400, "hash": "046b6baf" },
-  { "step": 6000, "hash": "abfd9015" }
+  { "step": 600, "hash": "bde7bf75" },
+  { "step": 1200, "hash": "05088e4b" },
+  { "step": 1800, "hash": "5d693020" },
+  { "step": 2400, "hash": "c092ea2f" },
+  { "step": 3000, "hash": "8aa2f419" },
+  { "step": 3600, "hash": "6df606a0" },
+  { "step": 4200, "hash": "7ebe4467" },
+  { "step": 4800, "hash": "3665bab4" },
+  { "step": 5400, "hash": "9f1f5f78" },
+  { "step": 6000, "hash": "efc70b38" }
  ],
  "landing": {
   "step": 35,
-  "before": "a9516507",
-  "after": "721e6918"
+  "before": "6f25d2e0",
+  "after": "f753392f"
  },
  "result": {
   "height": 1686,
-  "hash": "abfd9015",
+  "hash": "efc70b38",
   "steps": 6000,
   "alive": true,
   "fellAtStep": null
