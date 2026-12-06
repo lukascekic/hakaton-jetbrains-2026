@@ -50,6 +50,13 @@ const FIXED_MS = 500;
 const ARROWS_MS = 700;
 const BREAK_MS = 420;
 const LAND_SHOW_MS = 140;
+/** At most three flashes a second (dizajn section 8, item 5). */
+const FLASH_GAP_MS = 334;
+/** Camera kick on a right plate: px in the direction of flight, eased back. */
+const KICK_PX = 6;
+const KICK_MS = 120;
+/** The screen edge pulses this many steps before the swarm speeds up (half a second). */
+const PULSE_STEPS = 30;
 
 const KODEE_BOX = 64;
 /** In the official pictures the feet sit at 84% of the height (design/ekrani-igra.html). */
@@ -109,6 +116,10 @@ export class Renderer {
   private popupFromH = 0;
   private popupAt = -1e9;
   private lastPopupBox: Box | null = null;
+  private lastFlash = -1e9;
+  private kickAt = -1e9;
+  /** Passed enemies, kept as a check next to the line number (item 7): row id to world px. */
+  private readonly marks = new Map<number, number>();
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -116,6 +127,8 @@ export class Renderer {
     private readonly pack: Pack | undefined,
     private readonly nums: Numbers,
     private readonly platformCode: boolean,
+    /** prefers-reduced-motion: no camera kick. */
+    private readonly reducedMotion = false,
   ) {}
 
   resize(field: Field, dpr: number): void {
@@ -134,12 +147,13 @@ export class Renderer {
       if (e.kind === 'hit') {
         if (e.rowId !== undefined) {
           this.hitAt.set(e.rowId, now);
-          this.flashAt.set(e.rowId, now);
+          this.flash(e.rowId, now);
         }
         this.popAt = now;
         this.gainAt = now;
+        if (!this.reducedMotion) this.kickAt = now;
       } else if (e.kind === 'miss') {
-        if (e.rowId !== undefined) this.flashAt.set(e.rowId, now);
+        if (e.rowId !== undefined) this.flash(e.rowId, now);
         this.arrowsAt = now;
       } else if (e.kind === 'land') {
         this.landAt = now;
@@ -156,6 +170,16 @@ export class Renderer {
     while (this.breaks.length > 0 && now - this.breaks[0]!.at > BREAK_MS) this.breaks.shift();
     if (this.hitAt.size > 50) this.hitAt.clear();
     if (this.flashAt.size > 50) this.flashAt.clear();
+    for (const row of v.gateRows) {
+      if (row.plates.some((p) => p.state === 'right')) this.marks.set(row.id, (row.y + row.bandH) / v.unit + this.nums.enemyAbovePx - 20);
+    }
+    if (this.marks.size > 40) this.marks.delete(this.marks.keys().next().value!);
+  }
+
+  private flash(rowId: number, now: number): void {
+    if (now - this.lastFlash < FLASH_GAP_MS) return;
+    this.lastFlash = now;
+    this.flashAt.set(rowId, now);
   }
 
   draw(s: FrameState): void {
@@ -177,14 +201,18 @@ export class Renderer {
     ctx.fillStyle = C.editor;
     ctx.fillRect(0, 0, WORLD_W, cam.viewH);
 
+    // the world layers move with the camera kick; panels and the top bar do not
+    const kt = (now - this.kickAt) / KICK_MS;
+    const kick = kt >= 0 && kt < 1 ? KICK_PX * (1 - easeOut(kt)) : 0;
+    ctx.save();
+    ctx.translate(0, kick);
     this.drawGutter(cam);
     this.drawPlatforms(v, cam, k);
     this.drawBreaks(cam, now);
     for (const row of v.gateRows) this.drawRow(row, v, cam, now);
     this.drawAgents(v);
     this.drawKodee(v, cam, now);
-    this.drawPopup(v, cam, now);
-    this.drawProblems(v, cam, now);
+    ctx.restore();
     if (s.steerHint) {
       ctx.font = `400 13px ${MONO}`;
       ctx.fillStyle = C.gutter;
@@ -192,6 +220,9 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillText('// drag to steer', 42, cam.viewH - PROBLEMS_BAR_H - 40);
     }
+    this.drawPopup(v, cam, now);
+    this.drawProblems(v, cam, now);
+    this.drawPulse(v, cam);
     this.drawAirButton(v, cam, now, s.airPending);
     this.drawTopBar(v);
     if (s.fpsText !== null) {
@@ -204,6 +235,19 @@ export class Renderer {
       ctx.fillStyle = C.warn;
       ctx.fillText(s.fpsText, WORLD_W - 9, HUD_H + 7);
     }
+  }
+
+  /** Item 6: the screen edge pulses for half a second before the swarm speeds up. */
+  private drawPulse(v: View, cam: Camera): void {
+    const n = v.swarm?.nextStepIn ?? 0;
+    if (n <= 0 || n > PULSE_STEPS) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = 0.7 * Math.abs(Math.sin((Math.PI * n) / (PULSE_STEPS / 2)));
+    ctx.strokeStyle = C.error;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, HUD_H + 2, WORLD_W - 4, cam.viewH - HUD_H - 4);
+    ctx.restore();
   }
 
   // ---- gutter: line numbers are the height ruler
@@ -223,6 +267,14 @@ export class Renderer {
       const y = screenY(cam, line * LINE_PX);
       if (y < HUD_H + 6) continue;
       ctx.fillText(String(line), 24, y);
+    }
+    // item 7: every enemy passed through the right plate stays as a check by its line
+    ctx.font = `700 12px ${MONO}`;
+    ctx.fillStyle = C.ok;
+    ctx.textAlign = 'left';
+    for (const worldY of this.marks.values()) {
+      const y = screenY(cam, worldY);
+      if (y > HUD_H + 6 && y < cam.viewH) ctx.fillText('✓', 3, y);
     }
   }
 

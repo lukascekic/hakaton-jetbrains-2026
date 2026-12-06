@@ -33,6 +33,8 @@ export interface GameEnd { steps: number; inputs: readonly Input[]; result: Resu
 
 /** Device pixels per CSS px are capped here: more costs frames on a phone and is not seen. */
 const MAX_DPR = 2;
+/** Hit stop on a right plate: 40 to 80 ms (dizajn section 8, item 5). */
+const FREEZE_MS = 60;
 
 /** Starts a run inside host. Returns a function that removes the game from the page. */
 export function startGame(host: HTMLElement, setup: GameSetup, onEnd: (end: GameEnd) => void): () => void {
@@ -48,7 +50,8 @@ export function startGameWith(host: HTMLElement, setup: GameSetup, onEnd: (end: 
 
   const assets = loadAssets();
   const nums = drawNumbers(setup.config);
-  const renderer = new Renderer(ctx, assets, setup.pack, nums, tuning.display.platformCode !== 0);
+  const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const renderer = new Renderer(ctx, assets, setup.pack, nums, tuning.display.platformCode !== 0, reducedMotion);
 
   let field: Field = { left: 0, width: 1, height: 1 };
   const scale = (): number => field.width / WORLD_W;
@@ -119,12 +122,19 @@ export function startGameWith(host: HTMLElement, setup: GameSetup, onEnd: (end: 
 
   const events: SimEvent[] = [];
   let finished = false;
+  /** Item 5: the game stands still for a moment after a right plate. */
+  let frozenUntil = -1;
   const stopLoop = runLoop((steps) => {
     const now = performance.now();
     events.length = 0;
-    for (let i = 0; i < steps && rec.end === null; i += 1) {
+    const run = now < frozenUntil ? 0 : steps;
+    for (let i = 0; i < run && rec.end === null; i += 1) {
       rec.tick();
-      for (const e of rec.view.events) events.push(e);
+      for (const e of rec.view.events) {
+        events.push(e);
+        if (e.kind === 'hit') frozenUntil = now + FREEZE_MS;
+      }
+      if (now < frozenUntil) break;
     }
     if (meter !== null) {
       if (lastFrameAt !== null) meter.add(now, now - lastFrameAt);
