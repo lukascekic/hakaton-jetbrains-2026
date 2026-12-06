@@ -97,6 +97,8 @@ try {
     before = after?.body.events ?? before;
   }
 
+  // On the server /srv/hakaton/backups belongs to uid 1000; a fresh volume belongs to root.
+  docker(['run', '--rm', '-v', `${volume}-backups:/backups`, BASE_IMAGE, 'chown', '1000:1000', '/backups']);
   const backup = docker(['run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp', '--user', 'node',
     '-v', `${volume}:/data`, '-v', `${volume}-backups:/backups`,
     '-v', `${process.cwd()}/deploy/backup:/b:ro`, '-e', 'BACKUP_DIR=/backups',
