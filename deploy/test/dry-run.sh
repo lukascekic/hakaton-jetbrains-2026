@@ -40,13 +40,18 @@ deploy bbb2222; expect "second deploy is accepted and pulls a data copy first" 0
 deploy ccc3333 --drill-broken; expect "a version that exits on start is refused and the last good one comes back" 1 $? "Restored and verified: bbb2222"
 [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && [ ! -d "$W/srv/state/lock" ] && ok "still bbb2222, lock released" || bad "state after broken deploy"
 
-HAKATON_FORCE_FAIL=existing deploy ddd4444; expect "right version but a failing existing-services check is refused" 1 $? "Restored and verified: bbb2222"
+export HAKATON_FORCE_FAIL=existing; deploy ddd4444; code=$?; unset HAKATON_FORCE_FAIL
+expect "right version but a failing existing-services check is refused" 1 $code "Restored and verified: bbb2222"
 grep -q "NOT ACCEPTED: ddd4444 failed existing" "$W/out" && [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && ok "only the existing-services check failed; back on bbb2222" || bad "state after forced failure"
 
 HAKATON_DIR="$W/srv" sh deploy/remote.sh lock "someone else, test" > /dev/null
 deploy eee5555; expect "a second deploy at the same time stops" 3 $? "holds the lock"
 [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && ok "nothing changed while the lock was held" || bad "state under lock"
 HAKATON_DIR="$W/srv" sh deploy/remote.sh unlock > /dev/null
+
+export HAKATON_FORCE_FAIL=existing; node deploy/rollback.mjs > "$W/out" 2>&1; code=$?; unset HAKATON_FORCE_FAIL
+expect "a rollback whose check fails returns to the current version" 1 $code "Restored and verified: bbb2222"
+[ "$(state current)" = bbb2222 ] && [ "$(state previous)" = aaa1111 ] && [ "$(version)" = bbb2222 ] && ok "current and previous unchanged after the refused rollback" || bad "state after refused rollback"
 
 node deploy/rollback.mjs > "$W/out" 2>&1; expect "rollback goes to the previous version without a build" 0 $? "ROLLED BACK to aaa1111"
 [ "$(state current)" = aaa1111 ] && [ "$(state previous)" = bbb2222 ] && [ "$(version)" = aaa1111 ] && ok "current aaa1111, previous bbb2222" || bad "state after rollback"
