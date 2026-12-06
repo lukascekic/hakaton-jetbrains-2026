@@ -12,3 +12,12 @@ build/
 .env
 deploy/local.env
 deploy/.state/
+
+# Task 04: build output and local data
+dist/
+server/dist/
+data/
+*.sqlite
+*.sqlite-journal
+test-results/
+playwright-report/

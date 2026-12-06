@@ -1,6 +1,6 @@
 # Arhitektura
 
-**Stanje:** nacrt 5, 2026-12-06. Posle falsifier-a i tri kruga pregleda. Ugovor je u `docs/ugovor.md`.
+**Stanje:** nacrt 5, 2026-12-06, posle falsifier-a i tri kruga pregleda; od tada vlasnik je task 04, koji je promenio samo bazni image (odeljak 1). Ugovor je u `docs/ugovor.md`.
 
 Nivo dokaza uz svaku odluku: **A** ugovor ili standard · **H** odluka tima · **1** izvršena provera · **2** zvanična dokumentacija · **3** istraživanje · **4** nezavisna kritika drugog modela · **5** obrazloženje bez provere.
 
@@ -45,7 +45,7 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 ## 1. Stack
 
-**Odluka.** TypeScript svuda. Na serveru Node 24 u Docker kontejneru; lokalno radi i Node 22.13 ili noviji. Jedan repo sa npm radnim prostorima: `contract/`, `sim/`, `server/`, `client/`, `tablet/`, `operator/`, `tools/`.
+**Odluka.** TypeScript svuda. Na serveru Node 22.23.5 u Docker kontejneru (`node:22.23.5-alpine`), isti image kao kontejner za kopije iz taska 03, pa oba otvaraju tabelu događaja istim SQLite-om (task 04, po nalazu falsifier-a; ranije je ovde pisalo Node 24). Lokalno radi Node 22.13 ili noviji. Jedan repo sa npm radnim prostorima: `contract/`, `sim/`, `server/`, `client/`, `tablet/`, `operator/`, `tools/`.
 
 - Telefon: Vite, TypeScript, Canvas 2D, bez okvira za igru.
 - Server: Fastify. Ulaz se proverava po opisima poruka iz `contract/`, iz kojih nastaju i tipovi za telefon i server.
@@ -241,7 +241,7 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 | Lažan rezultat | Ponavljanje na serveru; potpisan opis runde | Bot i igra usporena alatom |
 | Oživljavanje samog sebe | Dozvola se troši jednom, u događaju koji prihvata rundu. Regrut je identitet bez ijedne runde, i svoje jedino pravo da oživi troši kad se javi na poziv. Jedan poziv prima jednog regruta. Server ponovi prvih 15 s regrutove runde. Ime regruta se vidi javno | Ista osoba sa dva uređaja. Server garantuje „jednom po sačuvanom identitetu", to jest po profilu browsera, a ne po fizičkom uređaju: privatni prozor ili obrisano čuvanje daju nov identitet. Jače od toga browser ne može bez prepoznavanja uređaja, koje ne radimo |
 | Pogađanje koda za upis | Najviše pet pokušaja u minutu po igraču. Kod se menja svakog minuta | Slika iPad-a poslata prijatelju |
-| Isti upis donosi više života | Jedna runda se upisuje jednom i donosi najviše jedan život, ma koliko pokušaja stiglo | |
+| Isti upis se računa više puta | Jedna runda se upisuje jednom, ma koliko pokušaja stiglo. Upis ne donosi život (ugovor, verzija 3) | |
 | Čitanje koda sa `/api/tablet` | Stranica za iPad traži ključ prikaza | |
 | Ružan nadimak | I8. Operater može da sakrije jednog igrača, po njegovom identitetu, pa sakrivanje važi i kad promeni ime | Slobodan tekst ostaje (H); provera jezičkim modelom je odložena |
 | Tuđa komanda panela, poslata ponovo | Ključ operatera se proverava pre nego što se vrati sačuvan ishod | |
