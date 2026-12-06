@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MAX_PENDING, PENDING_MS, SESSION_MS } from '../src/access';
 import { buildApp } from '../src/app';
@@ -13,6 +14,8 @@ import { DEFAULT_SETTINGS } from '../src/state';
 import { EventStore } from '../src/store';
 
 const ORIGIN = 'https://game.example';
+/** Packs from the repo, also when the tests run from server/ (npm test). */
+const CONTENT_DIR = fileURLToPath(new URL('../../content', import.meta.url));
 const CLIENT_ID = 'cid.apps.googleusercontent.com';
 const OWNER = 'owner@gmail.com';
 const OP_KEY = 'machine-key-for-tools-123';
@@ -55,7 +58,7 @@ function makeApp(opts: { dir?: string; clock?: Clock; google?: boolean; owner?: 
   if (!opts.dir) dirs.push(dir);
   const clock = opts.clock ?? { t: 1_800_000_000_000 };
   const env = readEnv({
-    DATA_DIR: dir, STATIC_DIR: join(dir, 'none'), PUBLIC_URL: ORIGIN, OPERATOR_KEY: OP_KEY,
+    DATA_DIR: dir, STATIC_DIR: join(dir, 'none'), CONTENT_DIR, PUBLIC_URL: ORIGIN, OPERATOR_KEY: OP_KEY,
     ...(opts.google === false ? {} : { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: 'example-google-secret' }),
     OWNER_EMAIL: opts.owner ?? (opts.google === false ? DEV_OWNER_EMAIL : OWNER),
   });

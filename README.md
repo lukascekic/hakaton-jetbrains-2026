@@ -2,7 +2,7 @@
 
 Igra za štand: Kodee skače naviše, igrač ga vodi palcem. Telefon igra, server sam ponovi svaku rundu i čuva rezultat, iPad pokazuje tabelu.
 
-- Arhitektura: `docs/arhitektura.md`. Ugovor između delova: `docs/ugovor.md` (verzija 4).
+- Arhitektura: `docs/arhitektura.md`. Ugovor između delova: `docs/ugovor.md` (verzija 5).
 - Javna adresa: `https://hakaton.autoservisx.rs`. Objava i vraćanje: `deploy/README.md`.
 
 ## Kako smo radili
