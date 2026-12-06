@@ -27,6 +27,8 @@ export interface BotOptions {
   seed?: number;
   /** For 'memory': the right plate position per row number (0-based), from an earlier round. */
   remember?: readonly number[];
+  /** Steer onto invented Air stairs too (a player who does not review the agents' work). */
+  trustFakes?: boolean;
 }
 
 export interface BotRun {
@@ -82,7 +84,7 @@ export function botRun(round: RoundRef, shape: PackShape, config: SimConfig, max
   for (; k < maxSteps; k += 1) {
     const v = view(run);
     if (!v.alive) break;
-    const live = v.platforms.filter((p) => !p.gone && p.kind !== 'fake');
+    const live = v.platforms.filter((p) => !p.gone && (options.trustFakes || p.kind !== 'fake'));
     if (v.events.some((e) => e.kind === 'land' || e.kind === 'continue')) lastLand = v.y;
     const now: Input[] = [];
     if (!options.idle && k % 6 === 0) {

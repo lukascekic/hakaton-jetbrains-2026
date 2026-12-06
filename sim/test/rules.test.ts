@@ -285,7 +285,31 @@ describe('Air', () => {
       if (v.events.some((x) => x.kind === 'fakeBreak')) breaks += 1;
     });
     expect(stairJumps).toBeGreaterThan(5);
-    expect(breaks).toBeGreaterThanOrEqual(0);
+    expect(breaks).toBe(0); // this bot steps around invented stairs
+  });
+
+  it('an invented stair breaks under the feet and Kodee falls to the stair row below', () => {
+    let breaks = 0;
+    let fellFrom: number | null = null;
+    let drops = 0;
+    for (const seed of [21, 22, 23]) {
+      const r = { seed, simVersion: 2 };
+      const t = botRun(r, shape, noSwarm, 20000, { air: true, trustFakes: true });
+      watch(r, shape, noSwarm, t.inputs, t.steps, (v) => {
+        if (v.events.some((x) => x.kind === 'fakeBreak')) {
+          breaks += 1;
+          expect(v.vy).toBeLessThan(0);
+          const broken = v.platforms.find((p) => p.kind === 'fake' && p.gone && Math.abs(p.y - v.y) < 20 * PX)!;
+          expect(broken).toBeDefined();
+          fellFrom = broken.y;
+        } else if (fellFrom !== null && v.events.some((x) => x.kind === 'land')) {
+          if (fellFrom - v.y === 168 * PX) drops += 1;
+          fellFrom = null;
+        }
+      });
+    }
+    expect(breaks).toBeGreaterThan(0);
+    expect(drops).toBeGreaterThan(0);
   });
 });
 
