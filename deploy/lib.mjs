@@ -74,9 +74,11 @@ export function openRemote(env) {
     if (first.status !== 0) fail('cannot connect to the server over ssh (HAKATON_SSH in deploy/local.env).');
     process.on('exit', () => spawnSync('ssh', [...options, '-O', 'exit', env.HAKATON_SSH], { stdio: 'ignore' }));
   }
+  // The variable is exported as its own statement: a prefix assignment
+  // ("VAR=x cmd") is not allowed in front of a subshell or a compound command.
   const wrap = (command) => (local
-    ? ['sh', ['-c', `HAKATON_DIR='${dir}' ${command}`]]
-    : ['ssh', [...options, env.HAKATON_SSH, `HAKATON_DIR='${dir}' ${command}`]]);
+    ? ['sh', ['-c', `HAKATON_DIR='${dir}'; export HAKATON_DIR; ${command}`]]
+    : ['ssh', [...options, env.HAKATON_SSH, `HAKATON_DIR='${dir}'; export HAKATON_DIR; ${command}`]]);
 
   // run(command, { input, from, rawTo }) -> { code, out }
   //   input: a string or Buffer sent to stdin
