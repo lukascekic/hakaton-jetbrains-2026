@@ -55,8 +55,6 @@ export function buildApp({ env, store, now }: AppDeps): App {
       reply.header(HEADER_SIM_VERSION, String(SIM_VERSION));
       reply.header(HEADER_CONTRACT_VERSION, String(CONTRACT_VERSION));
       reply.header('Cache-Control', 'no-store');
-      // Every processing step starts by closing hours whose boundary has passed (ugovor, section 4).
-      if (!req.url.startsWith('/healthz')) closeHours(ctx);
     }
   });
 

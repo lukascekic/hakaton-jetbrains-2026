@@ -4,11 +4,12 @@
 // node:sqlite is synchronous: two equal requests at the same moment are
 // handled one after the other, like two requests one after the other.
 import type { FastifyInstance } from 'fastify';
-import { canonicalJson, INPUT_MOVE, inputsInOrder, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
+import { canonicalJson, INPUT_CONTINUE, INPUT_MOVE, inputsInOrder, MOVE_MAX, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
 import { replay, SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import { roundSigOk } from '../sign';
 import { hourBoundary } from '../state';
+import { closeHours } from '../table';
 
 /** One run per player every 5 s (ugovor, section 1). */
 export const RUN_EVERY_MS = 5000;
@@ -22,6 +23,13 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (!inputsInOrder(body.inputs, body.steps)) {
       return fail(reply, 400, 'invalid', 'Inputs must be ordered by step, each step in 0 .. steps - 1.');
     }
+    if (body.permit && !body.inputs.some((input) => input[1] === INPUT_CONTINUE)) {
+      return fail(reply, 400, 'invalid', 'A permit comes only with a CONTINUE input.');
+    }
+
+    // Hours whose boundary has passed are closed before the command (ugovor, section 12).
+    const ts = ctx.now();
+    closeHours(ctx, ts);
 
     // 2. A known action key returns the stored outcome, with no further check.
     const key = `run:${body.runId}`;
@@ -36,7 +44,6 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     // 3. Checks by the current state: signature, then rate.
     const r = body.round;
     if (!roundSigOk(env.eventSecret, r)) return fail(reply, 422, 'bad_signature', 'Round signature does not match.');
-    const ts = ctx.now();
     const last = state.lastRunTs.get(body.playerId);
     if (last !== undefined && ts - last < RUN_EVERY_MS) {
       return fail(reply, 429, 'rate_limited', 'One run every 5 s.', { retryAfterSec: Math.ceil((last + RUN_EVERY_MS - ts) / 1000) });
@@ -49,8 +56,8 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     let verify: RunResponse['verify'];
     let mismatch = false;
     if (sameVersion) {
-      if (body.inputs.some((input) => input[1] !== INPUT_MOVE)) {
-        return fail(reply, 400, 'invalid', 'This sim version knows only MOVE inputs.');
+      if (body.inputs.some((input) => input[1] !== INPUT_MOVE || input[2] < 0 || input[2] > MOVE_MAX)) {
+        return fail(reply, 400, 'invalid', 'This sim version knows only MOVE inputs, with a value in 0 .. 1023.');
       }
       const pack = state.packShapes.get(r.packHash);
       if (!config || !pack) {

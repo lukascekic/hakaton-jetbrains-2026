@@ -6,7 +6,7 @@ import { fail, type Ctx } from '../ctx';
 import { shortHash } from '../files';
 import { seedFor, signRound } from '../sign';
 import { hourOf } from '../state';
-import { closesInSec } from '../table';
+import { closeHours, closesInSec } from '../table';
 
 export function roundRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get<{ Querystring: { player: string } }>('/api/round', { schema: { querystring: RoundQuery } }, async (req, reply) => {
@@ -24,6 +24,7 @@ export function roundRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     };
     const configHash = shortHash(canonicalJson(config));
     const ts = ctx.now();
+    closeHours(ctx, ts);
     // The round is issued only once both events for its hashes are written.
     if (!state.configs.has(configHash)) {
       ctx.record({ ts, type: 'config_issued', key: null, epoch: state.epoch, body: { configHash, config }, outcome: null });

@@ -15,6 +15,8 @@ export default tseslint.config({
       { selector: "BinaryExpression[operator='/']", message: 'Use idiv().' },
       { selector: "AssignmentExpression[operator='/=']", message: 'Use idiv().' },
       { selector: "BinaryExpression[operator='**']", message: 'No powers in sim/.' },
+      { selector: "BinaryExpression[operator='*']", message: 'Use Math.imul().' },
+      { selector: "AssignmentExpression[operator='*=']", message: 'Use Math.imul().' },
       { selector: 'Literal[raw=/\\./]', message: 'No fractional literals in sim/.' },
       { selector: 'ImportDeclaration', message: 'sim/ imports nothing.' },
     ],

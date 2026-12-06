@@ -195,6 +195,8 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promi
     try {
       json = await res.json();
     } catch {
+      // A cut or broken body of a 2xx is not a confirmation: the caller must send again.
+      if (res.status >= 200 && res.status < 300) throw new NetError(`${res.status} with an unreadable body`);
       json = null;
     }
     return { status: res.status, json };
@@ -248,6 +250,14 @@ function retryLater(key: string, p: Pending, atLeastSec: number): void {
   p.timer = setTimeout(() => void send(key), Math.max(step, atLeastSec) * 1000);
 }
 
+/** A confirmation counts only when it is a whole RunResponse for this run. */
+function isRunResponse(v: unknown, runId: string): v is RunResponse {
+  const r = v as Partial<RunResponse> | null;
+  return r !== null && typeof r === 'object' && r.runId === runId && r.status === 'accepted'
+    && typeof r.height === 'number' && typeof r.verify === 'string' && typeof r.onTable === 'boolean'
+    && (r.why === null || typeof r.why === 'string');
+}
+
 /** Sends one stored command. 2xx and other 4xx end it; 408, 429, 5xx and network errors keep it. */
 async function send(key: string): Promise<void> {
   let p = pending.get(key);
@@ -270,9 +280,10 @@ async function send(key: string): Promise<void> {
   try {
     const res = await call('POST', cmd.path, cmd.body);
     if (res.status >= 200 && res.status < 300) {
+      if (!isRunResponse(res.json, runId)) throw new NetError('2xx without a whole RunResponse');
       remove(key);
       pending.delete(key);
-      emit({ kind: 'accepted', runId, response: res.json as RunResponse });
+      emit({ kind: 'accepted', runId, response: res.json });
       return;
     }
     if (res.status !== 408 && res.status !== 429 && res.status < 500) {
