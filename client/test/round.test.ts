@@ -162,8 +162,22 @@ describe("the recruit's mission", () => {
     return { m, reports };
   }
   const frame = (step: number, alive = true): View => ({ step, height: 100, alive } as View);
-  // until order 05-2 merges: the game hands the frame its inputs as a second argument, or nothing
+  // The game hands the frame its inputs; the cast also lets a test leave them out.
   type Frame = (v: View, inputs?: readonly Input[]) => void;
+
+  it('a recruit who falls after step 900 with revives on reports before its own fall screen is answered', async () => {
+    const { m, reports } = mission();
+    let answer: (r: FallResult) => void = () => undefined;
+    const f = fakes(() => new Promise<FallResult>((ok) => { answer = ok; }));
+    runRound(host, f.plan(true, { mission: m }), f.deps, f.onDone);
+    f.games[0]!.end(fell(950, [[0, 1, 512], [920, 1, 700]]));
+    await tick();
+    expect(f.falls).toHaveLength(1);
+    expect(reports).toEqual([{ round, inputs: [[0, 1, 512]], steps: 900 }]);
+    answer({ kind: 'end' });
+    await tick();
+    expect(reports).toHaveLength(1);
+  });
 
   it('reports once, at step 900 of a live run, with the inputs before step 900', async () => {
     const { m, reports } = mission();
