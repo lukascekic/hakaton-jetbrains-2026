@@ -18,7 +18,11 @@ function reloadSoon(): void {
   if (reloadTimer === null) reloadTimer = window.setTimeout(() => location.reload(), RELOAD_AFTER_MS);
 }
 
+/** The newest state of each run sent from this page, also when no end screen shows it yet. */
+const latest = new Map<string, RunState>();
+
 function showRunState(s: RunState): void {
+  latest.set(s.runId, s);
   if (endScreen === null || endScreen.runId !== s.runId) return;
   endScreen.screen.setState(s);
   if (reloadsAfter(s)) reloadSoon();
@@ -65,7 +69,7 @@ function play(info: RoundInfo): void {
     const next = fetchRound();
     const screen = showEnd(app, end.result.height, first, () => {
       endScreen = null;
-      if (reloadTimer !== null || reloadsAfter(first)) {
+      if (reloadTimer !== null) {
         location.reload();
         return;
       }
@@ -76,7 +80,9 @@ function play(info: RoundInfo): void {
       });
     });
     endScreen = { runId: first.runId, screen };
-    if (reloadsAfter(first)) reloadSoon();
+    const known = latest.get(first.runId);
+    if (known !== undefined && known !== first) showRunState(known);
+    else if (reloadsAfter(first)) reloadSoon();
   });
 }
 

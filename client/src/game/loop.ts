@@ -30,8 +30,11 @@ export function runLoop(frame: (steps: number) => void): () => void {
   let last: number | null = null;
   let id = 0;
   let running = true;
-  const tick = (now: number): void => {
+  const tick = (): void => {
     if (!running) return;
+    // The clock is read here rather than taken from requestAnimationFrame, so
+    // every browser measures frames with the same clock.
+    const now = performance.now();
     const steps = last === null ? 0 : fixed.advance(now - last);
     last = now;
     frame(steps);
