@@ -1,0 +1,10 @@
+# What the server hosted before task 03. Proposed by the lead from public
+# reads on 2026-12-06 01:25; the owner of the server confirms the list.
+# One check per line:   URL  STATUS  WORD  [bust]
+
+# The site (Next.js). The page can be answered from the application's cache.
+https://autoservisx.rs/            200  Servis
+https://www.autoservisx.rs/        301  -
+# The API (NestJS). This one reaches the application, Postgres and Redis:
+# it stops answering "ok" when either of them is down.
+https://api.autoservisx.rs/health  200  "status":"ok"
