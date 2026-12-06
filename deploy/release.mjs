@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { DEPLOY_DIR, loadLocalEnv, openRemote, fail, sleep, tryGet, parseJson } from './lib.mjs';
 import { checkExisting } from './check-existing.mjs';
 
@@ -18,6 +19,7 @@ export const IMAGE = 'hakaton-game';
 export const env = loadLocalEnv(['HAKATON_SSH', 'HAKATON_HOST']);
 export const baseUrl = process.env.HAKATON_BASE_URL || `https://${env.HAKATON_HOST}`;
 export const say = (text) => console.log(text);
+const local = env.HAKATON_SSH === 'local';
 
 // The config of the working folder. A deploy uses the config of the commit it
 // deploys instead; see deploy.mjs.
@@ -42,20 +44,43 @@ export async function lock(remote, what) {
     `else echo "BUSY: $(cat '${state}/lock/owner' 2>/dev/null || echo 'owner unknown')"; exit 3; fi`,
   );
   if (res.code === 3) {
-    fail(`another deploy or rollback holds the lock.\n  ${res.out}\n  Nothing was changed. If that run is dead: "node deploy/status.mjs", then "node deploy/unlock.mjs".`, 3);
+    fail(`another deploy or rollback holds the lock.\n  ${res.out}\n  Nothing was changed. If you know that run has stopped: "node deploy/status.mjs", then "node deploy/unlock.mjs --i-checked".`, 3);
   }
   if (res.code !== 0) fail(`could not take the lock: ${res.out}`);
 }
 
 export const unlock = (remote) => remote.run(`rm -rf '${remote.dir}/state/lock'`);
 
-// Copies our files to the server. Call only while holding the lock. They are
-// written in place (cat >), because one of them is mounted as a single file.
+// Files that a running container has mounted one by one. They are replaced
+// in place, keeping the inode the container sees; the others by rename.
+const MOUNTED_SINGLY = new Set(['backup.js']);
+const sha256 = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
+
+// Copies our files to the server. Call only while holding the lock.
+// Each file is first sent next to its live copy as <name>.new and checked by
+// SHA-256; only when all of them arrived whole are they put in place, in one
+// command on the server. A transfer cut short leaves the files in use as they
+// were, so status, rollback and the next deploy still work.
 export async function ship(remote, files) {
+  const dir = remote.dir;
   for (const [name, content] of files) {
-    const res = await remote.run(`cat > '${remote.dir}/${name}'`, { input: content });
-    if (res.code !== 0) throw new Error(`could not copy ${name} to the server: ${res.out}`);
+    // Dry run only: send half of one file, as when the connection drops.
+    const body = local && process.env.HAKATON_TEST_SHIP_TRUNCATE === name ? content.subarray(0, Math.floor(content.length / 2)) : content;
+    const res = await remote.run(`cat > '${dir}/${name}.new'`, { input: body });
+    if (res.code !== 0) throw new Error(`could not send ${name} to the server: ${res.out}`);
   }
+  const sums = await remote.run(files.map(([name]) => `(sha256sum '${dir}/${name}.new' 2>/dev/null || shasum -a 256 '${dir}/${name}.new') | cut -d' ' -f1`).join('; '));
+  const got = sums.out.split(/\s+/);
+  const broken = files.filter(([, content], i) => got[i] !== sha256(content)).map(([name]) => name);
+  if (sums.code !== 0 || broken.length) {
+    await remote.run(files.map(([name]) => `rm -f '${dir}/${name}.new'`).join('; '));
+    throw new Error(`${broken.join(', ') || 'the files'} did not arrive intact. The files in use on the server were not touched. Nothing was changed.`);
+  }
+  const install = files.map(([name]) => (MOUNTED_SINGLY.has(name)
+    ? `cat '${dir}/${name}.new' > '${dir}/${name}' && rm '${dir}/${name}.new'`
+    : `mv '${dir}/${name}.new' '${dir}/${name}'`)).join(' && ');
+  const installed = await remote.run(install);
+  if (installed.code !== 0) throw new Error(`could not put the new files in place: ${installed.out}`);
   const prepared = await remote.tool('prepare-backups');
   if (prepared.code !== 0) throw new Error(`could not prepare the backups folder: ${prepared.out}`);
 }
@@ -78,12 +103,35 @@ export async function recordedSpec(remote, tag) {
   return { healthPath, versionField: field === '-' ? null : field };
 }
 
-// Replaces the pair of accepted versions in one step. Returns false if the
-// server did not confirm it.
+// Records tag as the accepted version, with previous as the way back.
+// Returns 'accepted', 'not-accepted' (the server still records the old
+// version), or 'unknown'. When the server's answer does not arrive, the
+// record is read again: the write may have happened anyway.
 export async function accept(remote, tag, previous, spec) {
   const res = await remote.tool(`accept ${tag} ${previous || '-'} ${spec.healthPath} ${spec.versionField || '-'}`);
-  if (res.code !== 0) say(res.out);
-  return res.code === 0;
+  if (res.code === 0 && res.out.includes(`accepted ${tag}`)) return 'accepted';
+  say(`  the server did not confirm the record of ${tag}${res.out ? ` (${res.out})` : ''}; reading what it recorded…`);
+  try {
+    // Dry run only: the second read fails too, as when the connection is gone.
+    if (local && process.env.HAKATON_TEST_REREAD_FAIL) throw new Error('read made to fail by the dry run');
+    const now = await versions(remote);
+    if (now.current === tag) {
+      say(`  it did record ${tag}.`);
+      return 'accepted';
+    }
+    if (now.current === (previous || '')) return 'not-accepted';
+  } catch {
+    // fall through
+  }
+  return 'unknown';
+}
+
+// What to say when it is not known whether a version was recorded. The lock
+// stays held; the next deploy finds out and finishes the job either way.
+export function unknownRecord(tag) {
+  return `\nSTOP. ${tag} passed its checks, but it is not known whether the server recorded it. The lock stays held.\n` +
+    '  Next: node deploy/status.mjs, then node deploy/unlock.mjs --i-checked, then the same deploy again.\n' +
+    '  It finds out what was recorded and brings the server to a checked version either way.';
 }
 
 // The three checks. Returns { ok, failed: [names], seen: {...} }.

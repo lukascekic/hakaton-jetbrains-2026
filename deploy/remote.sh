@@ -118,10 +118,13 @@ case "$cmd" in
     mv "$STATE/checks/$new.tmp" "$STATE/checks/$new"
     [ "$old" = "-" ] && old=""
     printf 'current=%s\nprevious=%s\n' "$new" "$old" > "$STATE/release.tmp"
+    # The rename is the moment of acceptance. Nothing after it may fail the
+    # command: the caller would take a recorded version for an unrecorded one.
+    # If the confirmation below never arrives, the caller reads the file again.
     mv "$STATE/release.tmp" "$STATE/release"
-    rm -f "$STATE/current" "$STATE/previous"
-    read_release
-    [ "$current" = "$new" ] || { echo "ERROR: release file does not say $new after the write" >&2; exit 6; }
+    rm -f "$STATE/current" "$STATE/previous" 2>/dev/null || true
+    # Fault injection for the local dry run: lose the confirmation after the write.
+    [ "${HAKATON_TEST_FAIL_AFTER_ACCEPT:-}" = "$new" ] && exit 6
     echo "accepted $new"
     ;;
   spec)
@@ -181,9 +184,12 @@ case "$cmd" in
       -v hakaton-data:/data -v "$DIR/backups:/b" node:22.23.5-alpine sh -ec "
         mkdir /b/$saved
         cp -a /data/. /b/$saved/
+        echo \"step 1 of 3: the live data is saved in backups/$saved; the live data is not changed yet\"
         find /data -mindepth 1 -delete
+        echo \"step 2 of 3: the live data is cleared\"
         cp -a /b/$name/. /data/
         chown -R 1000:1000 /data /b/$saved
+        echo \"step 3 of 3: the copy $name is in place\"
       "
     docker start "$CONTAINER" hakaton-backup >/dev/null
     echo "restored $name; the data from before is in backups/$saved"
@@ -205,6 +211,12 @@ case "$cmd" in
     running=$(docker inspect --format '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}} restarts={{.RestartCount}}' "$CONTAINER" 2>/dev/null || echo none)
     echo "current:   ${current:--}"
     echo "previous:  ${previous:--}"
+    # How each would be checked; a version with NO RECORD is checked by the
+    # settings of the laptop, which is wrong once the health path has changed.
+    for v in "$current" "$previous"; do
+      [ -n "$v" ] || continue
+      if [ -e "$STATE/checks/$v" ]; then echo "checks:    $v $(tr '\n' ' ' < "$STATE/checks/$v")"; else echo "checks:    $v NO RECORD"; fi
+    done
     if [ -d "$STATE/lock" ]; then echo "lock:      HELD by $(cat "$STATE/lock/owner" 2>/dev/null || echo unknown)"; else echo "lock:      free"; fi
     echo "container: $running"
     case "$running" in

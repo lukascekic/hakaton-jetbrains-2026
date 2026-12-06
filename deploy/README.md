@@ -25,8 +25,8 @@ node deploy/check-existing.mjs --baseline      # snimi polazno stanje postojeći
 
 Objava prihvata verziju tek kad prođu tri provere: na serveru radi baš taj image, javna adresa odgovara, i postojeći servisi rade. Ako ijedna padne, sama vraća poslednju ispravnu verziju i kaže šta je palo. Vraćanje verzije nikad ne dira podatke.
 
-- `another deploy or rollback holds the lock`: neko drugi objavljuje; ništa nije promenjeno. Ako je taj proces mrtav: `node deploy/status.mjs`, pa `node deploy/unlock.mjs`.
-- `the lock stays held` ili `MISMATCH` u `status`: server nije na proverenoj verziji. Posle `unlock` pokreni `deploy` ili `rollback`; oba ga dovode na proverenu verziju.
+- `another deploy or rollback holds the lock`: neko drugi objavljuje; ništa nije promenjeno. Kad znaš da je taj proces stao: `node deploy/status.mjs`, pa `node deploy/unlock.mjs --i-checked`.
+- `the lock stays held` ili `MISMATCH` u `status`: možda server nije na proverenoj verziji. Posle `unlock --i-checked` pokreni istu objavu ponovo; ona utvrdi šta je zapisano i dovede server na proverenu verziju.
 
 ## Podaci i kopije
 
@@ -67,4 +67,4 @@ Vraćanje podataka prvo proveri kopiju, pa ugasi igru, pa sačuva žive podatke 
 
 ## Gašenje posle događaja
 
-Redom, na serveru osim prve i poslednje: `node deploy/pull-backup.mjs` · iz Caddyfile-a ukloni samo naš blok, na mestu: `sed '/^# hakaton, task 03/,/^}/d' /root/AutoServisX/infra/Caddyfile > /srv/hakaton/Caddyfile.new && cp /srv/hakaton/Caddyfile.new /root/AutoServisX/infra/Caddyfile` · `docker exec autoservisx-prod-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, pa tek onda `caddy reload` sa istim argumentima · `docker network disconnect hakaton-edge autoservisx-prod-caddy-1` · `cd /srv/hakaton && TAG=x docker compose down` · obriši DNS zapis `hakaton` · `node deploy/check-existing.mjs`.
+Koraci su u `deploy/teardown.md`: prvo poslednja kopija, pa naš blok iz Caddyfile-a (kandidat se proverava pre zamene), pa mreža, kontejneri i DNS zapis.

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Release a lock left behind by a deploy or rollback that died.
+// Release a lock left behind by a deploy or rollback that stopped.
 //
-//   node deploy/unlock.mjs [--i-checked]
+//   node deploy/unlock.mjs --i-checked
 //
-// It changes no version; it only removes the lock. A lock younger than 15
-// minutes may belong to a run that is still working on another laptop, so it
-// is released only with --i-checked: you asked the owner, or you know that
-// run is dead. Read "node deploy/status.mjs" afterwards: if it says MISMATCH,
-// run deploy or rollback to bring the server to a checked version.
+// It changes no version; it only removes the lock. The age of a lock does
+// not prove that its run has stopped, so it is never released without
+// --i-checked: you saw that run end on your laptop, or you asked whoever
+// started it. Afterwards read "node deploy/status.mjs": if it says MISMATCH,
+// run the deploy again; it brings the server to a checked version.
 import { connect, requireTools, unlock, say } from './release.mjs';
 
 const remote = await connect();
@@ -18,10 +18,10 @@ if (info === 'free') {
   process.exit(0);
 }
 const age = Number(/age_sec=(\d+)/.exec(info)?.[1] || 0);
-say(`lock: ${info.replace(/^held /, '')}`);
-if (age < 900 && !process.argv.includes('--i-checked')) {
-  say(`\nNot released: the lock is ${Math.round(age / 60)} minutes old and its run may still be working.`);
-  say('If you asked the owner, or you know that run is dead: node deploy/unlock.mjs --i-checked');
+say(`lock: ${info.replace(/^held /, '')} (${Math.round(age / 60)} minutes old)`);
+if (!process.argv.includes('--i-checked')) {
+  say('\nNot released. Release it only when you know its run has stopped: you saw it end, or you asked whoever started it.');
+  say('Then: node deploy/unlock.mjs --i-checked');
   process.exit(3);
 }
 await unlock(remote);

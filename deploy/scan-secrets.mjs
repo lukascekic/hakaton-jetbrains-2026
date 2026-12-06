@@ -77,18 +77,20 @@ function scanLine(line, where, patterns, findings) {
   }
 }
 
+// Returns true when the file was read as text.
 function scanFile(file, label, patterns, findings, notChecked) {
   let text;
   try {
     const buffer = fs.readFileSync(file);
-    if (buffer.subarray(0, 8000).includes(0)) return; // binary
+    if (buffer.subarray(0, 8000).includes(0)) return false; // binary
     text = buffer.toString('utf8');
   } catch (err) {
     notChecked.push(`${label} (${err.code || err.message})`);
-    return;
+    return false;
   }
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) scanLine(lines[i], `${label}:${i + 1}`, patterns, findings);
+  return true;
 }
 
 // Values that leaked and were then replaced by their owner: SHA-256 of the
@@ -212,6 +214,10 @@ function selfTest(patterns) {
   check(noSession.status === 5, `a run without a session folder exits 5, not 0 (got ${noSession.status})`);
   const missing = spawnSync(process.execPath, [self, path.join(dir, 'no-such-folder')], { encoding: 'utf8' });
   check(missing.status === 5, `a run with a missing session folder exits 5, not 0 (got ${missing.status})`);
+  const emptyDir = path.join(dir, 'empty-folder');
+  fs.mkdirSync(emptyDir);
+  const empty = spawnSync(process.execPath, [self, emptyDir], { encoding: 'utf8' });
+  check(empty.status === 5, `a run with an empty session folder exits 5, not 0 (got ${empty.status})`);
 
   fs.rmSync(dir, { recursive: true, force: true });
   if (failed) fail('self-test failed: the scanner cannot be trusted as it is.');
@@ -244,8 +250,11 @@ if (sessionArgs.length === 0) {
   for (const arg of sessionArgs) {
     if (!fs.existsSync(arg)) { notChecked.push(`session records ${arg} (does not exist)`); continue; }
     const files = fs.statSync(arg).isDirectory() ? listFiles(arg) : [arg];
-    for (const file of files) scanFile(file, `session/${path.basename(file)}`, patterns, findings, notChecked);
-    scopes.push(`session records: ${files.length} files under ${arg}`);
+    let read = 0;
+    for (const file of files) if (scanFile(file, `session/${path.basename(file)}`, patterns, findings, notChecked)) read++;
+    // Zero records read is not a pass: an empty folder proves nothing.
+    if (read === 0) notChecked.push(`session records ${arg} (no text file in it)`);
+    else scopes.push(`session records: ${read} files read under ${arg}`);
   }
 }
 

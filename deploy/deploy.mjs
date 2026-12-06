@@ -9,8 +9,14 @@
 // the working folder during the run changes nothing.
 //
 // The image is built on the server from "git archive" (no repo and no key on
-// the server). The new version is kept only if three checks pass. Otherwise
-// the last version that passed is brought back, and the tool says what failed.
+// the server). The new version is kept only if three checks pass and the
+// server records it. Otherwise the last version that passed is brought back,
+// and the tool says what failed.
+//
+// From the moment the container is switched, the server may run a version
+// that is not accepted. Every way out of that state either ends on a checked,
+// recorded version or keeps the lock held and says so. Running the same
+// deploy again after such a stop finishes the job.
 //
 // Drills for checkpoint K2. Each uses its own image tag:
 //   --drill-broken        an image that exits on start
@@ -20,7 +26,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { REPO_ROOT, fail, git } from './lib.mjs';
 import {
-  IMAGE, connect, lock, unlock, ship, versions, recordedSpec, accept, verify, describe, restore, specOf, say,
+  IMAGE, connect, lock, unlock, ship, versions, recordedSpec, accept, unknownRecord, verify, describe, restore, specOf, say,
 } from './release.mjs';
 import { pullBackup } from './pull-backup.mjs';
 
@@ -51,6 +57,25 @@ await lock(remote, `deploy ${tag}`); // nothing on the server is changed before 
 
 let keepLock = false;
 let exitCode = 0;
+let switched = false; // true from the first container switch on
+let current = '';
+
+// Go back to the accepted version; if that fails or cannot be tried, keep the lock.
+async function goBack(why) {
+  let back = false;
+  try {
+    back = Boolean(current) && await restore(remote, current, why, specOf(config));
+  } catch (err) {
+    say(`the way back failed too: ${err.message}`);
+  }
+  if (!back) {
+    keepLock = true;
+    exitCode = 2;
+    if (!current) say('\nSTOP. There is no earlier version to go back to.');
+  }
+  return back;
+}
+
 try {
   await ship(remote, [
     ['remote.sh', fromCommit('remote.sh')],
@@ -68,12 +93,15 @@ try {
 
   // The version to go back to: the last one that passed all checks. On a
   // server that never had a deploy, adopt what is running now.
-  let { current } = await versions(remote);
+  ({ current } = await versions(remote));
   if (!current) {
     const running = (await remote.tool('running')).out.split(/\s+/)[0];
     if (running.startsWith(`${IMAGE}:`)) {
-      current = running.slice(IMAGE.length + 1);
-      if (!(await accept(remote, current, '', specOf(config)))) throw new Error('could not record the running version. No version was changed.');
+      const adopted = running.slice(IMAGE.length + 1);
+      if ((await accept(remote, adopted, '', specOf(config))) !== 'accepted') {
+        throw new Error('could not record the running version. No version was changed.');
+      }
+      current = adopted;
       say(`no recorded version yet; adopting the running one: ${current}`);
     }
   } else if (!(await recordedSpec(remote, current))) {
@@ -82,7 +110,17 @@ try {
   }
 
   if (current === tag) {
-    say(`${tag} is already the current version. Nothing to do.`);
+    // The accepted version is asked for again. Do not trust the record alone:
+    // after an interrupted run the server may serve something else.
+    const accepted = (await recordedSpec(remote, current)) || specOf(config);
+    const now = await verify(remote, current, accepted, { waitMs: 10000, listText });
+    if (now.ok) {
+      say(`${tag} is already the current version and passes its checks. Nothing to do.`);
+    } else {
+      say(`${tag} is the accepted version, but the server does not pass its checks with it:\n${describe(now, tag)}`);
+      switched = true;
+      if (await goBack('the server did not run the accepted version')) say(`\nRECONCILED: the server runs ${tag} again and passes its checks.`);
+    }
   } else {
     // A copy of the data leaves the server before anything changes.
     const backup = await pullBackup(remote);
@@ -97,42 +135,45 @@ try {
     }
 
     await remote.tool(`log deploy ${tag} from ${current || 'nothing'}`);
+    switched = true;
     const up = await remote.tool(`up ${tag}`);
     say(up.out);
-    // Dry run only: the tool dies here, as when the ssh connection or the laptop is lost.
+    // Dry run only: the tool dies here, as when the laptop or the connection is
+    // lost, or it meets an unexpected error.
     if (local && process.env.HAKATON_TEST_DIE_AFTER_UP) process.kill(process.pid, 'SIGKILL');
+    if (local && process.env.HAKATON_TEST_THROW_AFTER_UP) throw new Error('an unexpected error, made by the dry run');
 
     const result = up.code === 0 ? await verify(remote, tag, spec, { listText }) : { ok: false, failed: ['compose up'], seen: {} };
-    let problem = result.ok ? '' : `${tag} failed ${result.failed.join(', ')}`;
-    if (!result.ok) say(`\nNOT ACCEPTED: ${problem}.\n${describe(result, tag)}`);
-
-    // The new version counts only once the server has recorded it.
-    if (result.ok && !(await accept(remote, tag, current, spec))) {
-      problem = `${tag} passed its checks but the server could not record it`;
-      say(`\nNOT ACCEPTED: ${problem}.`);
-    }
-
-    if (!problem) {
-      await remote.tool(`log current ${tag}`);
-      const pruned = (await remote.tool('prune')).out;
-      if (pruned) say(pruned);
-      say(`\nDEPLOYED ${tag}. Previous: ${current || 'none'}. Way back: node deploy/rollback.mjs`);
-    } else {
+    if (!result.ok) {
       exitCode = 1;
-      if (!current) {
+      say(`\nNOT ACCEPTED: ${tag} failed ${result.failed.join(', ')}.\n${describe(result, tag)}`);
+      await goBack(`${tag} failed ${result.failed.join(', ')}`);
+    } else {
+      // The new version counts only once the server has recorded it.
+      const recorded = await accept(remote, tag, current, spec);
+      if (recorded === 'accepted') {
+        await remote.tool(`log current ${tag}`);
+        const pruned = (await remote.tool('prune')).out;
+        if (pruned) say(pruned);
+        say(`\nDEPLOYED ${tag}. Previous: ${current || 'none'}. Way back: node deploy/rollback.mjs`);
+      } else if (recorded === 'not-accepted') {
+        exitCode = 1;
+        say(`\nNOT ACCEPTED: ${tag} passed its checks but the server could not record it.`);
+        await goBack(`${tag} passed its checks but the server could not record it`);
+      } else {
         keepLock = true;
         exitCode = 2;
-        say('\nSTOP. There is no earlier version to go back to, and the lock stays held.');
-      } else if (!(await restore(remote, current, problem, specOf(config)))) {
-        keepLock = true;
-        exitCode = 2;
+        say(unknownRecord(tag));
       }
     }
   }
 } catch (err) {
   say(`\n${err.message}`);
   exitCode = exitCode || 1;
+  // After the switch an error leaves the server on a version nobody checked.
+  if (switched && !keepLock) await goBack(`the deploy stopped with an error: ${err.message.split('\n')[0]}`);
 } finally {
   if (!keepLock) await unlock(remote);
 }
+if (keepLock) say('\nThe lock stays held. See "node deploy/status.mjs" and deploy/README.md.');
 process.exit(exitCode);
