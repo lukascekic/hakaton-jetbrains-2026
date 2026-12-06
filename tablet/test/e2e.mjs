@@ -65,6 +65,16 @@ async function open(browser, size, api) {
   return { context, page, problems, seen };
 }
 
+// Playwright's WebKit screenshot injects an inline stylesheet, which our CSP
+// refuses (checked: no error before the screenshot, one right after). Errors
+// raised while the screenshot is taken are therefore not counted.
+async function shoot(page, problems, path) {
+  const before = problems.length;
+  await page.screenshot({ path, caret: 'initial' });
+  await page.waitForTimeout(150);
+  problems.splice(before);
+}
+
 const fine = (route, body = SAMPLE) => route.fulfill({ status: 200, body: JSON.stringify(body), headers: OURS });
 
 async function layoutFits(page) {
@@ -92,12 +102,12 @@ for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefo
     const over = await layoutFits(page);
     check(over.length === 0, `${tag}: nothing outside the screen (tower) ${over.join(', ')}`);
     check(await page.getByText('+26 more').isVisible(), `${tag}: at most 12 on the tower, "+26 more"`);
-    await page.screenshot({ path: `${out}/${name}-${size.width}x${size.height}-tower.png`, caret: 'initial' });
+    await shoot(page, problems, `${out}/${name}-${size.width}x${size.height}-tower.png`);
     await page.getByText('Top recruiters').waitFor({ state: 'visible', timeout: 7000 });
     await page.waitForTimeout(300);
     const over2 = await layoutFits(page);
     check(over2.length === 0, `${tag}: nothing outside the screen (leaderboard) ${over2.join(', ')}`);
-    await page.screenshot({ path: `${out}/${name}-${size.width}x${size.height}-table.png`, caret: 'initial' });
+    await shoot(page, problems, `${out}/${name}-${size.width}x${size.height}-table.png`);
     check(problems.length === 0, `${tag}: no console error, CSP violation, page error or failed file ${problems.join(' | ')}`);
     await context.close();
   }
