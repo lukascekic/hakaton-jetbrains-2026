@@ -9,7 +9,8 @@
 /*
  * Screen sketches at real size. Open without a query for the gallery,
  * or with ?s=<id> to show one screen at the top-left corner (for screenshots).
- * Ids: tel-ulaz, tel-kraj, tel-ozivljavanje, tel-upis, tablet, operater.
+ * Ids: tel-ulaz, tel-pad, tel-kraj, tel-ozivljavanje, tel-upis, tablet, tablet-povezivanje, operater.
+ * Field names and states follow docs/ugovor.md (task 01), sections 4, 6, 7 and 8.
  */
 
 /* ---------- gallery and single-screen switch ---------- */
@@ -22,7 +23,7 @@ html.single figure { display: none; }
 html.single figure.on { display: block; }
 html.single figcaption, html.single .fold { display: none; }
 html.single figure .screen { outline: none; }
-html.single #tablet { width: 100vw; height: 100vh; }
+html.single #tablet, html.single #tablet-povezivanje { width: 100vw; height: 100vh; }
 
 /* ---------- shared bits ---------- */
 /* Code symbols are shown as typed: JetBrains Mono would otherwise merge "=>", "?." and "!!" into ligatures. */
@@ -76,10 +77,22 @@ code {
 .k-acts > div { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
 .k-acts span { font-size: 13px; }
 .k-acts b { font-size: 17px; }
+.k-next { margin-top: 2px; padding-left: 28px; font-size: 14px; line-height: 1.3; }
 .k-btns { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
-.k-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.k-two .btn { font-size: 15px; padding: 0 8px; }
 .k-btns .primary { min-height: 64px; font-size: 22px; }
+
+/* ---------- tel-pad: the fall, before the round is sent ---------- */
+#tel-pad { display: flex; flex-direction: column; padding: 22px 16px 14px; }
+.p-once { margin-top: 8px; font-size: 17px; line-height: 1.3; }
+.p-hero { flex: 1; display: flex; align-items: center; justify-content: center; }
+.p-char { width: 92px; height: 101px; transform: rotate(-16deg); }
+.p-btns { display: flex; flex-direction: column; gap: 8px; }
+.p-two { flex-direction: column; gap: 3px; min-height: 68px; }
+.p-two > span { display: inline-flex; align-items: center; gap: 8px; }
+.p-two small { font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
+.btn.primary.p-two { min-height: 78px; font-size: 22px; }
+.btn.primary.p-two small { color: #0d0b1a; opacity: 0.85; }
+.p-plain { border-color: transparent; background: transparent; text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---------- tel-ozivljavanje: revive ---------- */
 #tel-ozivljavanje { display: flex; flex-direction: column; align-items: center; padding: 16px 16px 14px; text-align: center; }
@@ -88,8 +101,9 @@ code {
 .o-qr { margin-top: 12px; width: 248px; height: 248px; padding: 8px; background: #fff; border-radius: 14px; }
 .o-qr svg { width: 232px; height: 232px; display: block; }
 .o-timer { margin-top: 8px; font-size: 22px; font-weight: 700; }
-.o-state { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.o-state svg { color: var(--air); }
+.o-state { margin-top: 6px; display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.3; text-align: left; }
+.o-state svg { color: var(--air); margin-top: 1px; }
+.o-state b { text-wrap: balance; max-width: 230px; }
 .o-notes { margin-top: 8px; font-size: 13px; line-height: 1.4; }
 .o-skip { align-self: stretch; margin-top: auto; }
 
@@ -109,7 +123,7 @@ code {
 .b-note { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; line-height: 1.35; }
 
 /* ---------- tablet: shared booth screen (fluid, sized in container units) ---------- */
-#tablet { container-type: size; }
+#tablet, #tablet-povezivanje { container-type: size; }
 .t-wrap {
   position: absolute; inset: 0;
   display: grid; grid-template-columns: 42fr 58fr; gap: 2cqmin; padding: 2cqmin;
@@ -135,6 +149,11 @@ code {
 .t-rec-num { font-size: 8cqmin; font-weight: 700; line-height: 0.9; }
 .t-rec-who { font-size: 3cqmin; font-weight: 600; color: var(--text); }
 .t-credit { position: absolute; left: 1.2cqmin; bottom: 0.5cqmin; font-size: 1.7cqmin; color: var(--dim); white-space: nowrap; }
+/* The tower draws at most 12 players; the rest are a number. */
+.t-more {
+  position: absolute; right: 1.2cqmin; bottom: 0.6cqmin; font-size: 2cqmin; font-weight: 700; color: var(--dim);
+  border: 1px solid var(--line); border-radius: 2cqmin; padding: 0.2cqmin 1.2cqmin; background: var(--panel); white-space: nowrap;
+}
 .t-p { position: absolute; display: flex; align-items: flex-end; gap: 0.8cqmin; }
 .t-p svg { width: 5.2cqmin; height: 5.7cqmin; display: block; }
 .t-p span {
@@ -142,18 +161,18 @@ code {
   border-radius: 0.8cqmin; padding: 0.3cqmin 0.9cqmin; margin-bottom: 0.9cqmin; white-space: nowrap;
 }
 
-.t-right { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 1.5cqmin; min-height: 0; min-width: 0; }
+.t-right { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 1.3cqmin; min-height: 0; min-width: 0; }
 .t-head h1 { font-size: 10cqmin; line-height: 1; font-weight: 700; letter-spacing: 0.02em; }
 .t-event { margin-top: 0.8cqmin; font-size: 3cqmin; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-event b { color: var(--text); }
 .t-join { display: flex; align-items: center; gap: 2.6cqmin; }
-.t-qr { width: 26cqmin; height: 26cqmin; padding: 1cqmin; background: #fff; border-radius: 1.6cqmin; flex: none; }
+.t-qr { width: 25cqmin; height: 25cqmin; padding: 1cqmin; background: #fff; border-radius: 1.6cqmin; flex: none; }
 .t-qr svg { width: 100%; height: 100%; display: block; }
 .t-scan-big { font-size: 7.6cqmin; font-weight: 800; line-height: 1; }
 .t-url { margin-top: 1.4cqmin; font-size: 3cqmin; font-weight: 700; color: var(--air); }
 .t-code {
   display: flex; align-items: center; justify-content: space-between; gap: 2cqmin;
-  background: var(--bg-2); border: 1px solid var(--line); border-radius: 1.6cqmin; padding: 1.3cqmin 1.8cqmin;
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: 1.6cqmin; padding: 1cqmin 1.8cqmin;
 }
 .t-code-label { display: flex; flex-direction: column; gap: 0.6cqmin; min-width: 0; }
 .t-code-label b { font-size: 3.2cqmin; }
@@ -166,18 +185,34 @@ code {
 .t-tables { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.5cqmin; min-height: 0; }
 .t-box { background: var(--bg-2); border: 1px solid var(--line); border-radius: 1.6cqmin; padding: 1.1cqmin 1.6cqmin; min-width: 0; overflow: hidden; }
 .t-th { font-size: 2.5cqmin; line-height: 1.3; white-space: nowrap; }
-.t-tr { display: grid; grid-template-columns: 4.2cqmin 1fr auto; align-items: baseline; gap: 1cqmin; height: 4.3cqmin; line-height: 4.3cqmin; }
-.t-table .t-tr { font-size: 3.4cqmin; }
+.t-tr { display: grid; grid-template-columns: 4.2cqmin 1fr auto; align-items: baseline; gap: 1cqmin; height: 4.1cqmin; line-height: 4.1cqmin; }
+/* hour table: a fourth column carries the mark of a row the server did not replay */
+.t-table .t-tr { font-size: 3.4cqmin; grid-template-columns: 4.2cqmin 1fr auto auto; }
 .t-recr .t-tr { font-size: 2.9cqmin; }
 .t-tr .r { font-family: var(--mono); color: var(--dim); }
 .t-tr .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-tr .h { font-family: var(--mono); font-weight: 700; }
-.t-foot { display: flex; align-items: center; justify-content: space-between; gap: 2cqmin; font-size: 2.5cqmin; }
+/* "received, not replayed": hollow circle plus a word, never the color alone */
+.t-recv { display: inline-flex; align-items: center; gap: 0.5cqmin; font-size: 1.9cqmin; font-weight: 700; color: var(--warn); white-space: nowrap; }
+.t-recv svg { width: 1.9cqmin; height: 1.9cqmin; flex: none; }
+.t-foot { display: flex; flex-direction: column; gap: 0.6cqmin; }
+.t-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 1cqmin; white-space: nowrap; }
+.t-legend { display: inline-flex; align-items: center; gap: 0.6cqmin; font-size: 1.9cqmin; color: var(--dim); }
+.t-legend svg { width: 1.9cqmin; height: 1.9cqmin; flex: none; color: var(--warn); }
+.t-now { font-size: 2.2cqmin; }
+.t-pills { justify-content: flex-end; }
+/* status pills, drawn inactive: dim and dashed. Active they turn solid in the warn color. */
 .t-off {
-  display: inline-flex; align-items: center; gap: 0.8cqmin; font-size: 2.1cqmin; color: var(--dim);
-  border: 1px dashed var(--line); border-radius: 2cqmin; padding: 0.4cqmin 1.3cqmin; opacity: 0.75;
+  display: inline-flex; align-items: center; gap: 0.7cqmin; font-size: 1.7cqmin; color: var(--dim);
+  border: 1px dashed var(--line); border-radius: 2cqmin; padding: 0.4cqmin 1.2cqmin; opacity: 0.75;
 }
-.t-off svg { width: 2.2cqmin; height: 2.2cqmin; }
+.t-off svg { width: 1.8cqmin; height: 1.8cqmin; flex: none; }
+
+/* ---------- tablet-povezivanje: before the first successful read ---------- */
+.tc-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9cqmin; text-align: center; }
+.tc-title { font-size: 14cqmin; line-height: 1; font-weight: 700; letter-spacing: 0.02em; }
+.tc-state { font-size: 7cqmin; line-height: 1.1; font-weight: 800; }
+.tc-sub { margin-top: 1.6cqmin; font-size: 3cqmin; }
 
 /* ---------- operater: operator panel ---------- */
 .screen.operator { width: 360px; padding: 10px 16px 8px; }
@@ -212,9 +247,26 @@ code {
 .op-stats > div { display: flex; flex-direction: column; justify-content: center; height: 48px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
 .op-stats b { font-family: var(--mono); font-size: 19px; line-height: 1.1; }
 .op-stats span { font-size: 13px; color: var(--dim); line-height: 1.2; white-space: nowrap; }
-.op-health { margin-top: 4px; font-size: 13px; line-height: 1.2; }
-.op-mod { display: grid; grid-template-columns: 1fr 96px; gap: 8px; }
-.op-mod .op-field { margin-bottom: 0; }
+.op-health { margin-top: 4px; font-size: 13px; line-height: 1.3; }
+.op-note { margin-top: 4px; font-size: 13px; line-height: 1.3; }
+/* hours and winners, from "hours" in GET /api/op/state */
+.op-hour { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.3; }
+.op-hour > svg { margin-top: 1px; }
+.op-hour > svg.won { color: var(--good); }
+.op-hour > svg.recv { color: var(--warn); }
+.op-hour span { display: block; }
+.op-hour em { font-style: normal; font-weight: 700; color: var(--warn); }
+/* players, from GET /api/op/players; hide and unhide work on playerId */
+.op-player { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.op-pinfo { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.op-pinfo b { font-size: 16px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-pinfo span { font-size: 13px; line-height: 1.25; color: var(--dim); }
+.op-player .btn { font-size: 15px; padding: 0 8px; }
+.op-player.is-hidden .op-pinfo b { color: var(--dim); }
+.op-tag {
+  font-style: normal; font-size: 13px; font-weight: 700; color: var(--dim);
+  border: 1px dashed var(--dim); border-radius: 6px; padding: 0 6px; margin-left: 6px;
+}
 .op-danger {
   display: flex; align-items: center; gap: 12px; min-height: 64px; margin-top: 10px; padding: 8px 14px;
   border: 2px solid var(--bad); border-radius: 10px; color: var(--bad);
@@ -301,6 +353,10 @@ code {
     <path d="M7.5 3.5 H18.5 a1.8 1.8 0 0 1 1.8 1.8 V14.7 a1.8 1.8 0 0 1 -1.8 1.8 H7.5 L1.8 10 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
     <path d="M10 7.3 l5.4 5.4 M15.4 7.3 l-5.4 5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </symbol>
+  <!-- a result the server received but did not replay -->
+  <symbol id="i-hollow" viewBox="0 0 20 20">
+    <circle cx="10" cy="10" r="6.8" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  </symbol>
   <symbol id="i-off" viewBox="0 0 20 20">
     <circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
     <path d="M4.6 15.4 L15.4 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -331,13 +387,39 @@ code {
     </section>
   </figure>
 
-  <!-- 2. phone: end of round -->
+  <!-- 2. phone: the fall, before POST /api/run. A round can continue once, with a life or a revive. -->
   <figure>
-    <figcaption>tel-kraj · 360×640 · end of round</figcaption>
+    <figcaption>tel-pad · 360×640 · the fall, before the round is sent<br>
+      Shown only if the player holds a life or revive is on, and only on the first fall of a round. Otherwise the round ends and goes straight to tel-kraj.<br>
+      USE +1 LIFE appears only when GET /api/round returned a life; Get revived only when reviveEnabled.</figcaption>
+    <section class="screen phone" id="tel-pad">
+      <div class="k-fell dim">You fell at</div>
+      <div class="k-line mono">line 842</div>
+      <p class="p-once">This round can continue once.</p>
+      <div class="p-hero"><svg class="p-char"><use href="#ph-char"/></svg></div>
+      <div class="p-btns">
+        <div class="btn primary p-two">
+          <span><svg class="ico"><use href="#i-life"/></svg>USE +1 LIFE</span>
+          <small>from your booth code · works offline</small>
+        </div>
+        <div class="btn p-two">
+          <span>Get revived by a friend</span>
+          <small class="dim">someone scans a code and plays 15 s</small>
+        </div>
+        <div class="btn p-plain">Finish round</div>
+      </div>
+    </section>
+  </figure>
+
+  <!-- 3. phone: end of round, after POST /api/run was accepted. Drawn for why: "needs_bank". -->
+  <figure>
+    <figcaption>tel-kraj · 360×640 · end of round, after the run was accepted (drawn for why: "needs_bank")<br>
+      Other status texts: "Saved on this phone, sending" · "Keep this page open until your score is sent" · "This hour's table is closed" · "This event has ended" · "The game was updated, so this round is not on the table" · "The continue was not valid, so this round is not on the table"</figcaption>
     <section class="screen phone" id="tel-kraj">
       <div class="k-fell dim">Fell at</div>
       <div class="k-line mono">line 842</div>
-      <div class="k-status"><svg class="ico"><use href="#i-check"/></svg>Saved: 842 · #7 this hour</div>
+      <div class="k-status"><svg class="ico"><use href="#i-check"/></svg>Saved: 842 · not on the table yet</div>
+      <div class="k-next">Enter the booth code to get on this hour's table</div>
 
       <div class="card k-nem">
         <div class="k-cap dim">YOUR NEMESIS</div>
@@ -370,30 +452,27 @@ code {
       </div>
 
       <div class="k-btns">
-        <div class="k-two">
-          <div class="btn">Get revived</div>
-          <div class="btn">Enter booth code</div>
-        </div>
+        <div class="btn">Enter booth code</div>
         <div class="btn primary">PLAY AGAIN</div>
       </div>
     </section>
   </figure>
 
-  <!-- 3. phone: revive, state "claimed" -->
+  <!-- 4. phone: revive, state "claimed". The server sends state, byNick and expiresInSec only. -->
   <figure>
     <figcaption>tel-ozivljavanje · 360×640 · revive, drawn in state "claimed"</figcaption>
     <section class="screen phone" id="tel-ozivljavanje">
       <h2 class="o-fell mono">Fell at line 842.</h2>
       <p class="o-text">Continue from here if someone scans this and plays their first round.</p>
       <div class="o-qr"><svg viewBox="0 0 29 29"><use href="#fakeqr"/></svg></div>
-      <div class="o-timer mono">9:12 left</div>
-      <div class="o-state"><svg class="ico"><use href="#i-spin"/></svg><b>Kodee-9077 is playing… 9 s to go</b></div>
-      <div class="o-notes dim">open: Waiting for a scan…<br>ready: Kodee-9077 revived you! 3 · 2 · 1</div>
-      <div class="btn o-skip">Skip → results</div>
+      <div class="o-timer mono">Invite expires in 9:12</div>
+      <div class="o-state"><svg class="ico"><use href="#i-spin"/></svg><b>Kodee-9077 joined — playing their first 15 s…</b></div>
+      <div class="o-notes dim">open: Waiting for a scan…<br>ready: Kodee-9077 revived you! 3 · 2 · 1<br>expired: Invite expired</div>
+      <div class="btn o-skip">Finish round</div>
     </section>
   </figure>
 
-  <!-- 4. phone: booth sign-in -->
+  <!-- 5. phone: booth sign-in -->
   <figure>
     <figcaption>tel-upis · 360×640 · booth sign-in (symbol index 0..7: λ # @ &amp; % ? {} =&gt;)</figcaption>
     <section class="screen phone" id="tel-upis">
@@ -415,9 +494,10 @@ code {
     </section>
   </figure>
 
-  <!-- 5. shared booth screen -->
+  <!-- 6. shared booth screen -->
   <figure>
-    <figcaption>tablet · 1024×768, fluid (also rendered at 1440×900 for the MacBook demo) · tables alternate every 10 s when both are on</figcaption>
+    <figcaption>tablet · 1024×768, fluid (also rendered at 1440×900 for the MacBook demo)<br>
+      When there are no recruiters the hour table takes the full width and shows up to 10 rows.</figcaption>
     <section class="screen tablet" id="tablet">
       <div class="t-wrap">
 
@@ -448,6 +528,7 @@ code {
             </div>
             <!-- attribution required by the mascot's license -->
             <div class="t-credit">Kodee by JetBrains s.r.o. · CC BY 4.0</div>
+            <div class="t-more mono">+38 more</div>
           </div>
         </div>
 
@@ -480,11 +561,12 @@ code {
           <div class="t-tables">
             <div class="t-box t-table">
               <div class="t-th"><b class="mono">10:00–11:00</b> <span class="dim">· closes in 29:00</span></div>
-              <div class="t-tr"><span class="r">1</span><span class="n">Mika</span><span class="h">1290</span></div>
-              <div class="t-tr"><span class="r">2</span><span class="n">Ana</span><span class="h">1175</span></div>
-              <div class="t-tr"><span class="r">3</span><span class="n">Kodee-4821</span><span class="h">842</span></div>
-              <div class="t-tr"><span class="r">4</span><span class="n">Jova</span><span class="h">790</span></div>
-              <div class="t-tr"><span class="r">5</span><span class="n">Kodee-3310</span><span class="h">655</span></div>
+              <!-- third cell: mark of a row whose verify is not "replay"; empty for replayed rows -->
+              <div class="t-tr"><span class="r">1</span><span class="n">Mika</span><span></span><span class="h">1290</span></div>
+              <div class="t-tr"><span class="r">2</span><span class="n">Ana</span><span></span><span class="h">1175</span></div>
+              <div class="t-tr"><span class="r">3</span><span class="n">Kodee-4821</span><span></span><span class="h">842</span></div>
+              <div class="t-tr"><span class="r">4</span><span class="n">Jova</span><span class="t-recv"><svg><use href="#i-hollow"/></svg>received</span><span class="h">790</span></div>
+              <div class="t-tr"><span class="r">5</span><span class="n">Kodee-3310</span><span></span><span class="h">655</span></div>
             </div>
             <div class="t-box t-recr">
               <div class="t-th"><b>Top recruiters</b></div>
@@ -494,8 +576,15 @@ code {
             </div>
           </div>
           <footer class="t-foot">
-            <span><b class="mono">12</b> playing now · <b class="mono">57</b> this hour</span>
-            <span class="t-off"><svg><use href="#i-off"/></svg>offline — showing last data</span>
+            <div class="t-foot-row">
+              <span class="t-legend"><svg><use href="#i-hollow"/></svg>received, not replayed by the server</span>
+              <span class="t-now"><b class="mono">12</b> playing now · <b class="mono">57</b> this hour</span>
+            </div>
+            <!-- both pills are drawn inactive: no connection loss, verifyMode is "replay" -->
+            <div class="t-foot-row t-pills">
+              <span class="t-off"><svg><use href="#i-off"/></svg>offline — showing last data</span>
+              <span class="t-off"><svg><use href="#i-hollow"/></svg>receiving only — scores are not replayed</span>
+            </div>
           </footer>
         </div>
 
@@ -503,7 +592,21 @@ code {
     </section>
   </figure>
 
-  <!-- 6. operator panel -->
+  <!-- 7. shared booth screen before the first successful read -->
+  <figure>
+    <figcaption>tablet-povezivanje · 1024×768, fluid · before the first successful read of GET /api/tablet</figcaption>
+    <section class="screen tablet" id="tablet-povezivanje">
+      <div class="tc-wrap">
+        <h1 class="mono tc-title">KODEE JUMP</h1>
+        <div>
+          <div class="tc-state">Connecting…</div>
+          <div class="tc-sub dim">Trying again every second</div>
+        </div>
+      </div>
+    </section>
+  </figure>
+
+  <!-- 8. operator panel -->
   <figure>
     <figcaption>operater · 360 wide, scrolls · operator panel</figcaption>
     <section class="screen operator" id="operater">
@@ -544,13 +647,34 @@ code {
         <div><b>31</b><span>Recruits</span></div>
         <div><b>22</b><span>Booth codes/h</span></div>
       </div>
-      <div class="dim op-health">Health: restarts 5 · mismatches 0 · rejected 4 · late 2</div>
+      <div class="dim op-health">Verify mode: replay · not replayed 1 · mismatches 0 · rejected 4 · late 2 · restarts 5</div>
 
-      <h3>Moderation</h3>
-      <div class="op-mod">
-        <div class="op-field"><span>Nickname</span><div class="op-input dim">e.g. Mika</div></div>
+      <h3>Hours and winners</h3>
+      <div class="op-hour">
+        <svg class="ico won"><use href="#i-check"/></svg>
+        <div><b class="mono">09:00–10:00</b> · final<span>Winner: Mika · 1290</span></div>
+      </div>
+      <div class="op-hour">
+        <svg class="ico recv"><use href="#i-hollow"/></svg>
+        <div><b class="mono">10:00–11:00</b> · open<span>Top: Jana · 900 · <em>received only</em></span></div>
+      </div>
+      <div class="dim op-note">The winner is picked only from rounds the server replayed.</div>
+
+      <h3>Players</h3>
+      <div class="op-field"><span>Search nickname</span><div class="op-input dim">e.g. Mika</div></div>
+      <div class="op-player">
+        <div class="op-pinfo"><b>Mika</b><span>9 rounds · best 1290</span></div>
         <div class="btn">Hide</div>
       </div>
+      <div class="op-player">
+        <div class="op-pinfo"><b>Kodee-4821</b><span>3 rounds · best 842</span></div>
+        <div class="btn">Hide</div>
+      </div>
+      <div class="op-player is-hidden">
+        <div class="op-pinfo"><b><s>xXx</s><i class="op-tag">hidden</i></b><span>1 round · best 60</span></div>
+        <div class="btn">Unhide</div>
+      </div>
+      <div class="dim op-note">Hides the player everywhere, also after a nickname change.</div>
 
       <div class="op-danger">
         <svg><use href="#i-warn"/></svg>

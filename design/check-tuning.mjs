@@ -91,14 +91,63 @@ const launchHeight = (g.launchSpeed ** 2) / (2 * t.kodee.gravity);
 check(launchHeight + 240 <= g.everyPx, `launch height ${launchHeight} px + 240 px < gate spacing ${g.everyPx} px`);
 check(launchHeight >= g.enemyAbovePx + 100, `launch height ${launchHeight} px carries Kodee through the enemy at ${g.enemyAbovePx} px`);
 
-// 9. Air stairs are reachable with the stair jump.
+// 9. Air stairs are reachable with the stair jump, a row of stairs fills the width,
+//    and a stair that collapses drops Kodee onto the row below, not out of the round.
 const stairJump = (t.air.stairJumpSpeed ** 2) / (2 * t.kodee.gravity);
 check(t.air.stairEveryPx <= 0.8 * stairJump, `Air stair spacing ${t.air.stairEveryPx} px <= 80% of stair jump ${stairJump} px`);
+check(2 * t.air.marginPx + t.air.stairsPerRow * t.air.stairWidthPx + (t.air.stairsPerRow - 1) * t.air.columnGapPx === t.world.widthPx,
+  `${t.air.stairsPerRow} Air stairs plus gaps and margins fill the world width`);
+check(t.air.stairEveryPx < t.world.anchorBelowPx,
+  `a collapsed Air stair drops ${t.air.stairEveryPx} px to the row below, less than the fall limit of ${t.world.anchorBelowPx} px`);
+check(t.air.fakeEveryRows >= 2, "an invented stair never comes in two rows in a row, so the stair under it is real");
+
+// 9b. At the wall Kodee still stands over a gate, and the picture stays on the screen.
+check(t.kodee.minCenterPx - t.kodee.feetWidthPx / 2 - t.kodee.landForgivePx <= g.marginPx + g.twoWidthPx
+  && t.kodee.minCenterPx + t.kodee.feetWidthPx / 2 > g.marginPx,
+  `at the wall (center ${t.kodee.minCenterPx} px) the feet overlap the outer gate`);
+check(t.kodee.minCenterPx >= t.kodee.widthPx / 2 && t.kodee.maxCenterPx === t.world.widthPx - t.kodee.minCenterPx,
+  "the wall limits keep the whole picture of Kodee on the screen, and are symmetric");
 
 // 10. A recruit must survive 900 steps (contract, revive). Grace covers them.
 check(t.grace.ms * 3 / 50 >= 900, `grace of ${t.grace.ms} ms covers the 900 steps a recruit must survive`);
 
-console.log(`\njump height ${jumpHeight} px · air time ${(airTime * 1000).toFixed(0)} ms · launch ${launchHeight} px · Air stair jump ${stairJump} px`);
+// 11. The flat config that sim/ configFor(difficulty) returns: no key twice, integers only.
+const SIM_BLOCKS = ["world", "kodee", "platforms", "gates", "swarm", "ide", "air", "grace", "continue"];
+const flatten = (level) => {
+  const config = {};
+  const put = (key, value) => {
+    if (typeof value !== "number") return;
+    if (key in config) throw new Error(`key twice in the flat config: ${key}`);
+    config[key] = value;
+  };
+  for (const block of SIM_BLOCKS) {
+    for (const [key, value] of Object.entries(t[block])) put(block + key[0].toUpperCase() + key.slice(1), value);
+  }
+  for (const [key, value] of Object.entries(t.difficulty[level])) put(key, value);
+  return config;
+};
+let flatOk = true;
+for (const level of Object.keys(t.difficulty)) {
+  try {
+    if (!Object.values(flatten(level)).every(Number.isInteger)) flatOk = false;
+  } catch (error) {
+    flatOk = false;
+    console.log(`     ${error.message}`);
+  }
+}
+check(flatOk, `the flat config has ${Object.keys(flatten("2")).length} keys per difficulty, none twice, integers only`);
+
+// node design/check-tuning.mjs --config 2   prints the flat config and stops.
+const configArg = process.argv.indexOf("--config");
+if (configArg > 0) {
+  console.log(JSON.stringify(flatten(process.argv[configArg + 1] || "2"), null, 2));
+  process.exit(failures.length > 0 ? 1 : 0);
+}
+
+// Which gate Kodee lands on is decided by the center of Kodee: these are the borders.
+const borders = (count, width, gap) => Array.from({ length: count - 1 }, (_, i) => g.marginPx + (i + 1) * width + i * gap + gap / 2);
+console.log(`\ngate borders by Kodee's center: two gates ${borders(2, g.twoWidthPx, g.twoGapPx)} px · three gates ${borders(3, g.threeWidthPx, g.threeGapPx).join(" and ")} px`);
+console.log(`jump height ${jumpHeight} px · air time ${(airTime * 1000).toFixed(0)} ms · launch ${launchHeight} px · Air stair jump ${stairJump} px`);
 console.log(`climb rate with normal jumps: ${Math.round(climbRate(t.platforms.gapStartPx))} px/s at the first gap, ${Math.round(fastestClimb)} px/s at the largest`);
 
 // ---------- Part 2: round-length model ----------

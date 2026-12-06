@@ -13,7 +13,7 @@ Ovaj fajl je dovoljan da task 05 napravi igru, task 07 ekran štanda i panel ope
 
 Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako se razlikuju, važi fajl.
 
-**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (16 provera u `check-tuning.mjs`, sve prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija nije izmerena: probu radi tim, na stranici `design/proba.html`. Šta od toga zavisi piše u odeljku 11.
+**Šta je dokazano, a šta nije.** Brojevi su polazne vrednosti. Računom je provereno samo da su međusobno dosledni (22 provere u `check-tuning.mjs`, sve prolaze). Trajanje runde je model sa pretpostavljenim igračima, a ne merenje. Čitljivost kapija nije izmerena: probu radi tim, na stranici `design/proba.html`. Šta od toga zavisi piše u odeljku 11.
 
 ---
 
@@ -32,15 +32,21 @@ Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako
 | brzina | px/s, umnožak 15 | × 64 / 15 po koraku |
 | ubrzanje | px/s², umnožak 225 | × 16 / 225 po koraku² |
 
-`sim/` gradi `configFor(difficulty)` iz zajedničkih blokova fajla i jednog reda iz `difficulty`.
+**Kako fajl postaje `SimConfig`.** Ugovor traži ravnu mapu celih brojeva. `configFor(difficulty)` je ovaj fajl, izravnat po jednom pravilu:
+
+- Iz blokova `world`, `kodee`, `platforms`, `gates`, `swarm`, `ide`, `air`, `grace` i `continue` ulazi svaki broj, pod ključem „blok + Ključ": `kodeeJumpSpeed`, `platformsThicknessPx`, `gatesThicknessPx`.
+- Iz izabranog reda u `difficulty` ulaze brojevi pod svojim imenom: `swarmStartMs`, `threeGatesFromRow`.
+- Ne ulaze: `formatVersion`, `about`, `units`, `display` i `label`. `display` čita samo crtanje.
+- Vrednosti ostaju u jedinicama iz tabele iznad. `sim/` ih pretvara jednom, kad pravi rundu.
+- `node design/check-tuning.mjs --config 2` ispisuje gotovu mapu: 59 ključeva, nijedan dvaput. To je uzor za `configFor`.
 
 ### Upravljanje jednim palcem
 
 Igrač vuče palac levo-desno bilo gde u donjoj polovini ekrana. Kodee prati pomeraj, a ne mesto dodira, pa palac ne mora da bude ispod njega i ne zaklanja ga.
 
-- Telefon drži cilj u px sveta: `cilj += pomeraj prsta × 1,5`, u granicama 14 do 346. Pun put preko sveta je oko 220 px pomeraja palca.
+- Telefon drži cilj u px sveta: `cilj += pomeraj prsta × 1,5`, u granicama 20 do 340. Pun put preko sveta je oko 215 px pomeraja palca.
 - Potez **MOVE** (vrsta 1) nosi `vrednost = round(cilj × 1024 / 360)`, od 0 do 1023. Šalje se samo kad se vrednost promeni, najviše jednom po koraku. Početna vrednost je 512.
-- Simulacija: cilj u jedinicama je `vrednost × 90`. Kodee ide ka cilju najviše 900 px/s. Na ivicama je zid; nema prelaska na drugu stranu.
+- Simulacija: cilj u jedinicama je `vrednost × 90`, pa ga seče na isti opseg, 20 do 340 px (`minCenterPx`, `maxCenterPx`). Tako cela slika Kodee-ja ostaje na ekranu. Kodee ide ka cilju najviše 900 px/s. Na ivicama je zid; nema prelaska na drugu stranu.
 
 ### Skok i platforme
 
@@ -66,6 +72,8 @@ Kodee-jeva najviša tačka stoji **240 px iznad donje ivice ekrana**, na svakom 
 - Prvi red je na 600 px visine. Sledeći je 840 px iznad mesta gde Kodee prvi put sleti posle prethodnog reda.
 - **Prava kapija** lansira Kodee-ja brzinom 1260 px/s: 441 px uvis, kroz neprijatelja koji stoji iznad reda. Roj se vraća na punu daljinu.
 - **Pogrešna kapija** daje običan skok, a roj priđe 96 px.
+- **Koja kapija važi** odlučuje Kodee-jev centar u trenutku sletanja, a ne ivice nogu: kod dve kapije granica je na 180 px; kod tri na 121 i 239 px. Centar tačno na granici pripada levoj kapiji.
+- **Red važi jednom.** Posle prvog dodira red kapija postaje obična platforma preko cele širine: nema drugog lansiranja ni druge kazne.
 - Runda koristi 4 para iz paketa. Ponavljaju se u krugovima; redosled u krugu i mesto prave kapije određuje seme.
 - **Tri kapije** dolaze od petog reda (Normal), i samo za par koji ima dve zamke.
 - Najava kreće kad je Kodee 600 px ispod reda.
@@ -87,17 +95,25 @@ Prvih 15 s (900 koraka) roja nema, a pad ne završava rundu: Kodee se vraća na 
 | Moć | Kad se dobija (Normal) | Šta radi | Kako se pali |
 |---|---|---|---|
 | **IDE** | posle 2 tačne kapije | Sijalica stoji iznad prave kapije na sledeća 3 reda. Posle toga se javlja na jedan red posle svake greške | sama |
-| **Air** | posle 4 tačne kapije; ponovo posle svake 3 | 5 s tri agenta zidaju stepenice iznad Kodee-ja, na svakih 168 px. Stepenica odbacuje jače (900 px/s). Jedna od pet je „izmišljena": raspadne se pod nogama | dugme AIR, potez **POWER** (vrsta 2) sa vrednošću 1 |
+| **Air** | posle 4 tačne kapije; ponovo posle svake 3 | 5 s tri agenta zidaju stepenice iznad Kodee-ja: red od tri stepenice, po jedna u svakoj koloni, na svakih 168 px. Stepenica odbacuje jače (900 px/s). U svakom drugom redu jedna od tri je „izmišljena": raspadne se pod nogama | dugme AIR, potez **POWER** (vrsta 2) sa vrednošću 1 |
 
 - Sijalica stoji i na prvom redu svake runde, da igrač vidi šta je kapija.
 - Sijalica se računa iz stanja simulacije, pa je `view` daje telefonu. Telefon za nju ništa ne pamti.
 - Dok Air traje, i 600 px posle, nema novog reda kapija: penjanje je tada prebrzo za čitanje.
-- POWER sa vrednošću 1 se ne računa ako Air nije napunjen. Drugi brojevi moći u verziji 1 ne postoje.
+- **Red stepenica:** tri stepenice široke 96 px, sa razmakom 12 px i marginom 24 px. Izmišljena je najviše jedna u redu, nikad u prvom redu i nikad u dva reda zaredom. Zato su u redu uvek bar dve prave, a ispod izmišljene uvek stoji prava: ko propadne, padne 168 px na red ispod, a granica pada je 240 px. Kolonu izmišljene bira seme.
+- POWER sa vrednošću 1 se ne računa ako Air nije napunjen. Drugi brojevi moći u verziji 1 ne postoje; simulacija ih preskače bez greške.
 - Ton: agenti su brzi, a ti pregledaš šta su uradili. Lažna stepenica nije podsmeh Air-u, nego razlog za pregled.
 
 ### Nastavak posle pada
 
-Po ugovoru: najviše jedan po rundi, uz dozvolu (`life` iz upisa na štandu, ili `revive` od regruta). Posle poteza CONTINUE Kodee stoji na novoj platformi širokoj 200 px, na visini sa koje je pao. Roj je na punoj daljini, i 2 s ne može da ga dotakne.
+Po ugovoru: najviše jedan po rundi, uz dozvolu (`life` iz upisa na štandu, ili `revive` od regruta). Odluka pada u trenutku pada, pre nego što se runda pošalje, na ekranu `tel-pad` (odeljak 4):
+
+- Ekran se pokazuje samo pri prvom padu u rundi, i samo ako igrač ima `life` ili je oživljavanje uključeno. Inače se runda odmah završava i šalje.
+- **USE +1 LIFE** troši `life` odmah i radi bez mreže. Život se ne troši sam: igrač bira.
+- **Get revived** otvara oživljavanje (`POST /api/revive`) i vodi na ekran sa QR kodom.
+- **Finish round** završava rundu i šalje je.
+
+Posle poteza CONTINUE Kodee stoji na novoj platformi širokoj 200 px, na visini sa koje je pao. Roj je na punoj daljini, i 2 s ne može da ga dotakne.
 
 ### Težine
 
@@ -155,9 +171,17 @@ Pločica u varijanti B stoji ispod kapija, a ne iznad. Svet na ekranu klizi nani
 
 ### Preporuka i izbor
 
-**Preporuka lead-a, uslovna: B.** Problem i odgovori staju u jedan pogled, na oko 60 px rastojanja, i ništa ne pokriva vrh ekrana. Rizik: pločicu ponekad zaklanja Kodee, i vidi se kraće od trake. Ako proba pokaže da B gubi u pokretu, biram C. Ovo je mišljenje, a ne nalaz; odlučuje proba.
+**Izbor tima: C, čipovi u najavi.** Luka, 2026-12-06 oko 02:25: „Najviše nam se sviđa C". Razlog je utisak tima; po njihovoj reči sve tri varijante se vide dovoljno jasno. Ko je od tima gledao osim Luke nije zapisano (kriterijum 8, odeljak 7).
 
-**Izbor tima:** *(upisuje se posle probe: varijanta, razlog, ko je bio prisutan)*
+Preporuka lead-a pre probe bila je B, uslovno. Tim je izabrao drugačije, i to važi.
+
+**Kako C radi u igri,** da traka ne pokrije kapije (nalaz iz pregleda):
+
+1. *Najava.* Kad je Kodee 600 px ispod reda, pri vrhu ekrana iskoči traka: sličica i naziv problema, a ispod mala kopija čipova, istim redom kao kapije.
+2. *Red je na ekranu.* Čim red kapija uđe u kadar, traka se skupi na jedan red: ostaju sličica i naziv, a kopija čipova nestaje, jer se prave kapije vide.
+3. *Posle dodira* traka nestaje.
+
+Slika `kapije/C-cipovi-u-najavi@2x.png` pokazuje trenutak između koraka 1 i 2, kad se vidi oboje. Ekran igre u `ekrani/tel-igra@2x.png` je nacrtan u varijanti C.
 
 ### Proba čitanja
 
@@ -178,23 +202,15 @@ Stranica `design/proba.html` meri čitanje, a ne znanje Kotlina. Posle slike pit
 
 **Prvi pokušaj, ne boduje se** (Luka, 2026-12-06 oko 01:50, prva verzija stranice): mirna slika na 1 s, bez vežbe i uz praćenje kruga palcem, bila je prebrza da se pročita. Stranica je posle toga promenjena: dodata je vežba, krug je izbačen, a trajanje je 4 s ili duže. Jedno zapažanje, nivo 5; kaže da hladno čitanje za jednu sekundu ne ide, a ne koja je varijanta bolja.
 
-**Ishod probe:** *(nije rađena na novoj verziji)*
+**Ishod probe** (Luka u ime tima, 2026-12-06 oko 02:25, nova verzija stranice). Tabele nisu popunjene, pa pravilo prolaza nije primenjeno. Po reči tima, sve tri varijante se vide dovoljno jasno. Drugo pitanje, „gde je stajao čip", meri pamćenje, a ne vidljivost: mesto čipa se zaboravi čim slika nestane.
 
-| Gledalac | Trajanje | Piše Kotlin | U timu | A (od 6) | B (od 6) | C (od 6) | Palac na ekranu |
-|---|---|---|---|---|---|---|---|
-| 1 | 4 s | | | | | | |
-| 2 | 4 s | | | | | | |
-| 3 | 4 s | | | | | | |
+| Varijanta | Vidi li se jasno, bez žurbe | Izvor |
+|---|---|---|
+| A | da | reč tima, bez brojeva |
+| B | da | reč tima, bez brojeva |
+| C | da; izabrana | reč tima, bez brojeva |
 
-Vreme gledanja bez ograničenja, srednja vrednost po varijanti u ms:
-
-| Gledalac | A | B | C |
-|---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-
-Tim zna parove, pa ova proba meri prepoznavanje. Prvo čitanje mere ljudi van tima; ta proba se ponavlja ujutru i upisuje ispod ove tabele.
+**Šta je proba pokazala, a šta nije.** Pokazala je da se problem i čipovi na telefonu vide u sve tri varijante, kad se ne žuri. To je utisak tima, nivo 5, bez merenja. Nije pokazala koja se varijanta čita brže, i nije merila čitanje pri tempu sa kraja runde. Greška je u stranici: pitala je posle nestanka slike, a u igri se bira dok se gleda. Stranica se više ne popravlja. Čitanje u brzini meri igriva verzija u tasku 05, gde igrač bira kapiju dok je vidi; nju ujutru gledaju i ljudi van tima.
 
 ---
 
@@ -216,25 +232,40 @@ Tamna tema koja liči na editor, sa brojevima linija uz levu ivicu. Brojevi lini
 - **Kodee:** zvanična slika, koja se pomera i naginje kao celina; ne crtamo svoju verziju (Lukina odluka). Dok zvanični fajlovi ne stignu, stoji geometrijska zamena iz skica. Zamena je jedan fajl, 40×44 px na telefonu. Kodee je po pravilima Kotlin Foundation pod licencom CC BY 4.0, pa na ulaznom ekranu i na ekranu štanda stoji red „Kodee by JetBrains s.r.o. · CC BY 4.0".
 - **Platforme:** zaobljena traka sa svetlom gornjom ivicom. **Roj:** traka pri dnu sa testerastom ivicom i sitnim bubama.
 - **Sličice neprijatelja** (`enemy.icon`), crtane jednom linijom u polju 32×32: `ghost` · `bomb` · `clone` · `lock` · `maze` · `mask` · `leak` · `robot` · `clock`. Nacrtane su u `design/proba.html`. Nova sličica je nov naziv u ovom spisku.
-- **Sličice uz čip** (za paket „agenti i Air", kad reč nije dovoljna): `eye` · `split` · `plan` · `test` · `branch` · `two`. Nisu nacrtane; crta ih task 08 kad stigne do tog paketa.
+- **Sličice uz čip** (za paket „agenti i Air", kad reč nije dovoljna): `eye` · `split` · `plan` · `test` · `branch` · `two`. Nisu nacrtane. Crta ih task 05, u `client/src/game/`, kad paket koji ih koristi uđe u igru; task 08 u paketu samo navodi ime.
 
 ---
 
 ## 4. Ekrani telefona
 
-Svi su 360×640. Ništa bitno nije u gornjih 40 px ni tamo gde ga palac zaklanja. Najmanja podržana visina je 528 px sveta (iPhone SE u Safariju); glavno dugme je uvek pri dnu.
+Svi su 360×640; ima ih šest. Ništa bitno nije u gornjih 40 px ni tamo gde ga palac zaklanja. Najmanja podržana visina je 528 px sveta (iPhone SE u Safariju); glavno dugme je uvek pri dnu.
 
 | Ekran | Skica | Šta nosi |
 |---|---|---|
 | Ulaz | `ekrani/tel-ulaz@2x.png` | Naziv, Kodee, jedno veliko dugme TAP TO PLAY. Nadimak je već dodeljen (`Kodee-4821`) i menja se jednim dodirom. Dva reda uputstva. Rekord sata. Bez forme i bez prijave |
 | Igra | `ekrani/tel-igra@2x.png` | Gore levo linija. Gore desno oznake IDE i AIR. Dugme AIR dole desno, samo kad je napunjen. Donja polovina je zona za palac |
-| Kraj runde | `ekrani/tel-kraj@2x.png` | „Fell at line 842", stanje slanja, par koji te je najviše mučio (šta si izabrao i zašto ne, pravo rešenje i ispravljen primer), pitanje za čoveka sa štanda, brojevi po činovima. PLAY AGAIN je pri dnu |
-| Oživljavanje | `ekrani/tel-ozivljavanje@2x.png` | Veliki QR, vreme do isteka, i jedan red stanja: čeka se · regrut igra · oživljen si, 3-2-1 |
+| Pad | `ekrani/tel-pad@2x.png` | Trenutak pada, **pre** slanja runde: USE +1 LIFE, Get revived, Finish round. Pravila kada se pokazuje su u odeljku 1, „Nastavak posle pada" |
+| Oživljavanje | `ekrani/tel-ozivljavanje@2x.png` | Veliki QR, vreme do isteka poziva, i jedan red stanja: čeka se · regrut se javio i igra · oživljen si, 3-2-1 · poziv je istekao. Server ne javlja koliko regrutu još treba, pa ekran ne odbrojava njegovih 15 s |
+| Kraj runde | `ekrani/tel-kraj@2x.png` | Runda je **već poslata**. „Fell at line 842", stanje slanja, par koji te je najviše mučio (šta si izabrao i zašto ne, pravo rešenje i ispravljen primer), pitanje za čoveka sa štanda, brojevi po činovima. Dugme „Enter booth code" postoji samo kad odgovor nosi `why: "needs_bank"`. PLAY AGAIN je pri dnu |
 | Upis na štandu | `ekrani/tel-upis@2x.png` | Tri polja i osam simbola. Tekst greške sa brojem pokušaja. Posle uspeha: mesto na tabeli i život za sledeću rundu |
 
 - PLAY AGAIN počinje novu rundu bez učitavanja stranice.
-- Tekstovi stanja slanja su u ugovoru, odeljak 4, „Šta igrač vidi". Ovde su na engleskom, jer je UI na engleskom: „Saved on this phone, sending" · „Keep this page open until your score is sent" · „Saved: 842" · „Enter the booth code" · „This hour's table is closed".
-- Kad je oživljavanje isključeno ili isečeno, dugme „Get revived" ne postoji. Kad upis nije obavezan, nema dugmeta „Enter booth code", a rezultat odmah ide na tabelu.
+- **Redosled posle pada:** pad → (`tel-pad`, ako ima šta da se bira) → nastavak ili kraj → runda se šalje → `tel-kraj` → (upis na štandu, ako treba). Oživljavanje i život su pre slanja runde, a upis na štandu posle. Zato ta dugmad nikad nisu na istom ekranu.
+- Tekstovi stanja slanja su u ugovoru, odeljak 4, „Šta igrač vidi". Ovde su na engleskom, jer je UI na engleskom:
+
+  | Stanje | Tekst |
+  |---|---|
+  | sačuvano lokalno, nije potvrđeno | „Saved on this phone, sending" |
+  | lokalno čuvanje nije uspelo | „Keep this page open until your score is sent" |
+  | 200 | „Saved: 842", uvek sa brojem iz odgovora |
+  | `why: "needs_bank"` | „Enter the booth code to get on this hour's table" |
+  | `why: "late"` | „This hour's table is closed" |
+  | `why: "old_event"` | „This event has ended" |
+  | `why: "old_version"` | „The game was updated, so this round is not on the table"; zatim se stranica ponovo učita |
+  | `why: "permit_invalid"` | „The continue was not valid, so this round is not on the table" |
+
+- Kad je oživljavanje isključeno ili isečeno, dugme „Get revived" ne postoji. Kad upis nije obavezan, `why` nikad nije `needs_bank`, pa nema dugmeta „Enter booth code", a rezultat odmah ide na tabelu.
+- Bedž „+1 life" na ulaznom ekranu stoji dok igrač ima neiskorišćen `life` iz `GET /api/round`.
 - Ko dođe preko koda za oživljavanje vidi na ulazu red „Play 15 s to revive Kodee-4821".
 
 **Simboli koda za upis:** osam, ovim redom od 0 do 7: `λ` `#` `@` `&` `%` `?` `{}` `=>`. Kod ima tri simbola. To je `bankSymbols: 8` iz ugovora.
@@ -252,9 +283,10 @@ Ekran ima dva sloja po daljini.
 
 Raspored je po Gemini-jevoj preporuci, koju je Luka prihvatio: kula levo, QR i kod desno gore i stalno, tabele desno dole. Kod od tri simbola je krupan koliko staje (oko 112 px po simbolu), ali se ne čita sa 3 m: za to bi svaki simbol trebao oko 272 px. To je prihvaćeno, jer se upisuje na štandu.
 
-- Kad su uključene obe tabele, smenjuju se na 10 s. Kad je tabela regruta prazna ili isečena, stoji samo tabela sata. Kad upis nije obavezan (`bank.code` je `null`), mesto koda zauzima veći QR.
-- Kula prikazuje najviše 12 igrača, najviše po visini; ostali su broj („+38 more"). Ugovor šalje do 50.
-- Kad čitanje ne uspe, ostaje poslednja slika i pali se oznaka „offline — showing last data".
+- **Tabele:** tabela sata i tabela regruta stoje stalno jedna pored druge, sa po 5 redova, kao na skici. Ne smenjuju se. Kad regruta nema ili je ta tabela isečena, tabela sata zauzima celu širinu i pokazuje do 10 redova. Kad upis nije obavezan (`bank.code` je `null`), mesto koda zauzima veći QR.
+- **Šta je server izračunao, a šta samo primio:** red tabele čiji `verify` nije `replay` nosi prazan krug i reč „received", a ispod tabele stoji objašnjenje. Kad je `verifyMode` jednak `lenient`, pali se oznaka „receiving only — scores are not replayed".
+- **Kula:** prikazuje najviše 12 igrača, najviših; ostali su broj pri dnu kule („+38 more"). Ugovor šalje do 50. Vrh ose je 1600 linija, ili više kad neko pređe: najviša visina na ekranu, zaokružena naviše na 200.
+- **Bez veze:** pre prvog uspešnog čitanja stranica pokazuje samo naziv i „Connecting…" (`ekrani/tablet-povezivanje@2x.png`). Kad kasnije čitanje ne uspe, ostaje poslednja slika i pali se oznaka „offline — showing last data".
 - Polja su iz `GET /api/tablet` u ugovoru, odeljak 7.
 
 ---
@@ -265,8 +297,9 @@ Skica: `ekrani/operater@2x.png`. Jedna kolona, radi na telefonu i na laptopu. Po
 
 - **Podešavanja:** naziv događaja, nagrade, težina (Easy, Normal, Hard), paket sadržaja, oživljavanje, obavezan upis. Jedno dugme SAVE SETTINGS šalje svih šest.
 - **Prikaz:** adresa ekrana štanda, sa dugmadima za kopiranje i otvaranje.
-- **Sada:** igrači sada, igrači ukupno, runde, runde ovog sata, regruti, upisi po satu; i jedan red o zdravlju servera.
-- **Moderacija:** sakrij igrača po nadimku.
+- **Sada:** igrači sada, igrači ukupno, runde, runde ovog sata, regruti, upisi po satu. Red o zdravlju: režim provere (`server.verifyMode`), runde koje server nije ponovio (`notReplayed`), neslaganja, odbijene, zakasnele i restarti.
+- **Sati i dobitnici,** iz `hours`: za svaki sat oznaka, da li je konačan, dobitnik (`winner`) i prvi red tabele (`top`). Po ovome operater deli nagradu sata. Kad `top` nije rezultat koji je server ponovio, uz njega stoji prazan krug i „received only"; dobitnik se bira samo među ponovljenim rundama, pa može da se razlikuje od prvog reda.
+- **Igrači:** pretraga po nadimku nad listom iz `GET /api/op/players`; uz svakog broj rundi, najbolji rezultat i dugme Hide ili Unhide. Dugme šalje `POST /api/op/hide` sa `playerId` i `hidden`. Nadimci nisu jedinstveni, pa se sakriva igrač, a ne nadimak. Sakriven igrač u listi nosi reč „hidden".
 - **START NEW EVENT:** briše tabele i statistiku; traži potvrdu. To je „start jednim dodirom" kad štand počinje dan.
 - Stanje prekidača piše rečju (ON, OFF), a izabrana težina ima kvačicu.
 
@@ -320,22 +353,29 @@ Slažu se sa formatom paketa u ugovoru, odeljak 9. Ovde je zašto.
 | `why` | do 80 znakova | dva reda na kraju runde |
 | `ask` | do 60 znakova | dva reda na kraju runde |
 | `enemy.icon` | naziv iz spiska u odeljku 3 | |
+| čip sa sličicom (`icon` uz `chip`) | sličica i najviše 4 znaka | sličica od 18 px i razmak uzimaju 26 px; ostaje 70 px, to jest 4 znaka |
+| broj parova u paketu | bar 4; preporuka 8 do 12 | runda koristi 4 para; sa 8 do 12 druga runda donosi nove |
+| parovi sa dve zamke | bar 4 | samo oni dolaze na tri kapije |
 
+- **Koliko parova:** ugovor dozvoljava 1 do 20. Za dobru rundu treba bar 4. Paket sa manje od 4 para služi samo za probu: simulacija tada ponavlja parove koje ima.
+- **Čip ili sličica:** tekst do 6 znakova bez sličice, ili sličica sa tekstom do 4 znaka, ili sama sličica. Šest znakova i sličica ne staju na kapiju od 108 px.
 - Čip je jedan komad koda ili jedna reč, bez razmaka na krajevima. `lateinit`, `data class` i `require()` ne staju; par se tada piše preko kraćeg čipa (`data`) ili ne ulazi.
 - Zamke koje se od rešenja razlikuju samo poslednjim znakom (`?.` i `?:`, `as` i `as?`) jesu prave zamke, ali se najteže čitaju. Najviše dva takva para po paketu, dok proba ne pokaže da prolaze.
-- Paket „agenti i Air" piše čip kao jednu reč do 6 znakova (`Review`, `Split`, `Plan`) i može da doda sličicu.
+- Paket „agenti i Air" piše čip kao jednu reč do 6 znakova (`Review`, `Split`, `Plan`), ili kao sličicu sa rečju do 4 znaka (`Plan`, `Diff`).
 - **Jezik:** UI je na engleskom. Primer paketa u ugovoru ima `why` i `ask` na srpskom. Koji je jezik tih tekstova odlučuje onaj ko vodi task 08; predlog je engleski, da ekran ne meša jezike.
 
 ---
 
 ## 10. Šta ovaj dokument daje ugovoru taska 01
 
-Ugovor u odeljku 14 čeka tri stvari. Odgovori, i četiri nalaza:
+Ugovor u odeljku 14 čeka četiri stvari (čitano na `8fab0e2`). Odgovori, i četiri nalaza:
 
-1. **MOVE:** cilj Kodee-jevog centra po širini, 0 do 1023; u simulaciji `vrednost × 90` jedinica. Odeljak 1.
-2. **POWER:** vrednost 1 je Air. Drugih u verziji 1 nema. IDE se pali sam i nema potez.
+1. **MOVE:** cilj Kodee-jevog centra po širini, 0 do 1023; u simulaciji `vrednost × 90` jedinica, sečeno na 20 do 340 px. Odeljak 1.
+2. **POWER:** vrednost 1 je Air. Drugih u verziji 1 nema; simulacija ih preskače. IDE se pali sam i nema potez.
 3. **Visina:** najviša linija koju su noge dotakle; linija je 12 px. Odeljak 1.
 4. **`bankSymbols`:** 8, simboli i redosled su u odeljku 4.
+4a. **Sličice i broj parova:** imena sličica su u odeljku 3; broj parova u odeljku 9: bar 4, preporuka 8 do 12.
+4b. **`SimConfig`:** ravna mapa po pravilu iz odeljka 1; `node design/check-tuning.mjs --config 2` je ispisuje.
 5. **Nalaz, oživljavanje:** uz zaštitu prvih 15 s regrut ne može da padne, pa stiže do `ready` i ako ne dira ekran. Ako treba da stvarno igra, `ready` može da traži i visinu, na primer bar 20 linija u koraku 900. Odluka je na tasku 01.
 6. **Nalaz, sijalica:** računa se iz stanja simulacije, pa `view` treba da je nosi. Nov ključ u `localStorage` nije potreban.
 7. **Nalaz, „reset sata":** odeljak 6 ovog fajla.

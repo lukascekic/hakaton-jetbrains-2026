@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "about": "Starting values for the simulation, not measured ones. Every value is an integer in design units and converts to simulation units without a remainder. sim/ configFor(difficulty) is built from this file: the shared blocks plus one entry of 'difficulty'. Checked by design/check-tuning.mjs. Explained in docs/dizajn.md, section 1.",
+  "about": "Starting values for the simulation, not measured ones. Every value is an integer in design units and converts to simulation units without a remainder. sim/ configFor(difficulty) is this file flattened: every number of the blocks world, kodee, platforms, gates, swarm, ide, air, grace and continue under the key block + Key (kodeeJumpSpeed, gatesThicknessPx), plus the numbers of one entry of 'difficulty' under their own names. Not part of the config: formatVersion, about, units, display, label. The values stay in design units; sim/ converts them once. 'node design/check-tuning.mjs --config 2' prints the result. Checked by design/check-tuning.mjs. Explained in docs/dizajn.md, section 1.",
   "units": {
     "length": "px of a world that is 360 px wide; simulation units = px * 256",
     "time": "ms, always a multiple of 50; steps = ms * 3 / 50",
@@ -23,7 +23,9 @@
     "gravity": 1800,
     "maxFallSpeed": 1080,
     "steerSpeed": 900,
-    "landForgivePx": 6
+    "landForgivePx": 6,
+    "minCenterPx": 20,
+    "maxCenterPx": 340
   },
   "platforms": {
     "thicknessPx": 12,
@@ -62,9 +64,12 @@
   "air": {
     "durationMs": 5000,
     "stairEveryPx": 168,
+    "stairsPerRow": 3,
     "stairWidthPx": 96,
+    "columnGapPx": 12,
+    "marginPx": 24,
     "stairJumpSpeed": 900,
-    "fakeOneIn": 5,
+    "fakeEveryRows": 2,
     "noGateAfterPx": 600
   },
   "grace": {
