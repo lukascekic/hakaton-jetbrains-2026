@@ -38,6 +38,29 @@ let filledOnce = false;
 const settingsPending = new Pending();
 const resetPending = new Pending();
 const hidePending = new Pending();
+/** A reset whose answer was lost: the next state read tells whether it went through. */
+let resetUnsure = false;
+let lastEpoch: number | null = null;
+
+/**
+ * A new epoch means a reset went through, so a pending reset is done and its
+ * changeId must not be sent again; otherwise a later START NEW EVENT would
+ * replay the old one and start nothing (review 07, R4).
+ */
+function noteEpoch(next: OpState): void {
+  if (next.status !== 'ok' || !next.data) return;
+  const epoch = next.data.server.epoch;
+  if (lastEpoch !== null && epoch > lastEpoch) {
+    resetPending.done();
+    if (resetUnsure) {
+      resetUnsure = false;
+      panel.confirmRow.hidden = true;
+      panel.reset.hidden = false;
+      panel.resetMsg.textContent = `New event started (event ${epoch}).`;
+    }
+  }
+  lastEpoch = epoch;
+}
 let playerList: OpPlayer[] = [];
 let hiding = false;
 
@@ -52,6 +75,7 @@ function show(): void {
 /** 401: stop reading, hide what was shown, and ask for the key again. */
 function lostKey(): void {
   clearTimeout(timer);
+  playerList = [];
   generation++;
   state = { status: 'unauthorized', data: null };
   filledOnce = false;
@@ -66,26 +90,30 @@ async function refresh(): Promise<void> {
   if (!key) return;
   const abort = new AbortController();
   const stop = setTimeout(() => abort.abort(), OP_TIMEOUT_MS);
-  const next = await pollState(doFetch, key, state, abort.signal);
-  clearTimeout(stop);
+  // One time limit covers both reads, so a stalled second read cannot stop the panel (review 07, R2).
+  let next: OpState;
+  let list: Awaited<ReturnType<typeof fetchPlayers>> = null;
+  try {
+    next = await pollState(doFetch, key, state, abort.signal);
+    if (mine === generation && next.status === 'ok') list = await fetchPlayers(doFetch, key, abort.signal);
+  } finally {
+    clearTimeout(stop);
+  }
   if (mine !== generation) return; // a new key or a newer read took over
-  if (next.status === 'unauthorized') return lostKey();
+  if (next.status === 'unauthorized' || list === 'unauthorized') return lostKey();
+  noteEpoch(next);
   state = next;
   show();
-  if (next.status === 'ok') {
-    const list = await fetchPlayers(doFetch, key, abort.signal);
-    if (mine !== generation) return;
-    if (list === 'unauthorized') return lostKey();
-    if (list) {
-      playerList = list;
-      showPlayers();
-    }
+  if (list) {
+    playerList = list;
+    showPlayers();
   }
   timer = setTimeout(() => void refresh(), OP_POLL_MS);
 }
 
 function useKey(value: string | null): void {
   key = value;
+  playerList = [];
   store(key);
   state = { status: key ? 'connecting' : 'nokey', data: null };
   dirty = false;
@@ -141,6 +169,12 @@ async function save(): Promise<void> {
     return;
   }
   panel.saveMsg.textContent = 'Saved.';
+  // The server may turn a switch off (task 06): show what it accepted at once (review 07, R7).
+  const accepted = typeof result.body === 'object' && result.body !== null ? (result.body as { settings?: unknown }).settings : undefined;
+  if (state.data && accepted && typeof accepted === 'object') {
+    state = { ...state, data: { ...state.data, settings: { ...state.data.settings, ...(accepted as typeof state.data.settings) } } };
+    panel.fillForm(state.data!.settings, state.data!.packs);
+  }
   dirty = false;
   filledOnce = false;
   void refresh();
@@ -173,10 +207,12 @@ panel.confirm.addEventListener('click', async () => {
   panel.cancel.disabled = false;
   if (result.kind === 'unauthorized') return lostKey();
   if (result.kind === 'retry') {
+    resetUnsure = true;
     panel.resetMsg.textContent = 'No answer from the server. Press Confirm reset again; it will not start a second new event.';
     return;
   }
   resetPending.done();
+  resetUnsure = false;
   panel.confirmRow.hidden = true;
   panel.reset.hidden = false;
   if (result.kind === 'rejected') {

@@ -218,7 +218,16 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     status.className = text ? 'pill off' : 'pill';
     main.hidden = state.data === null;
     const data = state.data;
-    if (!data) return;
+    if (!data) {
+      // Locked or key refused: nothing from the last session stays in the page,
+      // least of all the booth screen link with its display key (review 07, R3).
+      open.removeAttribute('href');
+      for (const el of [hours, players]) el.replaceChildren();
+      for (const el of [saveMsg, resetMsg, playersMsg]) el.textContent = '';
+      confirmRow.hidden = true;
+      reset.hidden = false;
+      return;
+    }
     const view = opView(data);
     if (view.tabletUrl) open.href = view.tabletUrl;
     open.hidden = view.tabletUrl === null;

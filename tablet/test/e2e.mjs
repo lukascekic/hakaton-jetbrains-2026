@@ -72,7 +72,9 @@ async function shoot(page, problems, path) {
   const before = problems.length;
   await page.screenshot({ path, caret: 'initial' });
   await page.waitForTimeout(150);
-  problems.splice(before);
+  const during = problems.splice(before);
+  // Drop only WebKit's refusal of that inline stylesheet; anything else stays (review 07, R5).
+  problems.push(...during.filter((p) => !/stylesheet|style-src/.test(p)));
 }
 
 const fine = (route, body = SAMPLE) => route.fulfill({ status: 200, body: JSON.stringify(body), headers: OURS });

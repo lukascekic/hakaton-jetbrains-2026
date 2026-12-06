@@ -90,6 +90,42 @@ describe('rotation, decision B', () => {
     }
   });
 
+  // Review 07, R1: a row at or after the 8 s cap was swallowed and never lit.
+  it('a row that arrives when the table hits its 8 s cap waits for the next table and lights there', () => {
+    let s = run(start(0), 0, VIEW_MS); // normal table from 5 s
+    s = advance(s, VIEW_MS + 4500, [rowKey(A)]); // lit until 12.5 s, so the table ends there
+    s = advance(s, 13_050, [rowKey(C)]); // after the table's end
+    expect(s.view).toBe('tower');
+    expect(s.pending).toEqual([rowKey(C)]);
+    s = run(s, 13_100, 17_400);
+    expect(s.view).toBe('tower'); // the table lit rows, so this tower runs its full 5 s
+    s = advance(s, 17_500, []);
+    expect(s.view).toBe('table');
+    expect(litAt(s, 17_500).has(rowKey(C))).toBe(true);
+    expect(litAt(s, 17_500 + HIGHLIGHT_MS - 100).has(rowKey(C))).toBe(true);
+  });
+
+  it('a row exactly at the 8 s cap of a busy table is not swallowed', () => {
+    let s = run(start(0), 0, VIEW_MS); // table from 5 s, cap at 13 s
+    s = advance(s, 9_000, [rowKey(A)]);
+    s = advance(s, 11_000, [rowKey(B)]); // lit until 14 s, past the cap
+    s = advance(s, 13_000, [rowKey(C)]); // exactly at the cap
+    expect(s.view).toBe('tower');
+    expect(s.pending).toEqual([rowKey(C)]);
+    s = run(s, 13_100, 18_000);
+    expect(s.view).toBe('table');
+    expect(litAt(s, 18_000).has(rowKey(C))).toBe(true);
+  });
+
+  it('a row that arrives with a tab waking past the 8 s cap is not lost', () => {
+    let s = run(start(0), 0, VIEW_MS);
+    s = advance(s, VIEW_MS + 4500, [rowKey(A)]);
+    s = advance(s, 13_500, [rowKey(C)]);
+    expect(s.pending).toEqual([rowKey(C)]);
+    s = run(s, 13_600, 18_100);
+    expect(litAt(s, 18_100).has(rowKey(C))).toBe(true);
+  });
+
   it('a sleeping tab that wakes up much later does not loop', () => {
     const s = advance(start(0), 10 * 60_000, []);
     expect(['tower', 'table']).toContain(s.view);

@@ -372,7 +372,12 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
 
       // fixed column
       if (data.joinUrl !== drawnJoin) {
-        qrBox.replaceChildren(qrSvg(doc, data.joinUrl));
+        try {
+          qrBox.replaceChildren(qrSvg(doc, data.joinUrl));
+        } catch {
+          // Too long for a QR: the address under it still shows (review 07, R7).
+          qrBox.replaceChildren();
+        }
         drawnJoin = data.joinUrl;
       }
       setText(url, shortUrl(data.joinUrl));

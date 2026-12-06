@@ -82,9 +82,11 @@ function tableEnds(s: Rotation): number {
 export function advance(prev: Rotation, now: number, added: readonly string[]): Rotation {
   let s: Rotation = added.length > 0 ? { ...prev, pending: [...prev.pending, ...added] } : prev;
 
-  if (s.view === 'table' && s.pending.length > 0) {
-    // Visible at once: light them now.
-    s = { ...s, lit: [...(now < s.litUntil ? s.lit : []), ...s.pending], litUntil: now + HIGHLIGHT_MS, pending: [] };
+  if (s.view === 'table' && s.pending.length > 0 && now < s.since + MAX_TABLE_MS) {
+    // Visible at once: light them now. A table that lit rows was forced by
+    // them, so the tower after it is not cut short. Rows that come at or after
+    // the 8 s cap stay pending for the next table (review 07, R1).
+    s = { ...s, lit: [...(now < s.litUntil ? s.lit : []), ...s.pending], litUntil: now + HIGHLIGHT_MS, pending: [], forced: true };
   }
 
   // A sleeping tab can come back much later: walk the swaps, a bounded number of times.

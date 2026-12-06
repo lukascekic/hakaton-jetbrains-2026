@@ -28,6 +28,9 @@ function server() {
     authFail: false,
     bad: false,
     hides: [],
+    loseNextReset: false,
+    stallPlayers: false,
+    stateReads: 0,
     hidden: new Set(),
   };
   const bad = '<img src=x onerror=alert(1)>';
@@ -67,6 +70,7 @@ async function open(browser, s) {
         return route.fulfill({ status: 401, body: JSON.stringify({ error: 'unauthorized', message: 'x' }), headers: OURS });
       }
       if (url.pathname === '/api/op/players') {
+        if (s.stallPlayers) return; // never answered
         const players = [['p-1', s.bad ? '<img src=x onerror=alert(1)>' : 'Mika'], ['p-2', 'Troll']].map(([playerId, nick]) => ({ playerId, nick, hidden: s.hidden.has(playerId), runs: 3, best: { height: 900, verify: 'replay' }, bestReplay: 900 }));
         return route.fulfill({ status: 200, body: JSON.stringify({ players }), headers: OURS });
       }
@@ -76,6 +80,7 @@ async function open(browser, s) {
         if (body.hidden) s.hidden.add(body.playerId); else s.hidden.delete(body.playerId);
         return route.fulfill({ status: 200, body: JSON.stringify(body), headers: OURS });
       }
+      if (url.pathname === '/api/op/state') s.stateReads++;
       if (url.pathname === '/api/op/state') return route.fulfill({ status: 200, body: JSON.stringify(s.state()), headers: OURS });
       if (url.pathname === '/api/op/settings' && req.method() === 'PUT') {
         const body = JSON.parse(req.postData() ?? '{}');
@@ -88,6 +93,10 @@ async function open(browser, s) {
         s.resets.push(body.changeId);
         if (!s.resets.slice(0, -1).includes(body.changeId)) s.epoch++;
         await new Promise((r) => setTimeout(r, 300));
+        if (s.loseNextReset) {
+          s.loseNextReset = false;
+          return route.fulfill({ status: 502, body: '<html>Bad gateway</html>', headers: { 'Content-Type': 'text/html' } });
+        }
         return route.fulfill({ status: 200, body: JSON.stringify({ changeId: body.changeId, status: 'reset', epoch: s.epoch }), headers: OURS });
       }
       return route.fulfill({ status: 404, body: '{}', headers: OURS });
@@ -141,6 +150,24 @@ for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefo
     await page.getByLabel('Event name').fill('Edited by hand');
     await page.waitForTimeout(5600);
     check((await page.getByLabel('Event name').inputValue()) === 'Edited by hand', `${name}: a read does not overwrite a field being edited`);
+    // Review 07, R4: a reset whose answer is lost; the next read shows the new event,
+    // and a later START NEW EVENT starts another one with a new changeId.
+    s.loseNextReset = true;
+    await page.getByRole('button', { name: 'START NEW EVENT' }).click();
+    await page.getByRole('button', { name: 'Confirm reset' }).click();
+    await page.getByText('No answer from the server').waitFor({ timeout: 5000 });
+    await page.getByText('New event started (event 3).').waitFor({ timeout: 8000 });
+    check(!(await page.getByRole('button', { name: 'Confirm reset' }).isVisible()), `${name}: R4, the confirm row closes once the new event shows`);
+    await page.getByRole('button', { name: 'START NEW EVENT' }).click();
+    await page.getByRole('button', { name: 'Confirm reset' }).click();
+    await page.getByText('New event started (event 4).').waitFor({ timeout: 5000 });
+    check(s.epoch === 4 && new Set(s.resets).size === 3, `${name}: R4, the next reset is a new one (epoch ${s.epoch}, ${new Set(s.resets).size} ids)`);
+    // Review 07, R2: a stalled players read does not stop the panel.
+    s.stallPlayers = true;
+    const reads = s.stateReads;
+    await page.waitForTimeout(22_000); // new code: a read by 5 s, the stalled one ends at 13 s, the next by 18 s; old code: one read, then nothing
+    check(s.stateReads >= reads + 2, `${name}: R2, reads go on after a stalled players read (${s.stateReads - reads} more)`);
+    s.stallPlayers = false;
     // Markup from the server stays text.
     s.bad = true;
     await page.waitForTimeout(5600);
@@ -150,7 +177,9 @@ for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefo
     await page.waitForTimeout(5600);
     check(await page.getByText('Operator key not valid').isVisible(), `${name}: 401 asks for the key again`);
     check(!(await page.getByRole('button', { name: 'SAVE SETTINGS' }).isVisible()), `${name}: 401 hides the old controls`);
-    check(problems.filter((p) => !p.includes('401')).length === 0, `${name}: no console error, CSP violation or dialog ${problems.join(' | ')}`);
+    // Review 07, R3: nothing from the session stays in the page, least of all the display key.
+    check((await page.locator('a[href*="#k="]').count()) === 0 && (await page.locator('.op-player').count()) === 0, `${name}: R3, no booth link with the display key and no player list after 401`);
+    check(problems.filter((p) => !p.includes('401') && !p.includes('502')).length === 0, `${name}: no console error, CSP violation or dialog ${problems.join(' | ')}`);
     await context.close();
   }
   await browser.close();
