@@ -55,7 +55,13 @@ case "$cmd" in
   up)
     # up <tag>: only our compose project, in our folder.
     cd "$DIR"
-    TAG="$1" docker compose up -d 2>&1 | tail -n 6
+    # Keep the exit status of compose itself, not of the pipe that trims its output.
+    if out=$(TAG="$1" docker compose up -d 2>&1); then
+      printf '%s\n' "$out" | tail -n 6
+    else
+      printf '%s\n' "$out" | tail -n 6
+      exit 1
+    fi
     ;;
   running)
     docker inspect --format '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' "$CONTAINER" 2>/dev/null || echo "none none none"
