@@ -79,6 +79,7 @@ Kodee-jeva najviša tačka stoji **240 px iznad donje ivice ekrana**, na svakom 
 - **Pogrešna ploča** mu na liniji okidanja da običan skok (720 px/s), a roj priđe 96 px.
 - **Izlaz.** 40 px iznad trake stoji po jedna izlazna platforma iznad svake ploče. Obični skok sa linije okidanja do nje stiže, pa posle pogrešne ploče igrač ne ostaje ispod trake.
 - **Red važi jednom.** Posle prvog prolaza ploče izblede i više ništa ne rade; Kodee kroz njih slobodno prolazi u oba smera.
+- **Za generator reda** (dopuna po pregledu, krug 2): `firstAtPx` i `everyPx` se mere do donje ivice trake. Između prilazne platforme i izlaznih platformi nema običnih platformi. Izlazna platforma ima širinu koju obična platforma ima na toj visini.
 - Runda koristi 4 para iz paketa. Ponavljaju se u krugovima; redosled u krugu i mesto prave kapije određuje seme.
 - **Tri kapije** dolaze od petog reda (Normal), i samo za par koji ima dve zamke.
 - Najava kreće kad je Kodee 600 px ispod reda.
@@ -347,7 +348,7 @@ Skica: `ekrani/operater@2x.png`. Jedna kolona, radi na telefonu i na laptopu; iz
 - **Podešavanja:** naziv događaja, nagrade, težina (Easy, Normal, Hard), paket sadržaja, oživljavanje, obavezan upis. Jedno dugme SAVE SETTINGS šalje svih šest.
 - **Prikaz:** adresa ekrana štanda, sa dugmadima za kopiranje i otvaranje.
 - **Sada:** igrači sada, igrači ukupno, runde, runde ovog sata, regruti, upisi po satu. Red o zdravlju: režim provere (`server.verifyMode`), runde koje server nije ponovio (`notReplayed`), neslaganja, odbijene, zakasnele i restarti.
-- **Sati i dobitnici,** iz `hours`: za svaki sat oznaka, da li je konačan, dobitnik (`winner`) i prvi red tabele (`top`). Po ovome operater deli nagradu sata. Kad `top` nije rezultat koji je server ponovio, uz njega stoji prazan krug i „received only"; dobitnik se bira samo među ponovljenim rundama, pa može da se razlikuje od prvog reda.
+- **Sati i dobitnici,** iz `hours`: za svaki sat oznaka, da li je konačan, dobitnik (`winner`) i prvi red tabele (`top`). Po ovome operater deli nagradu sata. Kad `top` nije rezultat koji je server ponovio, uz njega stoji prazan krug i „received only"; dobitnik se bira samo među ponovljenim rundama, pa može da se razlikuje od prvog reda. Za konačan sat razlikuju se i kad je operater posle zatvaranja sata sakrio igrača: dobitnik zapisan pri zatvaranju se više ne menja, a tabela sakrivenog igrača izbacuje. Kad se razlikuju, panel pokazuje oba reda.
 - **Igrači:** pretraga po nadimku nad listom iz `GET /api/op/players`; uz svakog broj rundi, najbolji rezultat i dugme Hide ili Unhide. Dugme šalje `POST /api/op/hide` sa `playerId` i `hidden`. Nadimci nisu jedinstveni, pa se sakriva igrač, a ne nadimak. Sakriven igrač u listi nosi reč „hidden".
 - **START NEW EVENT:** briše tabele i statistiku; traži potvrdu. To je „start jednim dodirom" kad štand počinje dan.
 - Stanje prekidača piše rečju (ON, OFF), a izabrana težina ima kvačicu.
