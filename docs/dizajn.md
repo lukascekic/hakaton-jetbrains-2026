@@ -309,14 +309,34 @@ Intake traži i „reset sata". U ugovoru ga nema: tabela sata se sama zatvara n
 
 ## 7. Ime
 
-**Kodee Jump** — Lukina odluka, 2026-12-06.
+**Kodee Jump** — Lukina odluka, 2026-12-06; potvrđena oko 03:00 („Ime ostaje Kodee Jump"), pošto je video rizik naveden niže.
 
 - Pretraga 2026-12-06 nije našla igru sa tim imenom. Pretraga je bila jedna i obična, nije iscrpna.
 - **Rizik koji tim treba da vidi:** ime zvuči kao „Doodle Jump" (Lima Sky, 2009), najpoznatija igra ovog žanra. Kriterijum 7 traži da ime bude naše, a žiri može da pročita ime kao kopiju. Mehanika žanra je slobodna; ime nije.
 - Predlog lead-a: zadržati „Kodee", a drugu reč promeniti ako se iko u timu ili organizator usprotivi. Mogućnosti: „Kodee Climb", „Kodee Up", „Kodee vs Bugs".
 - Ime je na dva mesta u skicama i u jednom redu `tokens.css`, pa se menja za minut.
 
-Kriterijum 8 traži da sve troje vidi ime i izabranu varijantu: *(upisuje se)*
+Kriterijum 8 traži da sve troje vidi ime i izabranu varijantu: Jana i kaludev su videli varijantu C i ime, i slažu se (prenosi Luka, 2026-12-06 oko 03:00).
+
+## 7a. Izgled posle primedbi tima: predlog, čeka izbor
+
+Luka je 2026-12-06 oko 02:55 tražio da se izgled promeni: pravi Kodee, JetBrains boje i logo, kapije kroz koje se prolazi, i možda izgled JetBrains IDE-a. Predlog je u `design/pravci.html`, sa slikama u `design/pravci/`. **Dok tim ne izabere, odeljci 2 do 6 i skice u `design/ekrani/` opisuju stari izgled.**
+
+Ideja: igra je Kotlin fajl otvoren u JetBrains IDE-u, i svaka stvar u igri je nešto što IDE već ima.
+
+| U igri | U IDE-u |
+|---|---|
+| visina | broj linije, u gornjoj traci i uz levu ivicu |
+| najava problema (varijanta C) | prozorčić inspekcije, sa ponuđenim ispravkama istim redom kao kapije |
+| kapije | ponuđene ispravke; prozirne ploče kroz koje Kodee proleti |
+| sijalica | sijalica za brzu ispravku |
+| roj | panel Problems, koji se diže sa dna |
+| ispravljen primer | zelena linija, kao dodat red u diff-u |
+| PLAY | dugme Run |
+
+Slike: `pravci/ide-igra-kod@2x.png` (platforme su komadi koda), `pravci/ide-igra-mirno@2x.png` (platforme su obične trake), `pravci/ide-pogodak@2x.png`, `pravci/ide-ulaz@2x.png`. Kodee i logo su zvanični fajlovi; izvori su u `design/brand/IZVORI.md`.
+
+**Šta bi se promenilo u pravilima ako se kapije prolaze:** red kapija više nije platforma. To je traka visoka oko 92 px, podeljena na dve ili tri ploče. Bira ploča kroz koju Kodee-jev centar prvi put prođe naviše. Prava ga lansira, pogrešna ne. Granice ploča, lansiranje i kazna ostaju isti. Ovo još nije uneto u odeljak 1 ni u `tuning.json`.
 
 ---
 
