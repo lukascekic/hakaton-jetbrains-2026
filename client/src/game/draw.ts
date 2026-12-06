@@ -58,6 +58,27 @@ const KICK_MS = 120;
 /** The screen edge pulses this many steps before the swarm speeds up (half a second). */
 const PULSE_STEPS = 30;
 
+/** Dot-matrix letters, 5 columns by 7 rows, for the dotted "AIR" on the AIR button (Luka, 2026-12-06). */
+const DOT_ROWS = 7;
+const DOT_GLYPHS: Record<string, readonly string[]> = {
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  I: ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+};
+
+/** The lit dots of a text in DOT_GLYPHS, one empty column between letters. */
+export function dotMatrix(text: string): { cols: number; on: [number, number][] } {
+  const on: [number, number][] = [];
+  let col = 0;
+  for (const ch of text) {
+    const g = DOT_GLYPHS[ch];
+    if (g === undefined) continue;
+    g.forEach((row, r) => [...row].forEach((c, i) => { if (c === '#') on.push([col + i, r]); }));
+    col += 6;
+  }
+  return { cols: Math.max(0, col - 1), on };
+}
+
 /** Kodee's figure is this tall on screen (docs/dizajn.md §3: about 50 px), whatever the picture. */
 const KODEE_FIGURE_H = 50;
 /** Pictures are measured once at this size. */
@@ -829,6 +850,23 @@ export class Renderer {
 
   // ---- AIR button
 
+  /** "AIR" in dots, the dotted lettering of the Air brand, drawn by us (no font file). */
+  private drawDotted(text: string, cx: number, cy: number, pitch: number): void {
+    const ctx = this.ctx;
+    const dots = dotMatrix(text);
+    const w = (dots.cols - 1) * pitch;
+    const h = (DOT_ROWS - 1) * pitch;
+    const r = pitch * 0.42;
+    ctx.beginPath();
+    for (const [col, row] of dots.on) {
+      const x = cx - w / 2 + col * pitch;
+      const y = cy - h / 2 + row * pitch;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+
   private drawAirButton(v: View, cam: Camera, now: number, pending: boolean): void {
     const ctx = this.ctx;
     const b = airButtonBox(cam.viewH);
@@ -865,9 +903,8 @@ export class Renderer {
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 15px ${MONO}`;
     ctx.fillStyle = active || charged ? '#ffffff' : C.dim;
-    ctx.fillText('AIR', 0, -8);
+    this.drawDotted('AIR', 0, -8, 2.5);
     ctx.font = `700 13px ${MONO}`;
     ctx.fillStyle = active || charged ? C.warn : C.dim;
     const sub = active ? `${Math.ceil(air.activeSteps / 60)} s`
