@@ -1,4 +1,4 @@
-# Kodee skače
+# Kodee Jump
 
 Igra za štand: Kodee skače naviše, igrač ga vodi palcem. Telefon igra, server sam ponovi svaku rundu i čuva rezultat, iPad pokazuje tabelu.
 
