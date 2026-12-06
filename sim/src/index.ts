@@ -15,18 +15,93 @@ export interface PackShape { trapsPerPair: readonly number[] }
 export type SimConfig = Readonly<Record<string, number>>; // integers only
 export interface Result { height: number; hash: string; steps: number; alive: boolean; fellAtStep: number | null }
 export interface Platform { readonly x: number; readonly y: number; readonly w: number }
+
+// ---- Task 05: drawing fields shared by orders 05-1 (fills them), 05-2 and
+// 05-3 (read them). Not part of the contract (ugovor, section 10): only
+// client/src/game and client/src/ui read them. Positions are sim units
+// (1/256 px), y grows upward from line 0. Field names may change only
+// through the task lead; meanings never.
+export type PlatformKind = 'plain' | 'approach' | 'exit' | 'stair' | 'fake' | 'continue';
+export interface ViewPlatform extends Platform {
+  readonly kind: PlatformKind;
+  /** A fake stair that broke, or a platform that no longer carries Kodee. */
+  readonly gone: boolean;
+}
+export type PlateState = 'idle' | 'right' | 'wrong' | 'faded';
+export interface ViewPlate {
+  readonly x: number;
+  readonly w: number;
+  /** 0 = the right chip of the pair, 1..2 = trap index + 1 (pack order). */
+  readonly choice: number;
+  readonly state: PlateState;
+}
+export interface ViewGateRow {
+  readonly id: number;
+  /** Bottom edge of the band. */
+  readonly y: number;
+  readonly bandH: number;
+  readonly pairIndex: number;
+  readonly plates: readonly ViewPlate[];
+  /** Index into plates of the plate under the IDE bulb, or null. */
+  readonly bulbPlate: number | null;
+  /** True once the announcement for this row has started. */
+  readonly announced: boolean;
+}
+export interface ViewAnnounce {
+  readonly rowId: number;
+  readonly pairIndex: number;
+  /** Plate order of the coming row: choice per plate, left to right. */
+  readonly choices: readonly number[];
+}
+export interface ViewSwarm {
+  /** Top edge of the swarm (the Problems panel). */
+  readonly y: number;
+  /** Units per step. */
+  readonly speed: number;
+  /** Steps until the next speed step, for the edge pulse before it. */
+  readonly nextStepIn: number;
+}
+export type SimEventKind = 'hit' | 'miss' | 'land' | 'launch' | 'airStart' | 'airEnd' | 'fakeBreak' | 'continue' | 'swarmUp' | 'fell';
+export interface SimEvent { readonly kind: SimEventKind; readonly rowId?: number }
+export interface GateLogEntry {
+  readonly rowId: number;
+  readonly pairIndex: number;
+  /** Number of plates in the row (2 or 3). */
+  readonly plates: number;
+  readonly bulb: boolean;
+  /** The choice of the plate Kodee went through (see ViewPlate.choice). */
+  readonly choice: number;
+  readonly right: boolean;
+  readonly announceStep: number;
+  readonly triggerStep: number;
+}
+// ---- end of task 05 drawing fields
+
 export interface View {
   readonly step: number;
   readonly height: number;
   readonly alive: boolean;
-  // Drawing fields, read only by client/src/game (not part of the contract).
+  // Drawing fields, read only by client/src/game and client/src/ui (not part of the contract).
   readonly x: number;
   readonly y: number;
+  readonly vy: number;
   readonly bestY: number;
-  readonly platforms: readonly Platform[];
+  readonly platforms: readonly ViewPlatform[];
   readonly worldW: number;
   readonly unit: number;
   readonly playerHalfW: number;
+  readonly gateRows: readonly ViewGateRow[];
+  readonly announce: ViewAnnounce | null;
+  /** null while the swarm has not started. */
+  readonly swarm: ViewSwarm | null;
+  /** Steps left of the first-15-s protection (or the 2 s after CONTINUE); 0 when over. */
+  readonly graceLeft: number;
+  readonly ide: { readonly bulbRowsLeft: number };
+  readonly air: { readonly charge: number; readonly need: number; readonly activeSteps: number };
+  /** Events of the last step only. */
+  readonly events: readonly SimEvent[];
+  /** Every gate row passed in this run, in order. */
+  readonly gateLog: readonly GateLogEntry[];
 }
 export interface Run { readonly __run: true }
 
@@ -219,11 +294,21 @@ export function view(run: Run): View {
     alive: s.alive,
     x: s.x,
     y: s.y,
+    vy: s.vy,
     bestY: s.bestY,
-    platforms: s.platforms,
+    // Task 05 placeholders until order 05-1 fills them.
+    platforms: s.platforms.map((p) => ({ ...p, kind: 'plain' as const, gone: false })),
     worldW: WORLD_W,
     unit: UNIT,
     playerHalfW: PLAYER_HALF_W,
+    gateRows: [],
+    announce: null,
+    swarm: null,
+    graceLeft: 0,
+    ide: { bulbRowsLeft: 0 },
+    air: { charge: 0, need: 0, activeSteps: 0 },
+    events: [],
+    gateLog: [],
   };
 }
 
