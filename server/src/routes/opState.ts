@@ -3,20 +3,16 @@ import type { FastifyInstance } from 'fastify';
 import { CONTRACT_VERSION, type OpStateResponse } from '@hakaton/contract';
 import { SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
-import { safeEqual } from '../sign';
+import { gate, tabletLinks } from './auth';
 import { hourBoundary, hourKey, hourOf, type RunRecord } from '../state';
 import { closeHours, hourLabel, hourTable, recordOf } from '../table';
 
-/** The operator key from "Authorization: Bearer {key}", checked in constant time. */
-export function operatorOk(ctx: Ctx, header: string | undefined): boolean {
-  const m = typeof header === 'string' ? /^Bearer (.+)$/.exec(header) : null;
-  return m !== null && safeEqual(m[1]!, ctx.env.operatorKey);
-}
-
 export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get('/api/op/state', async (req, reply) => {
-    if (!operatorOk(ctx, req.headers.authorization)) return fail(reply, 401, 'unauthorized', 'Operator key is missing or wrong.');
-    const { state, env } = ctx;
+    // An admin, or the check tools with OPERATOR_KEY: the machine view has no iPad links and no admin (task 10).
+    const who = gate(ctx, req, reply, true);
+    if (!who) return reply;
+    const { state } = ctx;
     const ts = ctx.now();
     closeHours(ctx, ts);
     const hour = hourOf(ts);
@@ -58,7 +54,7 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     const body: OpStateResponse = {
       settings: { ...state.settings },
       packs: [...ctx.packs.values()].map((p) => ({ packId: p.packId, title: p.title })),
-      tabletUrl: `${env.publicUrl}/tablet/#k=${env.displayKey}`,
+      tabletUrl: null,
       stats,
       hours,
       server: {
@@ -66,6 +62,12 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
         startedSecAgo: Math.floor((ts - ctx.runtime.startedAt) / 1000), restarts: state.restarts, events: state.events,
       },
     };
+    if (who.kind === 'admin') {
+      const links = tabletLinks(ctx);
+      body.me = { email: who.admin.email, owner: who.admin.owner };
+      body.tabletLinks = links;
+      body.tabletUrl = links[0]?.url ?? null;
+    }
     return body;
   });
 }

@@ -10,7 +10,7 @@ import type { RoundResponse, RunRequest } from '@hakaton/contract';
 import { replay, shapeOf } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
-import { DEV_OPERATOR_KEY, readEnv } from '../src/env';
+import { DEV_OWNER_EMAIL, readEnv } from '../src/env';
 import { BANK_READY, REVIVE_READY } from '../src/hall/features';
 import { DEFAULT_SETTINGS } from '../src/state';
 import { EventStore } from '../src/store';
@@ -39,14 +39,18 @@ function makeApp(dir?: string, clock: Clock = { t: HOUR * 3_600_000 + 60_000 }) 
 }
 type Made = ReturnType<typeof makeApp>;
 
-const auth = (key: string | null = DEV_OPERATOR_KEY) => (key === null ? {} : { authorization: `Bearer ${key}` });
-const op = (m: Made, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, key: string | null = DEV_OPERATOR_KEY) =>
+/** An admin sign-in (task 10) unless a key is given: null sends nothing, a string is sent as Bearer. */
+const ADMIN = 'admin-sign-in';
+const auth = (m: Made, key: string | null) => key === null ? {}
+  : key === ADMIN ? { cookie: `op_session=${m.app.access.newSession(DEV_OWNER_EMAIL, m.clock.t)}`, origin: 'https://game.example' }
+    : { authorization: `Bearer ${key}` };
+const op = (m: Made, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, key: string | null = ADMIN) =>
   m.app.fastify.inject({
-    method, url, headers: { ...auth(key), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    method, url, headers: { ...auth(m, key), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
   });
 const opState = async (m: Made) => (await op(m, 'GET', '/api/op/state')).json();
-const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.env.displayKey } })).json();
+const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.app.access.keyFor(m.app.access.links()[0]!.id) } })).json();
 
 /** One run played by the deterministic bot on the round the server issued. */
 async function playRun(m: Made, playerId: string, nick: string, maxSteps = 3000) {
@@ -255,7 +259,8 @@ describe('export', () => {
     stores.push(store);
     // buildApp writes nothing by itself, so the table stays empty until a request writes.
     const app = buildApp({ env, store, now: () => 1_000_000 });
-    const res = await app.fastify.inject({ method: 'GET', url: '/api/op/export', headers: auth() });
+    // The check tools read the export with OPERATOR_KEY (read-only, task 10).
+    const res = await app.fastify.inject({ method: 'GET', url: '/api/op/export', headers: { authorization: `Bearer ${env.operatorKey}` } });
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('');
   });

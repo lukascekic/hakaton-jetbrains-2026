@@ -27,7 +27,8 @@ const toEvent = (r: Row): StoredEvent => ({
 });
 
 export class EventStore {
-  private readonly db: DatabaseSync;
+  /** Shared with the access tables (task 10), which live in the same file but never in `events`. */
+  readonly db: DatabaseSync;
   private readonly insert: StatementSync;
   private readonly byKey: StatementSync;
   private readonly all: StatementSync;

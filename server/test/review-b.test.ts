@@ -142,9 +142,12 @@ describe('review B — production env checks (env.ts)', () => {
     OPERATOR_KEY: 'a'.repeat(32),
     EVENT_SECRET: 'b'.repeat(48),
     PUBLIC_URL: 'https://hakaton.autoservisx.rs',
+    GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 'example-google-secret',
+    OWNER_EMAIL: 'owner@gmail.com',
   };
 
-  it('empty DISPLAY_KEY="" (as copied from deploy/.env.example) falls back to derived key instead of crashing', () => {
+  it('empty DISPLAY_KEY="" (as copied from deploy/.env.example) does not crash the start', () => {
     expect(() => readEnv({ ...baseProd, DISPLAY_KEY: '' })).not.toThrow();
   });
 

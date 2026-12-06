@@ -3,7 +3,7 @@
 // Change this file only together with docs/ugovor.md.
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 
-export const CONTRACT_VERSION = 4;
+export const CONTRACT_VERSION = 5;
 
 export const HEADER_SIM_VERSION = 'X-Sim-Version';
 export const HEADER_CONTRACT_VERSION = 'X-Contract-Version';
@@ -158,15 +158,24 @@ export const TabletResponse = Type.Object({
 }, strict);
 export type TabletResponse = Static<typeof TabletResponse>;
 
-// Section 8 (only GET /api/op/state is in task 04)
+// Section 8 (only GET /api/op/state is in task 04; sign-in, admins and iPad links in task 10)
+export const TabletLink = Type.Object({ id: Type.String(), label: Type.String(), url: Type.String() }, strict);
+export type TabletLink = Static<typeof TabletLink>;
+export const OpMe = Type.Object({ email: Type.String(), owner: Type.Boolean() }, strict);
+export type OpMe = Static<typeof OpMe>;
 export const OpStateResponse = Type.Object({
+  /** Only with an admin sign-in; the read-only machine view (OPERATOR_KEY) leaves it out. */
+  me: Type.Optional(OpMe),
+  /** Only with an admin sign-in: every iPad link that is not revoked, newest first. */
+  tabletLinks: Type.Optional(Type.Array(TabletLink)),
   settings: Type.Object({
     eventName: Type.String(), prizes: Type.String(),
     difficulty: Type.Integer(), packId: Type.String(),
     reviveEnabled: Type.Boolean(), bankRequired: Type.Boolean(),
   }, strict),
   packs: Type.Array(Type.Object({ packId: Type.String(), title: Type.String() }, strict)),
-  tabletUrl: Type.String(),
+  /** The newest active iPad link; null for the machine view or when every link is revoked. */
+  tabletUrl: Type.Union([Type.String(), Type.Null()]),
   stats: Type.Object({
     playersTotal: Type.Integer(), runsTotal: Type.Integer(), runsThisHour: Type.Integer(),
     recruitsTotal: Type.Integer(), banksThisHour: Type.Integer(), mismatches: Type.Integer(),
@@ -185,6 +194,17 @@ export const OpStateResponse = Type.Object({
   }, strict),
 }, strict);
 export type OpStateResponse = Static<typeof OpStateResponse>;
+
+export const AdminsResponse = Type.Object({
+  admins: Type.Array(Type.Object({ email: Type.String(), owner: Type.Boolean(), signedIn: Type.Boolean() }, strict)),
+}, strict);
+export type AdminsResponse = Static<typeof AdminsResponse>;
+export const AdminBody = Type.Object({ email: Type.String({ minLength: 3, maxLength: 254 }) }, strict);
+export type AdminBody = Static<typeof AdminBody>;
+export const LinkBody = Type.Object({ label: Type.String({ minLength: 1, maxLength: 40 }) }, strict);
+export type LinkBody = Static<typeof LinkBody>;
+export const RevokeLinkBody = Type.Object({ id: Type.String({ pattern: '^[0-9a-f]{32}$' }) }, strict);
+export type RevokeLinkBody = Static<typeof RevokeLinkBody>;
 
 // Section 12
 export const HealthResponse = Type.Object({

@@ -8,6 +8,8 @@ import type { Env } from './env';
 import { applyHallEvent, createHallState } from './hall/revive';
 import { Tower } from './hall/tower';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
+import { AccessStore } from './access';
+import { authRoutes, GOOGLE, type GoogleEndpoints } from './routes/auth';
 import { opRoutes } from './routes/op';
 import { opStateRoutes } from './routes/opState';
 import { bankRoutes } from './routes/bank';
@@ -33,6 +35,8 @@ export interface AppDeps {
    * state (plan decision 11; review 06, finding B3). Tests pass their own.
    */
   onApplyError?: (err: unknown, event: StoredEvent) => void;
+  /** Google's endpoints for the admin sign-in; tests pass a local fake (task 10). */
+  google?: GoogleEndpoints;
 }
 
 export interface App {
@@ -41,6 +45,8 @@ export interface App {
   packs: Map<string, LoadedPack>;
   /** Appends an event and applies it to the state; the only way to change state. */
   record: (e: NewEvent) => StoredEvent;
+  /** Admins, sign-ins and iPad links (task 10). */
+  access: AccessStore;
 }
 
 function stopProcess(err: unknown, event: StoredEvent): void {
@@ -48,8 +54,11 @@ function stopProcess(err: unknown, event: StoredEvent): void {
   process.exit(70);
 }
 
-export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
+export function buildApp({ env, store, now, onApplyError, google }: AppDeps): App {
   const startedAt = now();
+  // Throws when OWNER_EMAIL is not the owner stored in this database (task 10, challenge finding 4).
+  const access = new AccessStore(store.db, env.eventSecret);
+  access.init(env.ownerEmail, startedAt);
   const state = createState();
   const hall = createHallState();
   for (const e of store.readAll()) {
@@ -75,7 +84,7 @@ export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
 
   const pages = loadStatic(env.staticDir);
   const packs = loadPacks(env.contentDir);
-  const ctx: Ctx = { env, store, state, hall, tower: new Tower(), packs, now, record, runtime: { startedAt, rejected: 0 } };
+  const ctx: Ctx = { env, store, state, hall, tower: new Tower(), packs, now, record, runtime: { startedAt, rejected: 0 }, access, google: google ?? GOOGLE };
   // Hours whose boundary passed while the server was down get hour_final before the first request.
   closeHours(ctx);
 
@@ -141,6 +150,7 @@ export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
   runRoutes(fastify, ctx);
   tabletRoutes(fastify, ctx);
   opStateRoutes(fastify, ctx);
+  authRoutes(fastify, ctx);
   reviveRoutes(fastify, ctx);
   opRoutes(fastify, ctx);
   playerRoutes(fastify, ctx);
@@ -175,5 +185,5 @@ export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
     return reply.type('application/json; charset=utf-8').header('Cache-Control', CACHE_IMMUTABLE).send(pack.bytes);
   });
 
-  return { fastify, state, packs, record };
+  return { fastify, state, packs, record, access };
 }

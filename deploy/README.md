@@ -65,6 +65,49 @@ Vraćanje podataka prvo proveri kopiju, pa ugasi igru, pa sačuva žive podatke 
 - kaludev u `/srv/hakaton/.env` upisuje `OPERATOR_KEY` i `EVENT_SECRET`, a briše `PROBE_TOKEN`. Pre toga: Cloudflare pravilo samo za `hakaton.autoservisx.rs` koje traži proveru sertifikata servera (Full strict).
 - Izmena formata podataka koja nije kompatibilna unazad traži svoj korak: vraćanje verzije ne vraća podatke. Proba: na kopiji podataka stara verzija upiše, nova upiše, stari image čita i piše.
 
+## Prijava u panel (task 10, ugovor v5)
+
+U panel ulazi admin, svojim Google nalogom. Ključ operatera više ne dobija nijedan čovek. Prvi admin si ti (`OWNER_EMAIL`); ostale dodaješ u panelu, po imejlu. Ulaze samo Gmail adrese i adrese Google Workspace-a (i fakultetske Google adrese).
+
+### Jednom: Google klijent
+
+1. Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID → tip **Web application**.
+2. Authorized redirect URIs, tačno ovako, bez kose crte na kraju:
+   - `https://hakaton.autoservisx.rs/api/op/callback`
+   - `http://localhost:8080/api/op/callback`
+3. Ekran za saglasnost (Audience): status **In production**, opsezi samo `openid` i `email`. U statusu „Testing" ulaze samo test korisnici upisani tu, pa bi svakog admina morao da upišeš dvaput.
+4. ID i tajnu klijenta ne lepi u chat ni u repo.
+
+### Jednom: `/srv/hakaton/.env`
+
+Dopiši tri reda (ime=vrednost), pa **pre objave** upiši i svež `DISPLAY_KEY` (`openssl rand -hex 32`):
+
+```
+GOOGLE_CLIENT_ID=…
+GOOGLE_CLIENT_SECRET=…
+OWNER_EMAIL=tvoja.adresa@gmail.com
+DISPLAY_KEY=…
+```
+
+`OPERATOR_KEY` ostaje: s njim alati za proveru čitaju stanje i izvoz, a vraćanje na staru verziju (ugovor v4) bez njega ne startuje. Nova verzija `DISPLAY_KEY` ne koristi; služi samo da stara verzija, ako se vrati, ne prihvati stari link za iPad. Bez `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` i `OWNER_EMAIL` nova verzija namerno ne startuje, a objava sama vraća prethodnu.
+
+### Posle objave
+
+1. Otvori `https://hakaton.autoservisx.rs/operator/` → **Sign in with Google** → tvoj nalog.
+2. **Admins** → upiši imejl drugog člana → **Add**. On otvori isti panel i prijavi se svojim nalogom.
+3. **iPad links**: prvi link, „booth", već postoji. **New link** pravi nov, **Revoke** gasi link odmah, i na ekranu koji je otvoren.
+4. Oduzimanje pristupa: **Remove** kod admina. Njegova prijava prestaje odmah. Tebe kao prvog admina panel ne može da obriše.
+
+### Kad nešto ne radi
+
+| Šta vidiš | Šta radiš |
+|---|---|
+| „That Google account is not an admin here." | imejl nije na spisku, nije Gmail ni Workspace, ili je ta adresa već vezana za drugi Google nalog. Razlog piše u `docker logs hakaton-game` („admin sign-in refused: …") |
+| U dnevniku `token endpoint said 401 invalid_client` | pogrešan ID ili tajna klijenta u `.env` |
+| Google kaže `redirect_uri_mismatch` | adresa za povratak u Console nije tačno kao u koraku 2 |
+| Igra ne startuje: `OWNER_EMAIL does not match the stored owner` | `OWNER_EMAIL` je promenjen; vrati prvobitnu adresu. Server namerno ne prepisuje vlasnika |
+| Vraćanje na staru verziju | `DISPLAY_KEY` u `.env` mora biti nov (pre objave nove verzije, ili sada `openssl rand -hex 32`), pa `node deploy/rollback.mjs`; u staroj verziji panel opet traži ključ operatera, a iPad dobija nov link iz njega |
+
 ## Gašenje posle događaja
 
 Koraci su u `deploy/teardown.md`: prvo poslednja kopija, pa naš blok iz Caddyfile-a (kandidat se proverava pre zamene), pa mreža, kontejneri i DNS zapis.

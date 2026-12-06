@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 4** · 2026-12-06 · task 04 (izmene u verzijama 2 i 3), task 05 (verzija 4); dnevnik na dnu; pre toga nacrt 5, posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 5** · 2026-12-06 · task 04 (izmene u verzijama 2 i 3), task 05 (verzija 4), task 10 (verzija 5: prijava admina u panel); dnevnik na dnu; pre toga nacrt 5, posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -462,9 +462,13 @@ Greška: 401 `unauthorized`.
 
 Ključ prikaza stranica dobija iz adrese `…/tablet/#k={ključ}`, koju daje panel operatera, i čuva ga kod sebe. Deo adrese posle `#` ne putuje na server.
 
+**Od verzije 5:** svaki link za iPad ima svoj ključ, HMAC-SHA256(`EVENT_SECRET`, „display-key:" + ID linka), prva 32 hex znaka; ID je 32 nasumična hex znaka. Važi samo ključ linka koji nije opozvan. `DISPLAY_KEY` i ključ verzije 4 („display-key:v1") ne važe. Opozvan link dobija 401 već pri sledećem čitanju, i stranica tada sklanja i poslednju sliku.
+
 ## 8. Panel operatera
 
-Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega je odgovor 401 `unauthorized`, i za ponovljenu komandu.
+**Pristup (verzija 5).** U panel ulazi admin, prijavom preko Google-a (odeljak 8a). Prijava je kolačić `op_session` (`HttpOnly; SameSite=Lax; Path=/api/op/`, uz `Secure` na https) koji šalje browser; panel ne šalje zaglavlje `Authorization`. Svaka putanja panela traži važeću prijavu admina koji je i dalje na spisku. Bez nje je odgovor 401 `unauthorized`, i za ponovljenu komandu: pristup se proverava pre sačuvanog ishoda. POST i PUT sa kolačićem moraju da nose `Origin` jednak `PUBLIC_URL`, inače 403 `origin`.
+
+**Izuzetak za alate** (odluka člana, task 10): `Authorization: Bearer {OPERATOR_KEY}` važi samo na `GET /api/op/state` i `GET /api/op/export`, samo za čitanje. Stanje tada ne sadrži `me` ni `tabletLinks`, a `tabletUrl` je `null`. Ključ ne dobija nijedan čovek; ostaje u `.env` zbog alata za proveru i zbog vraćanja na verziju 4.
 
 **`GET /api/op/state`**
 
@@ -472,6 +476,8 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega j
 {
   "settings": { "eventName": "Hakaton 2026", "prizes": "Kodee za rekord sata", "difficulty": 2, "packId": "kotlin", "reviveEnabled": true, "bankRequired": true },
   "packs": [ { "packId": "kotlin", "title": "Kotlin" } ],
+  "me": { "email": "admin@example.com", "owner": true },
+  "tabletLinks": [ { "id": "9f1c0b2e4d6a8c0e1f3a5b7d9e0c2a4b", "label": "booth", "url": "https://hakaton.autoservisx.rs/tablet/#k=4f3e2d1c" } ],
   "tabletUrl": "https://hakaton.autoservisx.rs/tablet/#k=4f3e2d1c",
   "stats": { "playersTotal": 143, "runsTotal": 911, "runsThisHour": 96, "recruitsTotal": 31, "banksThisHour": 22, "mismatches": 0, "notReplayed": 1, "lateRuns": 2, "playingNow": 12, "rejectedSinceStart": 4 },
   "hours": [
@@ -542,6 +548,24 @@ Odgovor 200:
 ```
 
 Greška: 404 `not_found`.
+
+## 8a. Prijava admina, admini i linkovi za iPad (verzija 5)
+
+Prijava je Google OpenID Connect tok sa kodom, koji vodi server: `state`, PKCE (`S256`) i `nonce`; opseg `openid email`. ID token stiže direktno sa Google-ove adrese za razmenu, preko HTTPS-a, uz tajnu klijenta, pa se potpis ne proverava, a proveravaju se `iss`, `aud`, `exp` i `nonce`. Ulazi samo adresa za koju je Google autoritativan (`@gmail.com`, ili `hd` jednak domenu imejla, uz `email_verified`) i koja je na spisku admina. Pri prvom ulasku admin se vezuje za Google `sub`; drugi Google nalog sa istom adresom posle toga ne ulazi.
+
+| Putanja | Ko | Šta |
+|---|---|---|
+| `GET /api/op/login` | svako | 302 ka Google-u; kolačić `op_login` (rok 10 min). 429 `busy` kad čeka 100 započetih prijava (istekle se prvo brišu) |
+| `GET /api/op/callback?code&state` | svako | `state` iz kolačića i iz baze, jednokratno; razmena koda; provere iznad. Uspeh: kolačić `op_session` (12 h) i 302 na `/operator/`. Neuspeh: 302 na `/operator/#login=denied`, razlog samo u dnevniku servera |
+| `GET /api/op/dev-login` | samo van produkcije, bez Google podešavanja | prijava za `OWNER_EMAIL` (podrazumevano `dev@localhost`); u produkciji 404 |
+| `POST /api/op/logout` | admin | `{}` → `{ "status": "signed_out" }` |
+| `GET /api/op/admins` | admin | `{ "admins": [ { "email": "…", "owner": true, "signedIn": true } ] }` |
+| `POST /api/op/admins` | admin | `{ "email": "ana@example.com" }` → `{ "email": "ana@example.com", "owner": false }`; 400 `invalid` za adresu koja nije adresa. Ponovno dodavanje ne menja ništa |
+| `POST /api/op/admins/remove` | admin | `{ "email": "…" }` → `{ "email": "…", "removed": true }`; 409 `owner` za prvog admina; 404 `not_found`. Brisanje briše i sve prijave tog admina, u istoj transakciji |
+| `POST /api/op/links` | admin | `{ "label": "MacBook" }` (1–40 znakova) → `{ "id": "…", "label": "MacBook", "url": "…/tablet/#k=…" }` |
+| `POST /api/op/links/revoke` | admin | `{ "id": "…" }` → `{ "id": "…", "revoked": true }`; 404 `not_found` |
+
+Admini, prijave, prijave na čekanju i linkovi su u posebnim tabelama iste baze (`meta`, `admins`, `sessions`, `login_pending`, `tablet_links`), nikad u tabeli događaja; izvoz ih ne sadrži, a reset događaja ih ne dira. Ovo nisu komande iz odeljka 1: nemaju `changeId` i ne idu u tabelu događaja. Prvi admin (`OWNER_EMAIL`) upisuje se jednom; start sa drugom vrednošću nad istom bazom se odbija. Pri prvom startu server napravi jedan link, „booth"; posle opoziva svih linkova novi se ne pravi sam.
 
 ## 9. Paket sadržaja
 
@@ -723,4 +747,5 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | 4 | 2026-12-06 | Task 05, Lukina odluka (oko 07:45, posle prve objave igre: „malo laguje … povecaj 6000 na 36000"): `MAX_INPUTS` 36000, snimač upisuje MOVE u svakom koraku (`MOVE_EVERY_STEPS` = 1), telo `/api/run` do 640 KB, telo `/api/revive/{reviveId}/ready` do 32 KB · `SIM_VERSION` se ne menja: učestalost poteza ne menja simulaciju |
 | 3 | 2026-12-06 | Task 04, po Lukinoj odluci u tasku 02 (oko 04:05 i 04:08; `decisions.md`, „Bez dodatnog života; kod za upis su cifre"): nema dodatnog života, pa nema `lives`, dozvole `life`, polja `life` u odgovoru na upis ni ključa `game.life.*`; nastavak posle pada samo uz oživljavanje · `bankSymbols` je 10, kod su tri cifre |
 | 2 | 2026-12-06 | Task 04, Lukina odluka B (03:34): `/healthz` vraća `commit` · stranice nose `no-cache`, a fajlovi pod `/assets/` otisak u imenu · snimač upisuje najviše jedan MOVE na šest koraka; runda na granici ima `alive: true`. Uz to: zaglavlja i na `/healthz`; nadimak „slova" znači latinicu sa našim slovima i ćirilicu (`contract/`, `NICK_PATTERN`) |
+| 5 | 2026-12-06 | Task 10 (kaludev, odluke u `decisions.md`): prijava admina preko Google-a umesto ključa operatera; kolačić prijave; admini i linkovi za iPad (odeljak 8a); `OPERATOR_KEY` samo za čitanje stanja (mašinski pogled) i izvoza; `tabletUrl` može da bude `null`, uz `me` i `tabletLinks`; ključ prikaza po linku, a `DISPLAY_KEY` i ključ v4 ne važe. |
 | 1, nacrt 5 | 2026-12-06 | Posle trećeg kruga pregleda: jedna granica sata za rundu, upis i dobitnika, sa strogim poređenjem; `hour_final` se upisuje pre prve radnje na granici ili posle nje · sakrivanje posle granice ne menja dobitnika · izjednačenje za `me` i `best` · telefon bez brave browsera se ne javlja kao regrut · rezervni režim je na spisku onoga što sme da se iseče |

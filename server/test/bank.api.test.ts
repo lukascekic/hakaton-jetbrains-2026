@@ -47,7 +47,7 @@ function requireBank(m: Made): void {
   });
 }
 const post = (m: Made, url: string, body: unknown) => m.app.fastify.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
-const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.env.displayKey } })).json();
+const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.app.access.keyFor(m.app.access.links()[0]!.id) } })).json();
 const code = (m: Made) => bankCode(m.env.eventSecret, minuteOf(m.clock.t), 10);
 
 async function playRun(m: Made, playerId = randomUUID(), nick = 'Mika') {

@@ -10,7 +10,7 @@ import { INPUT_POWER, RUN_BODY_LIMIT, type RoundResponse, type RunRequest } from
 import { replay, shapeOf, SIM_VERSION } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
-import { DEV_OPERATOR_KEY, readEnv } from '../src/env';
+import { DEV_OPERATOR_KEY, DEV_OWNER_EMAIL, readEnv } from '../src/env';
 import { signRound } from '../src/sign';
 import { EventStore } from '../src/store';
 
@@ -65,7 +65,7 @@ const postRun = (m: Made, body: unknown) => m.app.fastify.inject({
   payload: typeof body === 'string' ? body : JSON.stringify(body),
 });
 /** key null: no header at all. */
-const getTablet = (m: Made, key: string | null = m.env.displayKey) => m.app.fastify.inject({
+const getTablet = (m: Made, key: string | null = m.app.access.keyFor(m.app.access.links()[0]!.id)) => m.app.fastify.inject({
   method: 'GET', url: '/api/tablet', headers: key === null ? {} : { 'x-display-key': key },
 });
 const getOpState = (m: Made, key: string | null = DEV_OPERATOR_KEY) => m.app.fastify.inject({
@@ -214,10 +214,10 @@ describe('access', () => {
   it('op/state gives the tablet address from PUBLIC_URL, never from Host', async () => {
     const m = makeApp();
     const res = await m.app.fastify.inject({
-      method: 'GET', url: '/api/op/state', headers: { authorization: `Bearer ${DEV_OPERATOR_KEY}`, host: 'evil.example' },
+      method: 'GET', url: '/api/op/state', headers: { cookie: `op_session=${m.app.access.newSession(DEV_OWNER_EMAIL, m.clock.t)}`, host: 'evil.example' },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().tabletUrl).toBe(`https://game.example/tablet/#k=${m.env.displayKey}`);
+    expect(res.json().tabletUrl).toBe(`https://game.example/tablet/#k=${m.app.access.keyFor(m.app.access.links()[0]!.id)}`);
     expect(res.json().hours.at(-1)).toMatchObject({ hour: HOUR, final: false, winner: null });
     const tablet = (await getTablet(m)).json();
     expect(tablet).toMatchObject({ joinUrl: 'https://game.example/', tower: [], recruiters: [], bank: { code: null, symbols: 10, required: false } });

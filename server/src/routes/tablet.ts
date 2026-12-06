@@ -2,7 +2,6 @@
 import type { FastifyInstance } from 'fastify';
 import { HEADER_DISPLAY_KEY, type TabletResponse } from '@hakaton/contract';
 import { fail, type Ctx } from '../ctx';
-import { safeEqual } from '../sign';
 import { hourKey, hourOf } from '../state';
 import { codeForDisplay } from '../hall/bank';
 import { recruiters } from '../hall/revive';
@@ -12,7 +11,8 @@ export function tabletRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   fastify.get('/api/tablet', async (req, reply) => {
     const { state, env } = ctx;
     const key = req.headers[HEADER_DISPLAY_KEY.toLowerCase()];
-    if (typeof key !== 'string' || !safeEqual(key, env.displayKey)) {
+    // Only a key of an active iPad link from the panel (task 10).
+    if (typeof key !== 'string' || !ctx.access.displayKeyOk(key)) {
       return fail(reply, 401, 'unauthorized', 'Display key is missing or wrong.');
     }
     const ts = ctx.now();

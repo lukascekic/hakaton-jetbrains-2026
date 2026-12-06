@@ -242,11 +242,11 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 | Oživljavanje samog sebe | Dozvola se troši jednom, u događaju koji prihvata rundu. Regrut je identitet bez ijedne runde, i svoje jedino pravo da oživi troši kad se javi na poziv. Jedan poziv prima jednog regruta. Server ponovi prvih 15 s regrutove runde. Ime regruta se vidi javno | Ista osoba sa dva uređaja. Server garantuje „jednom po sačuvanom identitetu", to jest po profilu browsera, a ne po fizičkom uređaju: privatni prozor ili obrisano čuvanje daju nov identitet. Jače od toga browser ne može bez prepoznavanja uređaja, koje ne radimo |
 | Pogađanje koda za upis | Najviše pet pokušaja u minutu po igraču. Kod se menja svakog minuta | Slika iPad-a poslata prijatelju |
 | Isti upis se računa više puta | Jedna runda se upisuje jednom, ma koliko pokušaja stiglo. Upis ne donosi život (ugovor, verzija 3) | |
-| Čitanje koda sa `/api/tablet` | Stranica za iPad traži ključ prikaza | |
+| Čitanje koda sa `/api/tablet` | Stranica za iPad traži ključ prikaza; od ugovora v5 samo ključ linka iz panela koji nije opozvan | |
 | Ružan nadimak | I8. Operater može da sakrije jednog igrača, po njegovom identitetu, pa sakrivanje važi i kad promeni ime | Slobodan tekst ostaje (H); provera jezičkim modelom je odložena |
-| Tuđa komanda panela, poslata ponovo | Ključ operatera se proverava pre nego što se vrati sačuvan ishod | |
+| Tuđa komanda panela, poslata ponovo | Prijava admina se proverava pre nego što se vrati sačuvan ishod (od v5; ranije ključ operatera) | |
 | Zatrpavanje | Granice veličine i koraka; ograničenje po igraču, ne po IP adresi, jer cela sala izlazi sa iste adrese | |
-| Ključ operatera | Ide u zaglavlju, nikad u adresi. Dolazi iz promenljive okruženja | |
+| Pristup panelu | Od v5: admin, prijavom preko Google-a; kolačić koji JavaScript ne čita; admin se vezuje za `sub`; ulaze samo Gmail i Workspace adrese. `OPERATOR_KEY` ostaje samo za čitanje, za alate, i ne dobija ga nijedan čovek (task 10) | |
 
 **Zašto ne prepoznavanje uređaja.** Browser nema pouzdan znak uređaja. Otisak iz crtanja, zvuka i ekrana je kod iPhone-a istog modela skoro isti, a Safari ga namerno zamućuje. Posledica bi bila obrnuta od željene: pošten regrut sa istim modelom telefona bio bi odbijen kao „već viđen", a onaj ko vara otvorio bi privatni prozor i dobio nov otisak. Prijava nalogom ili brojem telefona bi radila, ali ukida „igra se otvara odmah" i uvodi lične podatke.
 
@@ -266,7 +266,8 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 | Podešavanje | Gde | Ko menja |
 |---|---|---|
-| `PORT`, `DATA_DIR`, `PUBLIC_URL`, `OPERATOR_KEY`, `EVENT_SECRET`, `VERIFY_MODE` | promenljive okruženja | onaj ko podiže server |
+| `PORT`, `DATA_DIR`, `PUBLIC_URL`, `OPERATOR_KEY`, `EVENT_SECRET`, `VERIFY_MODE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL` | promenljive okruženja | onaj ko podiže server |
+| admini, linkovi za iPad | tabele pristupa u istoj bazi, van tabele događaja (task 10) | admin, kroz panel |
 | ime događaja, težina, nagrade, paket, oživljavanje uključeno, obavezan upis | tabela događaja, kroz panel | operater |
 
 **Razlog.** Dve vrste podešavanja imaju različite vlasnike i različit vek. Ono što menja operater je stanje i preživljava restart.

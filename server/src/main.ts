@@ -7,6 +7,7 @@ import { MAX_INPUTS, MAX_STEPS, MOVE_EVERY_STEPS } from '@hakaton/contract';
 import { configFor, replay, shapeOf, SIM_VERSION, type Input } from '@hakaton/sim';
 import { buildApp } from './app';
 import { readEnv, startupLines } from './env';
+import { linkUrl } from './routes/auth';
 import { EventStore } from './store';
 
 function benchReplay(): void {
@@ -42,7 +43,11 @@ async function main(): Promise<void> {
   });
   await app.fastify.listen({ port: env.port, host: '0.0.0.0' });
   console.log(`hakaton ${env.appVersion} on port ${env.port}, data in ${env.dataDir}, ${app.state.events} events`);
-  if (!env.production) for (const line of startupLines(env)) console.log(line);
+  if (!env.production) {
+    const booth = app.access.links()[0];
+    const ctxLike = { env, access: app.access } as Parameters<typeof linkUrl>[0];
+    for (const line of startupLines(env, booth ? linkUrl(ctxLike, booth.id) : null)) console.log(line);
+  }
   const stop = () => {
     app.fastify.close().finally(() => {
       store.close();

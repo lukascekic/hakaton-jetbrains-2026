@@ -1,9 +1,11 @@
 // What every route gets from buildApp.
 import type { FastifyReply } from 'fastify';
+import type { AccessStore } from './access';
 import type { Env } from './env';
 import type { LoadedPack } from './files';
 import type { HallState } from './hall/revive';
 import type { Tower } from './hall/tower';
+import type { GoogleEndpoints } from './routes/auth';
 import type { State } from './state';
 import type { EventStore, NewEvent, StoredEvent } from './store';
 
@@ -26,6 +28,10 @@ export interface Ctx {
   /** Appends an event and applies it to the state; the only way to change state. */
   record: (e: NewEvent) => StoredEvent;
   runtime: Runtime;
+  /** Admins, sign-ins and iPad links (task 10); outside the event table. */
+  access: AccessStore;
+  /** Google's endpoints; tests put a local fake here. */
+  google: GoogleEndpoints;
 }
 
 /** Error body of the contract (ugovor, section 1, "Greške"). */

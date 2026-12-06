@@ -123,7 +123,12 @@ if (model === 'burst') {
 } else {
   // One iPad reads every second during model B.
   const tablet = model === 'B' ? (async () => {
-    const key = (await fetch(`${base}/api/op/state`, { headers: { authorization: `Bearer ${operatorKey}` } }).then((r) => r.json()).catch(() => null))?.tabletUrl?.split('#k=')[1];
+    // The machine key no longer sees iPad links (task 10); a local server gives one through the development sign-in.
+    const signedIn = await fetch(`${base}/api/op/dev-login`, { redirect: 'manual' }).catch(() => null);
+    const session = /op_session=([^;]+)/.exec(signedIn?.headers.get('set-cookie') ?? '')?.[1];
+    const headers = session ? { cookie: `op_session=${session}` } : { authorization: `Bearer ${operatorKey}` };
+    const key = (await fetch(`${base}/api/op/state`, { headers }).then((r) => r.json()).catch(() => null))?.tabletUrl?.split('#k=')[1];
+    if (!key) console.error('no iPad key: run model B against a local server without Google settings');
     while (!stop) {
       await timed('tablet', '/api/tablet', { headers: { 'x-display-key': key ?? '' } });
       await sleep(1000);

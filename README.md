@@ -17,8 +17,8 @@ npm start
 `npm start` gradi stranice i server i pokreće jedan proces na `http://localhost:8080`, bez ijednog podešavanja. Podaci idu u `./data/events.sqlite`. U terminalu piše:
 
 - igra: `http://localhost:8080/`
-- iPad: `http://localhost:8080/tablet/#k=…` (ključ za razvoj, izveden iz razvojne tajne)
-- panel: `http://localhost:8080/operator/`, sa razvojnim ključem `dev-operator-key`
+- iPad: `http://localhost:8080/tablet/#k=…` (prvi link, „booth"; nove linkove pravi panel)
+- panel: `http://localhost:8080/api/op/dev-login` — razvojna prijava kao `dev@localhost`, samo lokalno i samo bez Google podešavanja. Na javnoj adresi admin ulazi preko Google-a (`deploy/README.md`, „Prijava u panel")
 
 Sa telefona u istoj Wi-Fi mreži: `http://<adresa laptopa>:8080/`. Windows pri prvom pokretanju pita za firewall; dozvoli privatnu mrežu.
 

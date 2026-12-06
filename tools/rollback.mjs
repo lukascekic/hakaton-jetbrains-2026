@@ -35,8 +35,17 @@ const base = `http://localhost:${port}`;
 const operatorKey = randomBytes(16).toString('hex');
 const env = { ...process.env, PORT: String(port), DATA_DIR: dataDir, OPERATOR_KEY: operatorKey, EVENT_SECRET: randomBytes(32).toString('hex') };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// Contract v4 takes the operator key; contract v5 (task 10) takes an admin sign-in, here the
+// development one, which exists only outside production and without Google settings.
+let session = null;
+async function signIn() {
+  const r = await fetch(`${base}/api/op/dev-login`, { redirect: 'manual' });
+  const m = /op_session=([^;]+)/.exec(r.headers.get('set-cookie') ?? '');
+  session = m ? m[1] : null;
+}
+const authHeaders = () => (session ? { cookie: `op_session=${session}`, origin: base } : { authorization: `Bearer ${operatorKey}` });
 const op = (method, path, body) => fetch(`${base}${path}`, {
-  method, headers: { authorization: `Bearer ${operatorKey}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
+  method, headers: { ...authHeaders(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
 }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
 
 async function serve(folder, label) {
@@ -93,6 +102,7 @@ await stop(s.proc);
 // 2. The new version writes what it can write today.
 s = await serve(process.cwd(), 'new');
 if (!s.started) throw new Error(`new version did not start: ${s.err}`);
+await signIn();
 const writes = {};
 writes.settings = (await op('PUT', '/api/op/settings', { changeId: randomUUID(), settings: { ...report.before.settings, difficulty: 3, eventName: 'Rollback probe', reviveEnabled: true, bankRequired: true } })).status;
 if (!players[0]) {
@@ -108,6 +118,7 @@ report.afterNew = await snapshot();
 const types = new Set((await (await fetch(`${base}/api/op/export`, { headers: { authorization: `Bearer ${operatorKey}` } })).text()).trim().split('\n').map((l) => JSON.parse(l).type));
 report.eventTypes = [...types].sort();
 await stop(s.proc);
+session = null;
 
 // 3. The old version again, on the same table.
 s = await serve(resolve(oldDir), 'old-again');

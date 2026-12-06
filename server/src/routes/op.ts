@@ -13,7 +13,7 @@ import { shortHash } from '../files';
 import { BANK_READY, REVIVE_READY } from '../hall/features';
 import { closeHours } from '../table';
 import type { Settings } from '../state';
-import { operatorOk } from './opState';
+import { gate } from './auth';
 
 const strict = { additionalProperties: false } as const;
 const Uuid = Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' });
@@ -41,8 +41,9 @@ export function configOf(s: Settings): RoundConfig {
 export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   const { state } = ctx;
 
-  const denied = (req: FastifyRequest, reply: FastifyReply): FastifyReply | null =>
-    operatorOk(ctx, req.headers.authorization) ? null : fail(reply, 401, 'unauthorized', 'Operator key is missing or wrong.');
+  // Admins only (task 10); the export also lets the check tools in with OPERATOR_KEY, read-only.
+  const denied = (req: FastifyRequest, reply: FastifyReply, machine = false): FastifyReply | null =>
+    gate(ctx, req, reply, machine) ? null : reply;
 
   /** A known key returns its stored outcome, or 409 for another body. */
   const stored = (reply: FastifyReply, key: string, body: unknown): FastifyReply | null => {
@@ -153,7 +154,7 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
   });
 
   fastify.get('/api/op/export', async (req, reply) => {
-    const no = denied(req, reply);
+    const no = denied(req, reply, true);
     if (no) return no;
     const ts = ctx.now();
     closeHours(ctx, ts);

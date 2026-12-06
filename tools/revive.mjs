@@ -9,7 +9,7 @@
 //   node tools/revive.mjs --base http://localhost:8080 --key <OPERATOR_KEY>
 //   node tools/revive.mjs --base https://hakaton.autoservisx.rs --key <OPERATOR_KEY>   (writes 2 players and 1 run)
 //
-// With --key the script switches revives on in the settings first.
+// With --key the script first checks that revives are on (an admin switches them on in the panel).
 import { build } from 'esbuild';
 import { randomUUID } from 'node:crypto';
 const args = process.argv.slice(2);
@@ -23,7 +23,12 @@ const j = async (method, path, body, auth) => { const r = await fetch(`${base}${
 try {
   if (key) {
     const st = (await j('GET', '/api/op/state', null, true)).body;
-    out.settings = (await j('PUT', '/api/op/settings', { changeId: randomUUID(), settings: { ...st.settings, reviveEnabled: true } }, true)).body.settings;
+    // Contract v5 (task 10): only an admin changes settings. The key reads; revives are on by default.
+    out.settings = st?.settings ?? null;
+    if (st?.settings && !st.settings.reviveEnabled) {
+      console.error('Revives are off: an admin switches them on in the operator panel, then run this again.');
+      process.exit(1);
+    }
   }
   const fallen = randomUUID();
   const r = (await j('GET', `/api/round?player=${fallen}`)).body;

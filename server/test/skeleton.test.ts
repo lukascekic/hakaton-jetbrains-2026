@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CONTRACT_VERSION } from '@hakaton/contract';
 import { buildApp } from '../src/app';
-import { DEV_EVENT_SECRET, deriveDisplayKey, readEnv } from '../src/env';
+import { DEV_EVENT_SECRET, displayKeyFor, readEnv } from '../src/env';
 import { EventStore } from '../src/store';
 
 const dirs: string[] = [];
@@ -83,14 +83,21 @@ describe('http skeleton', () => {
 describe('settings', () => {
   it('refuses production with development values or without PUBLIC_URL', () => {
     expect(() => readEnv({ NODE_ENV: 'production' })).toThrow(/OPERATOR_KEY[\s\S]*EVENT_SECRET[\s\S]*PUBLIC_URL/);
-    expect(() => readEnv({ NODE_ENV: 'production', OPERATOR_KEY: 'k'.repeat(16), EVENT_SECRET: 's'.repeat(32), PUBLIC_URL: 'http://x.example' })).toThrow(/PUBLIC_URL/);
-    expect(readEnv({ NODE_ENV: 'production', OPERATOR_KEY: 'k'.repeat(16), EVENT_SECRET: 's'.repeat(32), PUBLIC_URL: 'https://x.example/' }).publicUrl).toBe('https://x.example');
+    expect(() => readEnv({ NODE_ENV: 'production', OPERATOR_KEY: 'k'.repeat(16), EVENT_SECRET: 's'.repeat(32), PUBLIC_URL: 'http://x.example', GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'example-google-secret', OWNER_EMAIL: 'owner@gmail.com' })).toThrow(/PUBLIC_URL/);
+    expect(readEnv({ NODE_ENV: 'production', OPERATOR_KEY: 'k'.repeat(16), EVENT_SECRET: 's'.repeat(32), PUBLIC_URL: 'https://x.example/', GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'example-google-secret', OWNER_EMAIL: 'owner@gmail.com' }).publicUrl).toBe('https://x.example');
   });
-  it('the display key is stable, 32 hex characters, and not the secret', () => {
-    const k = deriveDisplayKey(DEV_EVENT_SECRET);
+  it('a link\'s display key is stable, 32 hex characters, per link, and not the secret', () => {
+    const id = 'a'.repeat(32);
+    const k = displayKeyFor(DEV_EVENT_SECRET, id);
     expect(k).toMatch(/^[0-9a-f]{32}$/);
-    expect(deriveDisplayKey(DEV_EVENT_SECRET)).toBe(k);
+    expect(displayKeyFor(DEV_EVENT_SECRET, id)).toBe(k);
+    expect(displayKeyFor(DEV_EVENT_SECRET, 'b'.repeat(32))).not.toBe(k);
     expect(k).not.toContain(DEV_EVENT_SECRET);
-    expect(readEnv({ DISPLAY_KEY: 'x'.repeat(32) }).displayKey).toBe('x'.repeat(32));
+  });
+  it('production needs the Google client and the owner (task 10)', () => {
+    const base = { NODE_ENV: 'production', OPERATOR_KEY: 'k'.repeat(16), EVENT_SECRET: 's'.repeat(32), PUBLIC_URL: 'https://x.example' };
+    expect(() => readEnv(base)).toThrow(/GOOGLE_CLIENT_ID[\s\S]*OWNER_EMAIL/);
+    expect(() => readEnv({ ...base, GOOGLE_CLIENT_ID: 'a', GOOGLE_CLIENT_SECRET: 'b' })).toThrow(/OWNER_EMAIL/);
+    expect(readEnv({ ...base, GOOGLE_CLIENT_ID: 'a', GOOGLE_CLIENT_SECRET: 'b', OWNER_EMAIL: ' Owner@Gmail.com ' }).ownerEmail).toBe('owner@gmail.com');
   });
 });

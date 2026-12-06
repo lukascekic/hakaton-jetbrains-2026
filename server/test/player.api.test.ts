@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RoundResponse } from '@hakaton/contract';
 import { buildApp } from '../src/app';
-import { DEV_OPERATOR_KEY, readEnv } from '../src/env';
+import { DEV_OPERATOR_KEY, DEV_OWNER_EMAIL, readEnv } from '../src/env';
 import { EventStore } from '../src/store';
 
 const HOUR = 495922;
@@ -38,7 +38,7 @@ type Made = ReturnType<typeof makeApp>;
 const post = (m: Made, url: string, body: unknown) => m.app.fastify.inject({
   method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body),
 });
-const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.env.displayKey } })).json();
+const tablet = async (m: Made) => (await m.app.fastify.inject({ method: 'GET', url: '/api/tablet', headers: { 'x-display-key': m.app.access.keyFor(m.app.access.links()[0]!.id) } })).json();
 
 describe('nick change', () => {
   it('saves the new nick, which the next round reports', async () => {
@@ -119,7 +119,7 @@ describe('P2 fault switch: FAULT_DROP_AFTER_COMMIT', () => {
 
   it('refuses to start in production with a fault switch set', () => {
     expect(() => readEnv({
-      NODE_ENV: 'production', OPERATOR_KEY: 'x'.repeat(20), EVENT_SECRET: 'y'.repeat(40), PUBLIC_URL: 'https://game.example', FAULT_DROP_AFTER_COMMIT: '0.3',
+      NODE_ENV: 'production', OPERATOR_KEY: 'x'.repeat(20), EVENT_SECRET: 'y'.repeat(40), PUBLIC_URL: 'https://game.example', GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'example-google-secret', OWNER_EMAIL: 'owner@gmail.com', FAULT_DROP_AFTER_COMMIT: '0.3',
     })).toThrow(/FAULT_/);
   });
 });
@@ -153,14 +153,18 @@ describe('service worker', () => {
 });
 
 describe('review 06, finding B4: the startup log never shows a key set from the environment', () => {
-  it('shows the development keys, and hides configured ones', async () => {
+  it('shows the development sign-in, and hides configured keys (task 10: no key is ever printed)', async () => {
     const { startupLines } = await import('../src/env');
     const dev = readEnv({ PUBLIC_URL: 'http://localhost:8080' });
-    expect(startupLines(dev).join('\n')).toContain(dev.operatorKey);
-    const set = readEnv({ PUBLIC_URL: 'http://localhost:8080', OPERATOR_KEY: 'op-secret-123456789', EVENT_SECRET: 'event-secret-that-is-long-enough-123' });
-    const text = startupLines(set).join('\n');
+    const devText = startupLines(dev, 'http://localhost:8080/tablet/#k=devbooth').join('\n');
+    expect(devText).toContain('/api/op/dev-login');
+    expect(devText).not.toContain(dev.operatorKey);
+    const set = readEnv({ PUBLIC_URL: 'http://localhost:8080', OPERATOR_KEY: 'op-secret-123456789', EVENT_SECRET: 'event-secret-that-is-long-enough-123', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'example-google-secret-value' });
+    const text = startupLines(set, 'http://localhost:8080/tablet/#k=secretbooth').join('\n');
     expect(text).not.toContain('op-secret-123456789');
-    expect(text).not.toContain(set.displayKey);
+    expect(text).not.toContain('example-google-secret-value');
+    expect(text).not.toContain('secretbooth');
+    expect(text).not.toContain('dev-login');
     expect(text).toContain('/operator/');
   });
 });
@@ -176,7 +180,7 @@ describe('review 06, findings A7 (position introduces the player) and C2 (failur
     expect(round.nick).toBe('Prvi');
     expect(m.store.readAll().filter((e) => e.type === 'player_named')).toHaveLength(1);
     // The player is known to the panel, so the operator can hide this nick.
-    const hide = await m.app.fastify.inject({ method: 'POST', url: '/api/op/hide', headers: { 'content-type': 'application/json', authorization: `Bearer ${DEV_OPERATOR_KEY}` }, payload: JSON.stringify({ changeId: randomUUID(), playerId, hidden: true }) });
+    const hide = await m.app.fastify.inject({ method: 'POST', url: '/api/op/hide', headers: { 'content-type': 'application/json', cookie: `op_session=${m.app.access.newSession(DEV_OWNER_EMAIL, m.clock.t)}`, origin: 'https://game.example' }, payload: JSON.stringify({ changeId: randomUUID(), playerId, hidden: true }) });
     expect(hide.statusCode).toBe(200);
   });
 
