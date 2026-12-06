@@ -41,11 +41,16 @@ function makeApp(dir?: string, clock: Clock = { t: HOUR * 3_600_000 + 60_000 }) 
 type Made = ReturnType<typeof makeApp>;
 
 /** The operator switches revives on. PUT /api/op/settings does not exist yet, so the event is written directly. */
-function enableRevives(m: Made): void {
+function setRevives(m: Made, reviveEnabled: boolean): void {
   m.app.record({
     ts: m.clock.t, type: 'settings_changed', key: `op.settings:${randomUUID()}`, epoch: m.app.state.epoch,
-    body: { settings: { ...DEFAULT_SETTINGS, reviveEnabled: true } }, outcome: { status: 200, body: {} },
+    body: { settings: { ...DEFAULT_SETTINGS, reviveEnabled } }, outcome: { status: 200, body: {} },
   });
+}
+
+/** Revives are on by default (Luka, 2026-12-06); tests that need them say so anyway. */
+function enableRevives(m: Made): void {
+  setRevives(m, true);
 }
 
 async function getRound(m: Made, playerId: string): Promise<RoundResponse> {
@@ -74,8 +79,13 @@ async function readyBody(m: Made, playerId: string) {
 }
 
 describe('revive paths', () => {
+  it('revives are on by default', () => {
+    expect(DEFAULT_SETTINGS.reviveEnabled).toBe(true);
+  });
+
   it('refuses to open while revives are switched off', async () => {
     const m = makeApp();
+    setRevives(m, false);
     const res = await post(m, '/api/revive', await openBody(m));
     expect(res.statusCode).toBe(422);
     expect(res.json().error).toBe('revive_disabled');

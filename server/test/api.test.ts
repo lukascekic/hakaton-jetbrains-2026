@@ -81,7 +81,7 @@ describe('GET /api/round', () => {
     const b = await getRound(m, randomUUID());
     expect(a.round).toEqual(b.round);
     expect(a.round).toMatchObject({ epoch: 1, hour: HOUR, variant: 0, simVersion: SIM_VERSION, packId: 'kotlin' });
-    expect(a.config).toMatchObject({ difficulty: 2, reviveEnabled: false, bankRequired: false, bankSymbols: 10 });
+    expect(a.config).toMatchObject({ difficulty: 2, reviveEnabled: true, bankRequired: false, bankSymbols: 10 });
     expect(a).not.toHaveProperty('lives');
     expect(a.nick).toBeNull();
     expect(a.hourClosesInSec).toBe(3600 - 60);

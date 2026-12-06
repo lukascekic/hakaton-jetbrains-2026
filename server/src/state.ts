@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   prizes: 'Kodee for the record of the hour',
   difficulty: 2,
   packId: 'kotlin',
-  reviveEnabled: false,
+  reviveEnabled: true,
   bankRequired: false,
 };
 
