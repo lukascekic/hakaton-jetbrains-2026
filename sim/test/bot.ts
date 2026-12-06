@@ -11,7 +11,7 @@
 //   (e) air      - any of the above, plus POWER 1 as soon as Air is charged.
 import {
   createRun, result, step, view,
-  type GateLogEntry, type Input, type PackShape, type Result, type RoundRef, type SimConfig, type ViewGateRow,
+  type GateLogEntry, type Input, type PackShape, type Result, type RoundRef, type SimConfig, type View, type ViewGateRow,
 } from '../src/index';
 
 export type BotPick = 'right' | 'random' | 'memory';
@@ -29,6 +29,8 @@ export interface BotOptions {
   remember?: readonly number[];
   /** Steer onto invented Air stairs too (a player who does not review the agents' work). */
   trustFakes?: boolean;
+  /** Called with the view before every step and once at the end. */
+  watch?: (v: View) => void;
 }
 
 export interface BotRun {
@@ -83,6 +85,7 @@ export function botRun(round: RoundRef, shape: PackShape, config: SimConfig, max
 
   for (; k < maxSteps; k += 1) {
     const v = view(run);
+    options.watch?.(v);
     if (!v.alive) break;
     const live = v.platforms.filter((p) => !p.gone && (options.trustFakes || p.kind !== 'fake'));
     if (v.events.some((e) => e.kind === 'land' || e.kind === 'continue')) lastLand = v.y;
@@ -115,6 +118,7 @@ export function botRun(round: RoundRef, shape: PackShape, config: SimConfig, max
     step(run, now);
   }
   const end = view(run);
+  if (k === maxSteps) options.watch?.(end);
   const rights = end.gateLog.map((e) => rightOf.get(e.rowId) ?? 0);
   return { inputs, steps: k, result: result(run), log: end.gateLog.slice(), rights };
 }

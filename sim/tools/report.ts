@@ -10,8 +10,9 @@
 //   - rows without the bulb, with 2 and with 3 plates: right and total;
 //   - rows with the bulb, apart;
 //   - the median of triggerStep - announceStep (steps and seconds);
-//   - the median round length (steps / 60) for --team and for everyone else,
-//     on each player's first three rounds (per playerId, in ts order).
+//   - the median round length (steps / 60): over every round of the --team
+//     players, and over each other player's first three rounds (per
+//     playerId, in ts order).
 import { readFileSync } from 'node:fs';
 import { restore, SIM_VERSION, view, type GateLogEntry, type Input, type PackShape, type SimConfig } from '../src/index.ts';
 
@@ -85,7 +86,9 @@ export function report(text: string, team: readonly string[]): string {
   const teamLengths: number[] = [];
   const otherLengths: number[] = [];
   for (const list of byPlayer.values()) {
-    for (const r of list.slice(0, 3)) (teamSet.has(r.nick) ? teamLengths : otherLengths).push(r.steps / 60);
+    // The team plays many rounds: all of them count. Everyone else: the first three.
+    if (list.some((r) => teamSet.has(r.nick))) for (const r of list) teamLengths.push(r.steps / 60);
+    else for (const r of list.slice(0, 3)) otherLengths.push(r.steps / 60);
   }
 
   const pct = (t: { right: number; total: number }): string => (t.total === 0 ? '-' : `${((100 * t.right) / t.total).toFixed(1)}%`);
@@ -97,7 +100,7 @@ export function report(text: string, team: readonly string[]): string {
     `rows without bulb, 3 plates: ${three.right} right of ${three.total} (${pct(three)})`,
     `rows with bulb: ${bulb.right} right of ${bulb.total} (${pct(bulb)})`,
     `median triggerStep - announceStep: ${readMedian === null ? '-' : `${readMedian} steps (${(readMedian / 60).toFixed(2)} s)`}`,
-    `median round length, first three rounds per player: team ${sec(median(teamLengths))} (${teamLengths.length} rounds), others ${sec(median(otherLengths))} (${otherLengths.length} rounds)`,
+    `median round length: team, all rounds ${sec(median(teamLengths))} (${teamLengths.length} rounds); others, first three rounds per player ${sec(median(otherLengths))} (${otherLengths.length} rounds)`,
   ].join('\n');
 }
 

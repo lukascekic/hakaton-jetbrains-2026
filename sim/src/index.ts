@@ -9,7 +9,7 @@
 // 15 s of protection, the IDE bulb, Air stairs and CONTINUE after a fall.
 import tuning from '../../design/tuning.json' with { type: 'json' };
 
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
 
 export type Input = readonly [step: number, kind: number, value: number];
 export interface RoundRef { seed: number; simVersion: number }
@@ -63,7 +63,7 @@ export interface ViewSwarm {
   /** Steps until the next speed step, for the edge pulse before it. */
   readonly nextStepIn: number;
 }
-export type SimEventKind = 'hit' | 'miss' | 'land' | 'launch' | 'airStart' | 'airEnd' | 'fakeBreak' | 'continue' | 'swarmUp' | 'fell';
+export type SimEventKind = 'hit' | 'miss' | 'land' | 'launch' | 'airStart' | 'airEnd' | 'fakeBreak' | 'continue' | 'swarmUp' | 'fell' | 'return';
 export interface SimEvent { readonly kind: SimEventKind; readonly rowId?: number }
 export interface GateLogEntry {
   readonly rowId: number;
@@ -135,6 +135,12 @@ const STAIR_ROWS_AHEAD = 3;
 const KEEP_BELOW_PX = 200;
 /** A platform that stopped carrying Kodee stays in the view this many steps. */
 const GONE_STEPS = 30;
+/**
+ * Clearance between platforms: two platforms whose heights are closer than
+ * thickness + CLEAR_PX are at least CLEAR_PX apart sideways, and no platform
+ * stands within CLEAR_PX of a gate band (it runs across the whole world).
+ */
+const CLEAR_PX = 12;
 
 // ---------------------------------------------------------------- config
 
@@ -185,7 +191,7 @@ interface Cfg {
   fakeEvery: number; noGateAfter: number;
   graceSteps: number; safeW: number; contGraceSteps: number;
   swarmStart: number; swarmStartSpeed: number; swarmEvery: number; threeFrom: number; ideAt: number; airAt: number; airEvery: number;
-  lookAhead: number;
+  lookAhead: number; clear: number;
 }
 
 function toCfg(config: SimConfig): Cfg {
@@ -257,6 +263,7 @@ function toCfg(config: SimConfig): Cfg {
     airAt: Math.max(1, n('airAtCorrect')),
     airEvery: Math.max(1, n('airEveryCorrect')),
     lookAhead: px(LOOK_AHEAD_PX),
+    clear: px(CLEAR_PX),
   };
 }
 
@@ -358,11 +365,32 @@ function retire(s: RunState, p: Plat): void {
   p.goneAt = s.step;
 }
 
+/** Retires every platform that would overlap a new one at height y spanning x0..x1. */
+function clearFor(s: RunState, y: number, x0: number, x1: number): void {
+  const c = s.cfg;
+  const near = c.thick + c.clear;
+  for (const p of s.platforms) {
+    if (p.gone || p.y - y >= near || y - p.y >= near) continue;
+    if (p.x >= x1 + c.clear || p.x + p.w + c.clear <= x0) continue;
+    retire(s, p);
+  }
+}
+
+/** y, or just under the gate band it would stand in or touch. */
+function underBands(s: RunState, y: number): number {
+  const c = s.cfg;
+  let out = y;
+  for (const r of s.rows) {
+    if (out > r.y - c.clear && out - c.thick < r.y + c.band + c.clear) out = r.y - c.clear;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- generation
 
 /** The vertical span a pending gate row keeps free of other platforms. */
 function zoneOf(c: Cfg, row: Row): { lo: number; hi: number } {
-  return { lo: row.y - c.approach - c.thick, hi: row.y + c.band + c.exitAbove };
+  return { lo: row.y - c.approach - c.thick - c.clear, hi: row.y + c.band + c.exitAbove };
 }
 
 function genPlainRow(s: RunState): void {
@@ -399,18 +427,22 @@ function genPlainRow(s: RunState): void {
 function genStairs(s: RunState): void {
   const c = s.cfg;
   const limit = s.anchorY + Math.imul(c.stairEvery, STAIR_ROWS_AHEAD);
+  const right = c.airMargin + Math.imul(c.stairsPerRow, c.stairW + c.colGap) - c.colGap;
   while (s.stairNextY <= limit) {
+    // A stair row never stands in a gate band: it moves down under it.
+    const y = underBands(s, s.stairNextY);
+    clearFor(s, y, c.airMargin, right);
     const i = s.stairRow;
     s.stairRow += 1;
     let fake = -1;
     // An invented stair: at most one per row, never in the first row, never two rows in a row.
     if (i > 0 && !s.lastRowFake && i % c.fakeEvery === c.fakeEvery - 1) fake = below(s, 'airRng', c.stairsPerRow);
     for (let col = 0; col < c.stairsPerRow; col += 1) {
-      addPlat(s, c.airMargin + Math.imul(col, c.stairW + c.colGap), s.stairNextY, c.stairW, col === fake ? 'fake' : 'stair');
+      addPlat(s, c.airMargin + Math.imul(col, c.stairW + c.colGap), y, c.stairW, col === fake ? 'fake' : 'stair');
     }
     s.lastRowFake = fake >= 0;
-    s.stairTop = s.stairNextY;
-    s.stairNextY += c.stairEvery;
+    s.stairTop = y;
+    s.stairNextY = y + c.stairEvery;
   }
 }
 
@@ -493,7 +525,7 @@ function createRow(s: RunState, rowY: number): void {
 
   const z = zoneOf(c, row);
   for (const p of s.platforms) {
-    if (p.y > z.lo && p.y < z.hi + c.thick && p.kind !== 'continue') retire(s, p);
+    if (p.y > z.lo && p.y < z.hi + c.thick + c.clear && p.kind !== 'continue') retire(s, p);
   }
   if (s.genY > z.lo && s.genY < z.hi) {
     s.genY = z.hi;
@@ -551,6 +583,14 @@ function trigger(s: RunState, row: Row, lineY: number): void {
     p.state = i === pos ? (right ? 'right' : 'wrong') : 'faded';
   });
   s.y = lineY;
+  // The exit above the chosen plate counts as the highest platform touched: a
+  // grace return never goes back under a used row, where no jump reaches it.
+  const exitY = row.y + c.band + c.exitAbove;
+  if (exitY >= s.touchY) {
+    const exitW = platWidth(c, exitY);
+    s.touchY = exitY;
+    s.touchX = plate.x + ((plate.w - exitW) >> 1) + (exitW >> 1);
+  }
   if (right) {
     s.vy = c.launch;
     s.correct += 1;
@@ -678,6 +718,14 @@ export function createRun(round: RoundRef, shape: PackShape, config: SimConfig):
   return s;
 }
 
+/**
+ * Which of two platforms at the same height the feet take: an Air stair first,
+ * then any other real platform, an invented stair last.
+ */
+function landRank(p: Plat): number {
+  return p.kind === 'fake' ? 0 : p.kind === 'stair' ? 2 : 1;
+}
+
 function land(s: RunState, p: Plat): void {
   const c = s.cfg;
   if (p.kind === 'fake') {
@@ -705,15 +753,70 @@ function end(s: RunState): void {
   emit(s, 'fell');
 }
 
+/**
+ * The first 15 s: a fall puts Kodee back on the highest platform he touched,
+ * standing there until the next MOVE. If that platform is gone (an Air start
+ * took it), he goes to the highest real platform below it, nearest to where
+ * it stood; if there is none, onto a safe platform at its height.
+ */
+function graceReturn(s: RunState): void {
+  const c = s.cfg;
+  let x = clamp(s.touchX, c.minX, c.maxX);
+  let y = s.touchY;
+  let best: Plat | null = null;
+  let bestD = 0;
+  for (const p of s.platforms) {
+    if (p.gone || p.kind === 'fake' || p.y > y) continue;
+    const d = Math.abs(clamp(x, p.x, p.x + p.w) - x);
+    if (best === null || p.y > best.y || (p.y === best.y && d < bestD)) {
+      best = p;
+      bestD = d;
+    }
+  }
+  if (best === null) {
+    addSafe(s, x, y);
+  } else {
+    y = best.y;
+    if (bestD >= c.feetReach) x = clamp(best.x + (best.w >> 1), c.minX, c.maxX);
+  }
+  s.x = x;
+  s.targetX = x;
+  s.y = y;
+  s.vy = c.jumpVel;
+  s.anchorY = y;
+  s.touchY = y;
+  s.touchX = x;
+  if (s.swarmOn && s.swarmY > s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
+  emit(s, 'land');
+  // The phone keeps its own target; it takes Kodee's new place from this event.
+  emit(s, 'return');
+}
+
+/** A safe platform (CONTINUE width) centred on x at height y. */
+function addSafe(s: RunState, x: number, y: number): void {
+  const c = s.cfg;
+  const left = clamp(x - (c.safeW >> 1), 0, c.worldW - c.safeW);
+  clearFor(s, y, left, left + c.safeW);
+  addPlat(s, left, y, c.safeW, 'continue');
+  sortPlats(s);
+}
+
 function applyContinue(s: RunState): void {
   const c = s.cfg;
   s.continueUsed = true;
   s.alive = true;
   s.fellAtStep = null;
+  // Kodee continues from the height of the fall. Under the exits of a used
+  // gate row no jump reaches them any more (the row works once), so there he
+  // continues from the height of those exits.
+  for (const r of s.rows) {
+    const exitY = r.y + c.band + c.exitAbove;
+    if (r.triggered && s.y < exitY) s.y = exitY;
+  }
+  s.y = underBands(s, s.y);
   const half = c.safeW >> 1;
   const x = clamp(s.x - half, 0, c.worldW - c.safeW);
-  addPlat(s, x, s.y, c.safeW, 'continue');
-  sortPlats(s);
+  addSafe(s, s.x, s.y);
   s.vy = c.jumpVel;
   s.anchorY = s.y;
   s.touchY = s.y;
@@ -760,7 +863,7 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void {
     for (const p of s.platforms) {
       if (p.gone || prevY < p.y || s.y > p.y) continue;
       if (s.x + c.feetReach <= p.x || s.x - c.feetReach >= p.x + p.w) continue;
-      if (hit === null || p.y > hit.y) hit = p;
+      if (hit === null || p.y > hit.y || (p.y === hit.y && landRank(p) > landRank(hit))) hit = p;
     }
     if (hit !== null) land(s, hit);
   } else if (s.pending !== null) {
@@ -790,13 +893,7 @@ export function step(run: Run, inputsForThisStep: readonly Input[]): void {
   const inGrace = k < c.graceSteps;
   if (s.y < s.anchorY - c.fallDepth) {
     if (inGrace) {
-      // The first 15 s: back to the highest platform Kodee touched.
-      s.x = clamp(s.touchX, c.minX, c.maxX);
-      s.y = s.touchY;
-      s.vy = c.jumpVel;
-      s.anchorY = s.touchY;
-      if (s.swarmOn && s.swarmY > s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
-      emit(s, 'land');
+      graceReturn(s);
     } else {
       end(s);
     }
@@ -848,8 +945,10 @@ export function view(run: Run): View {
   const pending = s.pending;
   let swarm: ViewSwarm | null = null;
   if (s.swarmOn) {
-    const elapsed = s.step - c.swarmStart;
-    swarm = { y: s.swarmY, speed: s.swarmSpeed, nextStepIn: s.swarmSpeed >= c.swarmMax ? 0 : c.swarmEvery - (elapsed % c.swarmEvery) };
+    // The next step to run is s.step; the speed rises in a step k with
+    // (k - swarmStart) a multiple of swarmEvery. 1 = the next step speeds up.
+    const since = (s.step - c.swarmStart) % c.swarmEvery;
+    swarm = { y: s.swarmY, speed: s.swarmSpeed, nextStepIn: s.swarmSpeed >= c.swarmMax ? 0 : since === 0 ? 1 : c.swarmEvery - since + 1 };
   }
   return {
     step: s.step,

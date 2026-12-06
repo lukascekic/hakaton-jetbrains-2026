@@ -7,7 +7,7 @@
 import type { RoundConfig, RoundDescriptor } from '@hakaton/contract';
 import { replay, restore, shapeOf, SIM_VERSION, view, type GateLogEntry, type Input } from '@hakaton/sim';
 import { startGame } from './game/game';
-import { initNet, loadRound, onRunState, reportPosition, submitRun, type RoundInfo, type RunState } from './net';
+import { changeNick, initNet, loadRound, onRunState, reportPosition, submitRun, type RoundInfo, type RunState } from './net';
 import { dropFrozen, frozenRun, offerBank, onFall, recruitMission, type Fall, type FallResult, type Mission } from './ui/hall-port';
 import { pickLesson } from './ui/lesson';
 import { continueFrom, runRound, type RoundPlan, type StartGame } from './ui/round';
@@ -167,17 +167,21 @@ function startRound(info: RoundInfo, mission: Mission | null, restored?: { fall:
 
 /**
  * A run frozen while it waited for a revive, found at page load: the hall goes
- * on waiting under the same reviveId. The record has no pack, so the run comes
- * back only with the pack of the current round; otherwise it is dropped.
+ * on waiting under the same reviveId. The record carries its own pack (task 06);
+ * when the phone no longer has it, the current round's pack serves only if it
+ * is the same pack. Otherwise, or for another sim version, the run is dropped.
  * Returns true when the frozen run took the screen.
  */
-async function resumeFrozen(info: RoundInfo): Promise<boolean> {
+async function resumeFrozen(current: RoundInfo): Promise<boolean> {
   const frozen = frozenRun();
   if (frozen === null) return false;
-  if (frozen.round.packHash !== info.round.packHash || frozen.round.simVersion !== SIM_VERSION) {
+  const pack = frozen.pack ?? (frozen.round.packHash === current.round.packHash ? current.pack : null);
+  if (pack === null || frozen.round.simVersion !== SIM_VERSION) {
     dropFrozen(frozen.runId);
     return false;
   }
+  // The frozen run plays and is judged with its own pack.
+  const info: RoundInfo = { ...current, pack };
   const next = await inHallLayer((layer) => onFall(frozen, layer)).catch((): FallResult => ({ kind: 'end' }));
   if (next.kind === 'continue') {
     startRound(info, null, { fall: frozen, permit: next.permit });
@@ -187,7 +191,7 @@ async function resumeFrozen(info: RoundInfo): Promise<boolean> {
   const steps = frozen.fellAtStep + 1;
   let claim: { height: number; hash: string };
   try {
-    const r = replay(frozen.round, shapeOf(info.pack), frozen.config.sim, frozen.inputs, steps, false);
+    const r = replay(frozen.round, shapeOf(pack), frozen.config.sim, frozen.inputs, steps, false);
     claim = { height: r.height, hash: r.hash };
   } catch {
     dropFrozen(frozen.runId);
@@ -212,7 +216,7 @@ async function boot(): Promise<void> {
   if (!versionOk(info)) return;
   if (mission === null && (await resumeFrozen(info))) return;
   // loadRound may have brought the server's nickname into the identity.
-  const entry = showStart(app, { nick: me.nick, reviveFor: mission?.forNick ?? null }, () => {
+  const entry = showStart(app, { nick: me.nick, reviveFor: mission?.forNick ?? null, rename: changeNick }, () => {
     startRound(info, mission);
     entry.close();
   });

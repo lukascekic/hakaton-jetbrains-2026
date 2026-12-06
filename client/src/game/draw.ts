@@ -58,9 +58,86 @@ const KICK_MS = 120;
 /** The screen edge pulses this many steps before the swarm speeds up (half a second). */
 const PULSE_STEPS = 30;
 
-const KODEE_BOX = 64;
-/** In the official pictures the feet sit at 84% of the height (design/ekrani-igra.html). */
-const KODEE_FEET = 0.84;
+/** The protection counter on the Problems bar: whole seconds left, never 0 while it lasts. */
+export function protectedLabel(stepsLeft: number): string {
+  return `// protected ${Math.max(1, Math.ceil(stepsLeft / 60))} s`;
+}
+
+/** Dot-matrix letters, 5 columns by 7 rows, for the dotted "AIR" on the AIR button (Luka, 2026-12-06). */
+const DOT_ROWS = 7;
+const DOT_GLYPHS: Record<string, readonly string[]> = {
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  I: ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+};
+
+/** The lit dots of a text in DOT_GLYPHS, one empty column between letters. */
+export function dotMatrix(text: string): { cols: number; on: [number, number][] } {
+  const on: [number, number][] = [];
+  let col = 0;
+  for (const ch of text) {
+    const g = DOT_GLYPHS[ch];
+    if (g === undefined) continue;
+    g.forEach((row, r) => [...row].forEach((c, i) => { if (c === '#') on.push([col + i, r]); }));
+    col += 6;
+  }
+  return { cols: Math.max(0, col - 1), on };
+}
+
+/** Kodee's figure is this tall on screen (docs/dizajn.md §3: about 50 px), whatever the picture. */
+const KODEE_FIGURE_H = 50;
+/** Pictures are measured once at this size. */
+const FIGURE_RASTER = 256;
+
+/**
+ * The official pictures (kodee-regular 150x150, kodee-jumping 800x800) hold
+ * the figure at different sizes and places inside their square. Drawn into the
+ * same box, a change of picture made Kodee jump and resize. Each picture is
+ * measured once: its figure box (non-transparent pixels) is drawn at the same
+ * height, feet at the bottom, centred on the figure.
+ */
+interface Figure { readonly src: CanvasImageSource; readonly sx: number; readonly sy: number; readonly sw: number; readonly sh: number }
+const figures = new WeakMap<HTMLImageElement, Figure>();
+
+export function figureBox(alpha: Uint8ClampedArray, n: number): { x0: number; y0: number; w: number; h: number } | null {
+  let x0 = n;
+  let y0 = n;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      if (alpha[(y * n + x) * 4 + 3]! > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < x0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function figureOf(img: HTMLImageElement): Figure {
+  const known = figures.get(img);
+  if (known !== undefined) return known;
+  const n = FIGURE_RASTER;
+  let fig: Figure = { src: img, sx: 0, sy: 0, sw: img.naturalWidth || n, sh: img.naturalHeight || n };
+  try {
+    const c = document.createElement('canvas');
+    c.width = n;
+    c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (g !== null) {
+      g.drawImage(img, 0, 0, n, n);
+      const box = figureBox(g.getImageData(0, 0, n, n).data, n);
+      if (box !== null) fig = { src: c, sx: box.x0, sy: box.y0, sw: box.w, sh: box.h };
+    }
+  } catch {
+    // A picture that cannot be measured is drawn whole.
+  }
+  figures.set(img, fig);
+  return fig;
+}
 const CODE_TILE_H = 22;
 const PLAIN_BAR_H = tuning.platforms.thicknessPx;
 const STAIR_X = [tuning.air.marginPx, tuning.air.marginPx + tuning.air.stairWidthPx + tuning.air.columnGapPx,
@@ -602,7 +679,9 @@ export class Renderer {
     ctx.rotate(tilt);
     ctx.scale(scale, scale);
     if (img !== null) {
-      ctx.drawImage(img, -KODEE_BOX / 2, -KODEE_BOX * KODEE_FEET, KODEE_BOX, KODEE_BOX);
+      const f = figureOf(img);
+      const w = (f.sw * KODEE_FIGURE_H) / f.sh;
+      ctx.drawImage(f.src, f.sx, f.sy, f.sw, f.sh, -w / 2, -KODEE_FIGURE_H, w, KODEE_FIGURE_H);
     } else {
       // stand-in until the picture arrives
       roundRect(ctx, -18, -44, 36, 44, 10);
@@ -736,7 +815,10 @@ export class Renderer {
     ctx.fillRect(0, top, WORLD_W, h);
     ctx.fillStyle = '#33252a';
     ctx.fillRect(0, top, WORLD_W, PROBLEMS_BAR_H);
-    ctx.fillStyle = C.error;
+    // While the first-15-s protection (or the 2 s after a revive) lasts, a fall
+    // puts Kodee back: the line is green, not red (Luka, 2026-12-06).
+    const protectedSteps = v.graceLeft;
+    ctx.fillStyle = protectedSteps > 0 ? C.ok : C.error;
     ctx.fillRect(0, top, WORLD_W, 2);
     ctx.font = `700 13px ${UI}`;
     ctx.fillStyle = C.text;
@@ -756,6 +838,12 @@ export class Renderer {
     ctx.fillStyle = C.editor;
     ctx.textAlign = 'center';
     ctx.fillText(label, cx + cw / 2, my + 1);
+    if (protectedSteps > 0) {
+      ctx.font = `400 12px ${MONO}`;
+      ctx.fillStyle = C.ok;
+      ctx.textAlign = 'left';
+      ctx.fillText(protectedLabel(protectedSteps), cx + cw + 12, my + 1);
+    }
     const at = (now - this.arrowsAt) / ARROWS_MS;
     if (at >= 0 && at < 1) {
       ctx.font = `700 11px ${MONO}`;
@@ -775,6 +863,23 @@ export class Renderer {
   }
 
   // ---- AIR button
+
+  /** "AIR" in dots, the dotted lettering of the Air brand, drawn by us (no font file). */
+  private drawDotted(text: string, cx: number, cy: number, pitch: number): void {
+    const ctx = this.ctx;
+    const dots = dotMatrix(text);
+    const w = (dots.cols - 1) * pitch;
+    const h = (DOT_ROWS - 1) * pitch;
+    const r = pitch * 0.42;
+    ctx.beginPath();
+    for (const [col, row] of dots.on) {
+      const x = cx - w / 2 + col * pitch;
+      const y = cy - h / 2 + row * pitch;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
 
   private drawAirButton(v: View, cam: Camera, now: number, pending: boolean): void {
     const ctx = this.ctx;
@@ -812,9 +917,8 @@ export class Renderer {
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 15px ${MONO}`;
     ctx.fillStyle = active || charged ? '#ffffff' : C.dim;
-    ctx.fillText('AIR', 0, -8);
+    this.drawDotted('AIR', 0, -8, 2.5);
     ctx.font = `700 13px ${MONO}`;
     ctx.fillStyle = active || charged ? C.warn : C.dim;
     const sub = active ? `${Math.ceil(air.activeSteps / 60)} s`

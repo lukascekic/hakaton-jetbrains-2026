@@ -141,6 +141,12 @@ export class Recorder {
     this.sim.step(this.run, now);
     this.steps = k + 1;
     this.view = this.sim.view(this.run);
+    if (this.view.events.some((e) => e.kind === 'return')) {
+      // The first-15-s protection put Kodee back on a platform and the sim aims
+      // at his new place; the thumb goes on from there, not from the old target.
+      this.pos = Math.min(this.maxPx, Math.max(this.minPx, this.view.x / this.view.unit));
+      this.sent = moveValue(this.pos);
+    }
     this.checkEnd();
     return true;
   }

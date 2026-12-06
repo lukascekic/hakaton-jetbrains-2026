@@ -103,14 +103,21 @@ export function runRound(host: HTMLElement, plan: RoundPlan, deps: RoundDeps, on
     removeOld();
   };
 
-  const finish = (end: GameEnd): void => {
+  /** A recruit who lived through step 900 reports, whatever comes after (review 05, finding 6). */
+  const reportIfLived = (end: GameEnd): void => {
     const fellAt = end.result.fellAtStep;
     if (end.steps >= MISSION_STEPS && (fellAt === null || fellAt >= MISSION_STEPS)) reportMission(end.inputs);
+  };
+
+  const finish = (end: GameEnd): void => {
+    reportIfLived(end);
     onDone({ runId: plan.runId, end, first: sendRun(plan, end, permit, deps.submitRun) });
   };
 
   const onEnd = (end: GameEnd): void => {
     if (removed) return;
+    // Before the recruit's own fall screen: the one waiting for the revive must not wait on it.
+    reportIfLived(end);
     if (end.end !== 'fell' || !mayRevive) {
       finish(end);
       return;

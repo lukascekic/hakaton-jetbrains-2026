@@ -108,6 +108,8 @@ export interface StartView {
   nick: string;
   /** This phone answered a revive call: the nickname of the player who waits. */
   reviveFor: string | null;
+  /** Saves a new nickname (POST /api/player); without it the name cannot be edited. */
+  rename?: (nick: string) => Promise<'saved' | 'invalid' | 'failed'>;
 }
 
 type Part = readonly [cls: string, text: string];
@@ -120,19 +122,83 @@ function codeRow(n: number, parts: readonly Part[], mark = '', cls = ''): HTMLDi
   return row;
 }
 
+/** Shown under `val player` while the name is edited (Luka, 2026-12-06: change the nickname in the code). */
+export const NICK_HINTS = {
+  idle: '// tap the name to change it',
+  saving: '// saving…',
+  saved: '// saved',
+  invalid: '// 1–16 letters, digits, space, - or _',
+  failed: '// no connection, try again',
+} as const;
+
+/** `val player = "…"`: the string is an input, saved on Enter or when the field loses focus. */
+export function nickRow(n: number, view: StartView): { row: HTMLDivElement; hint: HTMLDivElement } {
+  const row = el('div', 'kj-row');
+  const code = el('span', '');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'kj-nick';
+  input.value = view.nick;
+  input.maxLength = 16;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('autocapitalize', 'off');
+  input.setAttribute('aria-label', 'Nickname');
+  input.dataset.role = 'nick';
+  code.append(el('span', 'kw', 'val'), ' player = ', el('span', 'str', '"'), input, el('span', 'str', '"'));
+  row.append(el('span', 'n', String(n)), el('span', 'm', ''), code);
+  const hint = codeRow(n + 1, [['cmt', view.rename ? NICK_HINTS.idle : '']]);
+  hint.dataset.role = 'nick-hint';
+  const say = (text: string): void => {
+    hint.lastElementChild!.replaceChildren(el('span', 'cmt', text));
+  };
+  if (!view.rename) {
+    input.readOnly = true;
+    return { row, hint };
+  }
+  const rename = view.rename;
+  let current = view.nick;
+  let busy = false;
+  const save = async (): Promise<void> => {
+    const next = input.value.trim();
+    if (busy || next === current) {
+      input.value = current;
+      return;
+    }
+    busy = true;
+    input.disabled = true;
+    say(NICK_HINTS.saving);
+    const outcome = await rename(next).catch(() => 'failed' as const);
+    busy = false;
+    input.disabled = false;
+    if (outcome === 'saved') current = next;
+    else input.value = current;
+    say(NICK_HINTS[outcome]);
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') {
+      input.value = current;
+      input.blur();
+    }
+  });
+  input.addEventListener('blur', () => void save());
+  return { row, hint };
+}
+
 /** The entry screen. `start` runs once, on PLAY. */
 export function showStart(host: HTMLElement, view: StartView, start: () => void): Screen {
   const root = ideWindow(host, 10);
   root.dataset.screen = 'start';
 
   const code = el('div', 'kj-code');
+  const nick = nickRow(8, view);
   code.append(
     codeRow(1, []), codeRow(2, []), codeRow(3, []), codeRow(4, []),
     codeRow(5, [['cmt', '// drag to steer']]),
     codeRow(6, [['cmt', '// fly through the gate']]),
     codeRow(7, [['cmt', '// that fixes the bug']]),
-    codeRow(8, [['kw', 'val'], ['', ' player = '], ['str', `"${view.nick}"`]]),
-    codeRow(9, []),
+    nick.row, nick.hint,
     codeRow(10, [['kw', 'fun'], ['', ' '], ['fn', 'main'], ['', '() = kodee.'], ['fn', 'jump'], ['', '()']], '▶', 'caret'),
   );
   const title = el('h1', 'kj-title');
