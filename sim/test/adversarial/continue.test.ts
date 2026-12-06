@@ -110,7 +110,7 @@ describe('adversarial: CONTINUE protocol', () => {
     const v0 = view(run);
     expect(v0.alive).toBe(true);
     expect(v0.continueUsed).toBe(true);
-    expect(v0.graceLeft).toBe(120);
+    expect(v0.graceLeft).toBe(420); // lead, 2026-12-06: continue graceMs 7000 by Luka (was 2000)
     expect(result(run).fellAtStep).toBeNull();
     expect(v0.platforms.some((p) => p.kind === 'continue' && p.w === 200 * PX && p.y === v0.y)).toBe(true);
     expect(v0.swarm!.y).toBe(v0.bestY - 320 * PX);
@@ -154,7 +154,7 @@ describe('adversarial: CONTINUE protocol', () => {
     const run = restore(round, SHAPE, instantSwarm, [[0, 3, 0]], 1);
     expect(result(run)).toEqual(revivedAt0);
     expect(view(run).continueUsed).toBe(true);
-    expect(view(run).graceLeft).toBe(120);
+    expect(view(run).graceLeft).toBe(420); // lead, 2026-12-06: continue graceMs 7000 by Luka (was 2000)
 
     // With canContinue = false -> still dead at step 0.
     const deniedAt0 = replay(round, SHAPE, instantSwarm, [[0, 3, 0]], 1, false);

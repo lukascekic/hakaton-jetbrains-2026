@@ -174,7 +174,7 @@ describe('swarm pulse (review, item 4)', () => {
         if (v.swarm.speed > before.swarm.speed) {
           ups += 1;
           expect(before.swarm.nextStepIn, `step ${k}`).toBe(1);
-          expect(v.swarm.nextStepIn).toBe(600);
+          expect(v.swarm.nextStepIn).toBe((normal.swarmStepEveryMs! * 3) / 50);
         } else {
           expect(v.swarm.nextStepIn, `step ${k}`).toBe(before.swarm.nextStepIn - 1);
         }
@@ -182,5 +182,102 @@ describe('swarm pulse (review, item 4)', () => {
       before = v;
     }
     expect(ups).toBeGreaterThan(1);
+  });
+});
+
+// Luka, 2026-12-06, after playing: "after a revive you die fast": 7 s of
+// protection after a CONTINUE (a fall puts Kodee back, as in the first 15 s),
+// and a boost when no real platform above is within a plain jump.
+describe('after a revive: 7 s of protection and a boost when nothing is near', () => {
+  const config: SimConfig = { ...normal, graceMs: 0, swarmStartMs: 700000 };
+  const JUMP_VEL = (720 * 64) / 15;
+  const BOOST_VEL = (1260 * 64) / 15;
+  const CONT_GRACE = 420;
+  const realAbove = (v: View): boolean => v.platforms.some((p) => !p.gone && p.kind !== 'fake' && p.y > v.y && p.y - v.y <= JUMP);
+
+  function revived(): { run: Run; k: number } {
+    const t = throughRow0(42, config, false, 400);
+    const fell = t.after.at(-1)!;
+    expect(fell.alive).toBe(false);
+    const k = fell.step - 1;
+    return { run: restore({ seed: 42, simVersion: 4 }, shape, config, [...t.inputs, [k, 3, 0]], k + 1), k };
+  }
+
+  it('the take-off after a revive is the boost exactly when no real platform above is within a plain jump', () => {
+    const { run } = revived();
+    const v = view(run);
+    expect(v.alive).toBe(true);
+    expect(v.vy).toBe(realAbove(v) ? JUMP_VEL : BOOST_VEL);
+  });
+
+  it('a fall in the 7 s after a revive puts Kodee back; after them a fall ends the run', () => {
+    const { run, k } = revived();
+    expect(view(run).graceLeft).toBe(CONT_GRACE);
+    // Only the revive platform is left, and Kodee is steered off it, to the right wall.
+    const st = run as unknown as { platforms: { kind: string }[] };
+    const strip = (): void => { st.platforms = st.platforms.filter((p) => p.kind === 'continue'); };
+    let returned = 0;
+    let n = k + 1;
+    for (; n < k + 1 + CONT_GRACE - 1; n += 1) {
+      strip();
+      step(run, (n - k - 1) % 30 === 0 ? [[n, 1, 1023]] : []);
+      const w = view(run);
+      expect(w.alive, `ended at step ${n}, inside the protection`).toBe(true);
+      if (w.events.some((e) => e.kind === 'return')) returned += 1;
+    }
+    expect(returned).toBeGreaterThan(0);
+    let ended = false;
+    for (let m = 0; m < 600 && !ended; m += 1, n += 1) {
+      strip();
+      step(run, m % 30 === 0 ? [[n, 1, 1023]] : []);
+      ended = !view(run).alive;
+    }
+    expect(ended).toBe(true);
+  });
+
+  it('with nothing within a plain jump above, a revive and a return both take off with the boost', () => {
+    const t = throughRow0(42, config, false, 400);
+    const fell = t.after.at(-1)!;
+    const k = fell.step - 1;
+    // The state before the step of the fall, with every platform above it taken away.
+    const run = restore({ seed: 42, simVersion: 4 }, shape, config, t.inputs, k);
+    const st = run as unknown as { platforms: { y: number }[]; y: number };
+    st.platforms = st.platforms.filter((p) => p.y <= st.y);
+    step(run, [...t.inputs.filter((x) => x[0] === k), [k, 3, 0]]);
+    const v = view(run);
+    expect(v.alive).toBe(true);
+    expect(realAbove(v)).toBe(false);
+    expect(v.vy).toBe(BOOST_VEL);
+    expect(v.events.map((e) => e.kind)).toContain('launch');
+  });
+});
+
+// Luka, 2026-12-06: the bulb on every pair the first time it shows in a round,
+// so the player sees the right answer once and then tries to remember it.
+describe('the bulb on the first row of every pair', () => {
+  it('in every round the first row of each pair has the bulb', () => {
+    let rows = 0;
+    let firsts = 0;
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const b = botRun({ seed, simVersion: 5 }, shape, normal, 9000);
+      const run = createRun({ seed, simVersion: 5 }, shape, normal);
+      let i = 0;
+      for (let k = 0; k < b.steps; k += 1) {
+        const now: Input[] = [];
+        while (i < b.inputs.length && b.inputs[i]![0] === k) now.push(b.inputs[i++]!);
+        step(run, now);
+      }
+      const seen = new Set<number>();
+      for (const g of view(run).gateLog) {
+        rows += 1;
+        if (!seen.has(g.pairIndex)) {
+          firsts += 1;
+          expect(g.bulb, `seed ${seed}, row ${g.rowId}, pair ${g.pairIndex}`).toBe(true);
+          seen.add(g.pairIndex);
+        }
+      }
+    }
+    expect(firsts).toBeGreaterThan(60);
+    expect(rows).toBeGreaterThan(firsts);
   });
 });
