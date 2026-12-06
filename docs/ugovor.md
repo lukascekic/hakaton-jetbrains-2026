@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 1** · nacrt 3, 2026-12-06 · posle prvog kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 1** · nacrt 4, 2026-12-06 · posle drugog kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -52,7 +52,7 @@ Za komande važi (I1, I2):
 
 **Redosled obrade komande na serveru:**
 
-1. Oblik zahteva.
+1. Oblik zahteva: veličina, struktura, tipovi polja. Vrste poteza se u ovom koraku ne tumače (odeljak 4).
 2. Pristup: za putanje panela ključ operatera. Bez važećeg ključa odgovor je 401, i kad je radnja ranije prihvaćena.
 3. Da li je ključ radnje već prihvaćen. Ako jeste i telo je isto, vraća se sačuvan ishod, bez ijedne dalje provere. Zato runda prihvaćena pre objave nove verzije ili pre reseta dobija svoj prvobitni ishod i posle njih.
 4. Provere po trenutnom stanju: potpis, stanje oživljavanja, dozvola, učestalost.
@@ -119,7 +119,7 @@ Odgovor 200:
 { "changeId": "3d4e5f60-7182-493a-ab4c-5d6e7f809102", "status": "saved" }
 ```
 
-Izmene važe redom kojim stignu. Ponovljen zahtev sa već prihvaćenim `changeId` dobija isti odgovor i ne menja ništa. Telefon ovu komandu šalje samo dok je ekran za promenu imena otvoren. Koji nadimak trenutno važi, telefon saznaje iz `GET /api/round`. Greške: 400 `invalid`.
+Dve različite izmene važe redom kojim prvi put stignu na server; taj red ne mora da bude red kojim ih je igrač napravio. Ponovljen zahtev sa već prihvaćenim `changeId` dobija isti odgovor i ne menja ništa. Telefon ovu komandu šalje samo dok je ekran za promenu imena otvoren. Koji nadimak trenutno važi, telefon saznaje iz `GET /api/round`. Greške: 400 `invalid`.
 
 ## 3. Opis runde
 
@@ -156,7 +156,7 @@ Izmene važe redom kojim stignu. Ponovljen zahtev sa već prihvaćenim `changeId
 - `epoch` je broj događaja. Raste za jedan pri svakom resetu.
 - `config.sim` su celi brojevi koje čita simulacija. Koji ključevi postoje određuje `sim/`; primer iznad nije spisak. Ostala četiri ključa su fiksna.
 - `configHash` je prvih 8 heksadecimalnih znakova SHA-256 nad `config` zapisanim sa sortiranim ključevima i bez razmaka. `packHash` je isto to nad bajtovima fajla paketa.
-- Server trajno pamti svaki `config` i oblik svakog paketa koji je izdao, pa rundu sa potpisanim opisom može da ponovi i posle izmene podešavanja ili paketa.
+- Server trajno pamti svaki `config` i oblik svakog paketa koji je izdao, u događajima `config_issued` i `pack_seen` (odeljak 12). Opis runde izdaje tek pošto su oba događaja za njegove otiske upisana. Zato rundu sa potpisanim opisom može da ponovi i posle izmene podešavanja, izmene paketa ili restarta.
 - `nick` je nadimak koji server trenutno ima za tog igrača; `null` ako ga još ne poznaje.
 - `lives` su neiskorišćene dozvole `life` tog igrača u tekućem događaju (odeljak 6).
 - Telefon ceo odgovor i paket čuva kod sebe. **Bez mreže koristi poslednji sačuvan odgovor.** Sa istim opisom runde sme da se odigra više rundi; svaka ima svoj `runId`.
@@ -196,6 +196,8 @@ Izmene važe redom kojim stignu. Ponovljen zahtev sa već prihvaćenim `changeId
 
 Nova vrsta poteza je nov broj i nova verzija simulacije; oblik zapisa se ne menja. Šta tačno znače vrednosti za MOVE i POWER određuje `docs/dizajn.md`.
 
+**Vrstu poteza server tumači samo kad je verzija simulacije u rundi ista kao njegova.** Tada je nepoznata vrsta greška 400 `invalid`. Kad je verzija druga, server proverava samo oblik, to jest da je svaki potez niz od tri cela broja, i poteze čuva kako su stigli. Tako runda novije verzije, sa vrstom poteza koju server ne poznaje, dobija potvrdu i ne gubi se.
+
 Odgovor 200:
 
 ```json
@@ -219,8 +221,10 @@ Odgovor 200:
 | `verify` | `replay`: server je ponovio rundu, i `height` je njegova visina (I3). `bounds`: server je samo proverio da je javljena visina moguća. `none`: server visinu nije proveravao. Pamti se uz rundu zauvek |
 | `mismatch` | Samo uz `replay`: serverova visina ili otisak se razlikuju od `claim` |
 | `permitUsed` | Dozvola je važila i potrošena je |
-| `onTable` | Runda se računa na tabeli svog sata, u trenutku prihvatanja |
+| `onTable` | Runda se računa na tabeli svog sata, u trenutku prihvatanja. Kasnije to mogu da promene samo upis na štandu i sakrivanje igrača |
 | `why` | Zašto nije na tabeli; `null` kad jeste |
+
+**Ocena runde i mesto na tabeli su dve stvari.** Ocena su `height`, `verify`, `mismatch`, `permitUsed` i razlozi `old_event`, `late`, `old_version` i `permit_invalid`. Ona se određuje jednom, kad se runda prihvati, i nikad se ne menja; promena režima servera je ne dira. Mesto na tabeli zavisi od ocene i od dva kasnija događaja: upisa na štandu i sakrivanja igrača.
 
 ### Šta server radi sa rundom
 
@@ -229,7 +233,7 @@ Zavisi od tri stvari: da li je verzija simulacije u rundi ista kao serverova, u 
 | Verzija | Režim | Bez CONTINUE, ili sa važećom dozvolom | CONTINUE bez važeće dozvole |
 |---|---|---|---|
 | ista | `replay` | Server ponovi celu rundu. `height` je serverova, `verify: "replay"`. Dozvola se troši | Server ponovi rundu do pada. `height` je visina na mestu pada, `verify: "replay"`, `permitUsed: false`, `mismatch: true` |
-| ista | `lenient` | `height` je javljena visina, `verify: "bounds"`. Ako prelazi `maxHeight(steps, config)`, odgovor je 422 `impossible`. Dozvola se troši | `height` je javljena visina, `verify: "bounds"`, `permitUsed: false`, `onTable: false`, `why: "permit_invalid"` |
+| ista | `lenient` | `height` je javljena visina, `verify: "bounds"`. Ako prelazi `maxHeight(steps, config)`, odgovor je 422 `impossible`. Dozvola se troši | Ista provera prema `maxHeight`, i isti 422 `impossible` ako je pređena. Inače `height` je javljena visina, `verify: "bounds"`, `permitUsed: false`, `onTable: false`, `why: "permit_invalid"` |
 | druga | bilo koji | `height` je javljena visina, bez provere, `verify: "none"`. Dozvola se troši. `onTable: false`, `why: "old_version"` | Isto, uz `permitUsed: false` |
 
 Runda sa drugom verzijom simulacije, runda od pre reseta i runda koja kasni se nikad ne odbijaju: potvrđuju se i ostaju zapisane, a `why` kaže zašto nisu na tabeli (I10). Granica `maxHeight` se primenjuje samo na rundu iste verzije, pa nova verzija ne može da odbije ispravnu staru rundu.
@@ -250,7 +254,7 @@ Greške: 400 `invalid` (i nepoznata vrsta poteza) · 409 `id_conflict` · 413 `t
 
 Tabela jednog sata u jednom događaju pravi se ovako, i dva servera iz istih događaja moraju da dobiju isto:
 
-1. Uzimaju se prihvaćene runde tog sata i tog događaja za koje bi `why` bilo `null`. Runda ostaje na tabeli svog sata i ako se režim servera kasnije promeni.
+1. Uzimaju se prihvaćene runde tog sata i tog događaja čija ocena nema nijedan od razloga `old_event`, `late`, `old_version` i `permit_invalid`, i koje su upisane na štandu ako je u njihovom `config` polje `bankRequired` bilo `true`. Promena režima servera ne menja ništa.
 2. Od svakog igrača ostaje jedna runda: najviša. Pri istoj visini ostaje ona koja je ranije prihvaćena.
 3. Igrači se ređaju po visini, od najviše. Pri istoj visini je ispred onaj čija je runda ranije prihvaćena. „Ranije" znači manji redni broj događaja.
 4. `rank` je mesto u tom redu, od 1. Dva igrača nikad nemaju isti `rank`.
@@ -259,20 +263,33 @@ Tabela jednog sata u jednom događaju pravi se ovako, i dva servera iz istih dog
 
 Svaki red nosi `verify`, pa se vidi koji rezultat je server izračunao, a koji je samo primio.
 
+**Kada je tabela konačna, i ko je dobitnik sata.**
+
+- Tabela sata je konačna 120 s posle kraja tog sata. Do tada runda tog sata još može da stigne i da se upiše na štandu; posle toga ne može (`late`, odnosno `hour_closed`).
+- U tom trenutku server upisuje događaj `hour_final` sa dobitnikom. Dobitnik se posle toga ne menja, ni posle restarta ni posle promene režima.
+- **Dobitnik sata se bira samo među rundama sa `verify: "replay"`.** Od rundi iz pravila 1 uzmu se samo one koje je server ponovio, pa se na njih primene pravila 2 do 5. Dobitnik je prvi u tom redu, ili `null` ako takvih rundi nema.
+- Zato u rezervnom režimu tabela može da pokazuje i samo primljene rezultate, a nagradu ipak odlučuje samo ono što je server izračunao. Dva igrača sa istim najboljim redom na tabeli mogu imati različitog dobitnika, jer se za dobitnika gleda najbolja ponovljena runda svakog igrača.
+
 **`GET /api/table?player={playerId}&hour={hour}`** · `hour` sme da se izostavi i tada važi tekući sat. Tabela je uvek za tekući događaj.
 
 ```json
 {
   "hour": 495922,
   "closesInSec": 1740,
+  "final": false,
   "verifyMode": "replay",
   "top": [ { "rank": 1, "nick": "Mika", "height": 1290, "verify": "replay" } ],
-  "me": { "rank": 7, "height": 842, "onTable": true },
-  "record": { "nick": "Mika", "height": 1290, "verify": "replay" }
+  "me": { "rank": 7, "height": 842, "verify": "replay", "onTable": true },
+  "record": { "nick": "Mika", "height": 1290, "verify": "replay" },
+  "winner": null
 }
 ```
 
-`top` ima najviše deset redova. `closesInSec` je 0 za sat koji je prošao. `me` je `null` ako igrač u tom satu nema rundu; `me.rank` je `null` ako nijedna njegova runda nije na tabeli, i tada je `me.height` njegova najviša prihvaćena runda u tom satu. `verifyMode` je režim u kom server sada radi.
+- `top` ima najviše deset redova.
+- `closesInSec` je vreme do kraja sata, i 0 za sat koji je prošao. `final` postaje `true` 120 s posle kraja sata.
+- `winner` je `null` dok tabela nije konačna, i kad dobitnika nema. Inače je `{ "nick": "Mika", "height": 1290 }`.
+- `me` je `null` ako igrač u tom satu nema rundu. `me.rank` je `null` ako nijedna njegova runda nije na tabeli; tada su `me.height` i `me.verify` od njegove najviše prihvaćene runde u tom satu.
+- `verifyMode` je režim u kom server sada radi.
 
 ### Šta igrač vidi
 
@@ -390,7 +407,7 @@ Greške: 422 `self_revive` · 422 `not_new` · 422 `revive_taken` (drugi regrut 
 { "playerId": "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b", "round": { "epoch": 1, "hour": 495922, "variant": 0, "seed": 1830492211, "simVersion": 1, "packId": "kotlin", "packHash": "3f9a1c2e", "configHash": "b71d04aa", "sig": "9c1f0a…" }, "steps": 900, "inputs": [ [0, 1, 512], [200, 1, 300] ] }
 ```
 
-Server traži da je oživljavanje u stanju `claimed` i da je `playerId` isti onaj koji se javio u koraku 3. Zatim ponovi tih 900 koraka; regrut mora da bude živ na kraju.
+Server traži da je oživljavanje u stanju `claimed`, da je `playerId` isti onaj koji se javio u koraku 3, i da oživljavanje i opis regrutove runde pripadaju tekućem događaju. Zatim ponovi tih 900 koraka; regrut mora da bude živ na kraju.
 
 Odgovor 200:
 
@@ -398,11 +415,19 @@ Odgovor 200:
 { "reviveId": "c2f09a8b-1d3e-4f5a-9b7c-6d5e4f3a2b1c", "state": "ready" }
 ```
 
-Greške: 422 `not_claimed` (stanje nije `claimed`) · 422 `not_your_revive` (drugi `playerId`) · 422 `not_alive` (sme ponovo, sa novom rundom) · 422 `revive_expired` · 422 `bad_signature` · 409 `version_mismatch` · 404.
+Greške: 422 `not_claimed` (stanje nije `claimed`) · 422 `not_your_revive` (drugi `playerId`) · 422 `not_alive` (sme ponovo, sa novom rundom) · 422 `revive_expired` · 422 `old_event` (oživljavanje ili regrutova runda su od pre reseta) · 422 `bad_signature` · 409 `version_mismatch` · 404.
 
 **5. Nastavak.** Telefon igrača koji je pao vidi `ready`, odbroji 3-2-1, doda potez `[3120, 3, 0]` i nastavi. Kad se runda završi, šalje je sa `"permit": { "kind": "revive", "id": "…" }`. Server tada prevodi oživljavanje u `used`.
 
-**Reset događaja.** Oživljavanja pripadaju događaju iz svog opisa runde. Posle reseta se na stari poziv više ne može javiti (422 `old_event`). Dozvola koja je već stigla do `ready` i dalje važi za svoju rundu, koja i sama pripada starom događaju. Brojači regruta se vode po događaju.
+**Reset događaja.** Oživljavanja pripadaju događaju iz svog opisa runde.
+
+| Stanje u trenutku reseta | Šta biva |
+|---|---|
+| `open` ili `claimed` | Oživljavanje se završava: prelazi u `expired`. Javljanje na njega i prelaz u `ready` posle toga dobijaju 422 `old_event` |
+| `ready` | Dozvola i dalje važi za svoju rundu, koja i sama pripada starom događaju |
+| `used` | Ništa se ne menja |
+
+Ponovljen zahtev koji je prihvaćen pre reseta dobija svoj prvobitni odgovor i posle njega. Brojači regruta se vode po događaju.
 
 ## 7. Stranica za iPad
 
@@ -448,14 +473,21 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega j
   "packs": [ { "packId": "kotlin", "title": "Kotlin" } ],
   "tabletUrl": "https://hakaton.autoservisx.rs/tablet/#k=4f3e2d1c",
   "stats": { "playersTotal": 143, "runsTotal": 911, "runsThisHour": 96, "recruitsTotal": 31, "banksThisHour": 22, "mismatches": 0, "notReplayed": 1, "lateRuns": 2, "playingNow": 12, "rejectedSinceStart": 4 },
+  "hours": [
+    { "hour": 495921, "label": "09:00–10:00", "final": true, "winner": { "playerId": "a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10", "nick": "Mika", "height": 1290 }, "top": { "nick": "Mika", "height": 1290, "verify": "replay" } },
+    { "hour": 495922, "label": "10:00–11:00", "final": false, "winner": null, "top": { "nick": "Jana", "height": 900, "verify": "bounds" } }
+  ],
   "server": { "epoch": 1, "simVersion": 1, "contractVersion": 1, "verifyMode": "replay", "startedSecAgo": 512, "restarts": 5, "events": 2210 }
 }
 ```
+
+`hours` su tekući sat i do jedanaest prethodnih sati tekućeg događaja, od najstarijeg. `winner` je dobitnik iz događaja `hour_final` (odeljak 4); `null` dok sat nije konačan ili kad dobitnika nema. `top` je prvi red tabele tog sata, sa načinom provere, ili `null`. Kad se `winner` i `top` razlikuju, prvi red tabele nije rezultat koji je server izračunao.
 
 | Polje | Odakle | Posle restarta |
 |---|---|---|
 | `playersTotal`, `runsTotal`, `runsThisHour`, `recruitsTotal`, `banksThisHour`, `mismatches`, `notReplayed`, `lateRuns` | iz tabele događaja, za tekući događaj | isto kao pre |
 | `restarts`, `events`, `epoch` | iz tabele događaja | isto kao pre; `restarts` veći za jedan |
+| `hours` | iz tabele događaja; `winner` iz događaja `hour_final` | isto kao pre |
 | `playingNow` | iz položaja u poslednjih 6 s | kreće od nule |
 | `rejectedSinceStart` | brojač u memoriji; odbijena radnja ne ostavlja događaj | kreće od nule |
 | `startedSecAgo` | sat procesa | kreće od nule |
@@ -465,8 +497,10 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega j
 **`GET /api/op/players`** daje igrače tekućeg događaja, da operater može da izabere jednog.
 
 ```json
-{ "players": [ { "playerId": "a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10", "nick": "Mika", "hidden": false, "best": 1290, "runs": 9 } ] }
+{ "players": [ { "playerId": "a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10", "nick": "Mika", "hidden": false, "runs": 9, "best": { "height": 1290, "verify": "replay" }, "bestReplay": 1290 } ] }
 ```
+
+`best` je najviša prihvaćena runda igrača u tekućem događaju, sa načinom provere. `bestReplay` je njegova najviša runda koju je server ponovio, ili `null`.
 
 **`PUT /api/op/settings`** · šalje se svih šest podešavanja. `difficulty` je 1, 2 ili 3.
 
@@ -600,7 +634,9 @@ Ključevi u `localStorage`. Jedan vlasnik po ključu.
 | `game.displayKey` | ključ prikaza | `tablet/` |
 | `game.opKey` | ključ operatera | `operator/` |
 
-**`game.player` u dve kartice.** Kartica koja ne nađe ključ napravi `playerId` i upiše ga, zatim ključ pročita ponovo i koristi ono što u njemu piše. Sluša i događaj `storage` za taj ključ i prelazi na novu vrednost ako se promeni. Tako dve kartice otvorene u istom trenutku završe sa istim identitetom.
+**`game.player` u dve kartice.** Čitanje ključa i pravljenje identiteta, ako ga nema, izvršava se pod bravom `navigator.locks.request("game.player", …)`. Kartica ne šalje nijedan zahtev dok iz brave ne izađe sa identitetom. Tako dve kartice otvorene u istom trenutku dobijaju isti `playerId` pre prve upotrebe.
+
+Ako browser nema `navigator.locks`, kartica koja ne nađe ključ napravi `playerId`, upiše ga, pročita ključ ponovo i koristi ono što u njemu piše. U tom slučaju dve kartice otvorene u istom trenutku mogu jednom da pošalju dva različita identiteta. To se prihvata i ponaša se kao dva uređaja.
 
 ## 12. Server iznutra, koliko treba alatima
 
@@ -613,19 +649,34 @@ Jedna tabela, u koju se samo dodaje (I4):
 | `type` | vrsta događaja |
 | `key` | ključ radnje iz odeljka 1; jedinstven; `null` za događaje bez radnje |
 | `epoch` | događaj kome pripada |
-| `body` | telo zahteva; `{}` za događaje bez radnje |
-| `outcome` | `{ "status": 200, "body": { … } }`; `null` za događaje bez radnje |
+| `body` | za komandu telo zahteva; za događaj bez komande sadržaj iz tabele ispod |
+| `outcome` | `{ "status": 200, "body": { … } }`; `null` za događaje bez komande |
 
-Vrste: `server_started` · `settings_changed` · `config_issued` · `pack_seen` · `event_reset` · `player_named` · `player_hidden` · `run_accepted` · `banked` · `revive_opened` · `revive_claimed` · `revive_ready`. Prelaz oživljavanja u `used` i potrošnja dozvole `life` stoje u `run_accepted`.
+**Događaji komandi:** `player_named` · `run_accepted` · `banked` · `revive_opened` · `revive_claimed` · `revive_ready` · `settings_changed` · `event_reset` · `player_hidden`. Prelaz oživljavanja u `used` i potrošnja dozvole `life` stoje u `run_accepted`.
+
+**Događaji bez komande** imaju `key: null` i `outcome: null`, a u `body` nose ovo:
+
+| `type` | Kada se upisuje | `body` |
+|---|---|---|
+| `server_started` | pri svakom pokretanju procesa | `{ "simVersion": 1, "verifyMode": "replay" }` |
+| `config_issued` | prvi put kad server izda opis runde sa tim `configHash` | `{ "configHash": "b71d04aa", "config": { … ceo `config` iz odeljka 3 … } }` |
+| `pack_seen` | prvi put kad server izda opis runde sa tim `packHash` | `{ "packId": "kotlin", "packHash": "3f9a1c2e", "shape": { "trapsPerPair": [1] } }` |
+| `hour_final` | 120 s posle kraja sata u kom je bilo bar jedne runde; ako je server tada bio ugašen, pri sledećem pokretanju | `{ "hour": 495921, "winner": { "playerId": "a3c1…", "nick": "Mika", "height": 1290, "runId": "5b0e…" } }`; `winner` je `null` kad dobitnika nema |
+
+Iz `config_issued` i `pack_seen` nezavisan čitač za svaku rundu nalazi tačno ona podešavanja i onaj oblik paketa koje navode `configHash` i `packHash` u njenom opisu runde.
 
 **`GET /api/op/export`** · traži ključ operatera. Odgovor je `Content-Type: application/x-ndjson`: jedan JSON objekat po redu, redom po `id`, svaki red završen znakom novog reda. Prazan izvoz je 200 sa telom od nula bajtova.
 
+U primeru je sat 495922 počeo u trenutku `ts` = 1785319200000, a runda je stigla 42 s kasnije.
+
 ```
-{"id":1,"ts":1796520000000,"type":"server_started","key":null,"epoch":1,"body":{},"outcome":null}
-{"id":2,"ts":1796520042113,"type":"run_accepted","key":"run:5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","epoch":1,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","playerId":"a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10","nick":"Kodee-4821","round":{"epoch":1,"hour":495922,"variant":0,"seed":1830492211,"simVersion":1,"packId":"kotlin","packHash":"3f9a1c2e","configHash":"b71d04aa","sig":"9c1f0a…"},"steps":4980,"inputs":[[0,1,512],[37,1,640]],"claim":{"height":842,"hash":"5d41402a"}},"outcome":{"status":200,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","status":"accepted","height":842,"verify":"replay","mismatch":false,"permitUsed":false,"epoch":1,"hour":495922,"onTable":false,"why":"needs_bank"}}}
+{"id":1,"ts":1785319200000,"type":"server_started","key":null,"epoch":1,"body":{"simVersion":1,"verifyMode":"replay"},"outcome":null}
+{"id":2,"ts":1785319201500,"type":"config_issued","key":null,"epoch":1,"body":{"configHash":"b71d04aa","config":{"difficulty":2,"reviveEnabled":true,"bankRequired":true,"bankSymbols":8,"sim":{"speedStart":180,"speedMax":520}}},"outcome":null}
+{"id":3,"ts":1785319201501,"type":"pack_seen","key":null,"epoch":1,"body":{"packId":"kotlin","packHash":"3f9a1c2e","shape":{"trapsPerPair":[1]}},"outcome":null}
+{"id":4,"ts":1785319242113,"type":"run_accepted","key":"run:5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","epoch":1,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","playerId":"a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10","nick":"Kodee-4821","round":{"epoch":1,"hour":495922,"variant":0,"seed":1830492211,"simVersion":1,"packId":"kotlin","packHash":"3f9a1c2e","configHash":"b71d04aa","sig":"9c1f0a…"},"steps":4980,"inputs":[[0,1,512],[37,1,640]],"claim":{"height":842,"hash":"5d41402a"}},"outcome":{"status":200,"body":{"runId":"5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f","status":"accepted","height":842,"verify":"replay","mismatch":false,"permitUsed":false,"epoch":1,"hour":495922,"onTable":false,"why":"needs_bank"}}}
 ```
 
-Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod i redosled.
+Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod, redosled, i podešavanja i oblik paketa sa kojima je odigrana.
 
 **`GET /healthz`** ne traži ključ:
 
@@ -665,3 +716,4 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | 1 | 2026-12-06 | Prvi nacrt |
 | 1, nacrt 2 | 2026-12-06 | Posle falsifier-a: sačuvan ishod se vraća pre provera po trenutnim pravilima · runda sa starom verzijom, od pre reseta ili zakasnela se potvrđuje · način provere se pamti uz rundu · 408 se ponavlja; računa se samo odgovor sa našim zaglavljem · jedan ključ po komandi na telefonu · 6000 poteza i 128 KB |
 | 1, nacrt 3 | 2026-12-06 | Posle prvog kruga pregleda: ključ radnje sadrži vrstu komande · promena nadimka ima `changeId`, a runde i položaji više ne menjaju nadimak · `restore`, `shapeOf`, `PackShape` i `View` u interfejsu simulacije · izvoz je NDJSON, sa primerom · pravila za tabelu sata, izjednačenje i rekord · tabela „šta server radi sa rundom"; `verify` ima i vrednost `none`; `why` ima `old_version` i `permit_invalid` · pristup se proverava pre sačuvanog ishoda · dozvola u stanju `ready` ne ističe · jedna runda donosi najviše jedan život · otvaranje oživljavanja nosi opis runde · sakrivanje po `playerId`; `GET /api/op/players` · poreklo svakog polja statistike · adresa u primerima nije goli domen; `Cache-Control: no-store` |
+| 1, nacrt 4 | 2026-12-06 | Posle drugog kruga pregleda: sadržaj događaja `config_issued`, `pack_seen` i `hour_final`, sa primerima u izvozu; vreme u primeru usklađeno sa satom · ocena runde je odvojena od mesta na tabeli · tabela je konačna 120 s posle kraja sata; dobitnik sata se bira samo među ponovljenim rundama i pamti se · `verify` uz `me` i u panelu; `hours` u stanju panela · vrsta poteza se tumači samo za rundu iste verzije · reset završava oživljavanja u stanjima `open` i `claimed` · identitet se pravi pod bravom · promene nadimka važe redom prijema |
