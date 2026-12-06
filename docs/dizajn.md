@@ -39,7 +39,7 @@ Brojevi u ovom tekstu su prepisani iz `tuning.json` da bi se čitalo lakše. Ako
 - Iz izabranog reda u `difficulty` ulaze brojevi pod svojim imenom: `swarmStartMs`, `threeGatesFromRow`.
 - Ne ulaze: `formatVersion`, `about`, `units`, `display` i `label`. `display` čita samo crtanje.
 - Vrednosti ostaju u jedinicama iz tabele iznad. `sim/` ih pretvara jednom, kad pravi rundu.
-- `node design/check-tuning.mjs --config 2` ispisuje gotovu mapu: 63 ključeva, nijedan dvaput. To je uzor za `configFor`.
+- `node design/check-tuning.mjs --config 2` ispisuje gotovu mapu: 63 ključa, nijedan dvaput. To je uzor za `configFor`.
 
 ### Upravljanje jednim palcem
 
