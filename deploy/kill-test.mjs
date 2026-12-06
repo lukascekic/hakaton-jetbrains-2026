@@ -6,13 +6,14 @@
 //
 // One clock, on this laptop: from the moment before the kill is sent until
 // the first HTTPS answer from a NEW process instance that returns the SAME
-// number. The ssh connection time is inside the measurement, so the real
-// recovery is faster than the number printed.
+// number. The kill travels over an ssh connection that is already open; that
+// trip is inside the measurement, so the real recovery is a little faster
+// than the number printed.
 //
 // The kill goes to the app process inside the container, not to PID 1 and not
 // through "docker kill": Docker treats that as a manual stop and would not
 // restart the container.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { loadLocalEnv, fail, sleep, tryGet, parseJson } from './lib.mjs';
 
 const LIMIT_MS = 5000;
@@ -29,6 +30,25 @@ const runsArg = process.argv.indexOf('--runs');
 const RUNS = runsArg > 0 ? Number(process.argv[runsArg + 1]) : 5;
 const base = process.env.HAKATON_BASE_URL || `https://${env.HAKATON_HOST}`;
 
+// One ssh connection for the whole test, opened before anything is measured.
+// A key passphrase is asked for once, here; neither typing it nor the ssh
+// handshake ends up inside the measured time.
+const SSH_OPTIONS = LOCAL_KILL ? [] : [
+  '-o', 'ControlMaster=auto',
+  '-o', `ControlPath=/tmp/hakaton-kill-${process.pid}.sock`,
+  '-o', 'ControlPersist=180',
+];
+
+function openSsh() {
+  if (LOCAL_KILL) return;
+  const probe = spawnSync('ssh', [...SSH_OPTIONS, env.HAKATON_SSH, 'docker inspect --format {{.State.Status}} hakaton-game'], {
+    stdio: ['inherit', 'pipe', 'inherit'],
+  });
+  const status = (probe.stdout || '').toString().trim();
+  if (probe.status !== 0 || status !== 'running') fail(`ssh to ${env.HAKATON_SSH} did not find a running hakaton-game container (got "${status}").`);
+  process.on('exit', () => spawnSync('ssh', [...SSH_OPTIONS, '-O', 'exit', env.HAKATON_SSH], { stdio: 'ignore' }));
+}
+
 async function readState() {
   const [health, number] = await Promise.all([tryGet(`${base}/health`), tryGet(`${base}/number`)]);
   if (health.status !== 200 || number.status !== 200) return null;
@@ -42,7 +62,7 @@ function sendKill() {
   return new Promise((resolve) => {
     const child = LOCAL_KILL
       ? spawn('sh', ['-c', LOCAL_KILL], { stdio: ['ignore', 'ignore', 'pipe'] })
-      : spawn('ssh', [env.HAKATON_SSH, `docker exec hakaton-game sh -c 'kill -9 $(pidof node)'`], {
+      : spawn('ssh', [...SSH_OPTIONS, env.HAKATON_SSH, `docker exec hakaton-game sh -c 'kill -9 $(pidof node)'`], {
         stdio: ['ignore', 'ignore', 'pipe'],
       });
     let stderr = '';
@@ -51,6 +71,7 @@ function sendKill() {
   });
 }
 
+openSsh();
 const before = await readState();
 if (!before) fail(`${base} does not answer on /health and /number.`);
 if (before.value === null) fail('no number is written yet. Write one from the phone first, then run this again.');
