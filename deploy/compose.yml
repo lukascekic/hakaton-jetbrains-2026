@@ -35,6 +35,48 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Copies the data every five minutes. No network at all; it shares only the
+  # data volume with the game. The script is deploy/backup/backup.js.
+  backup:
+    image: node:22.23.5-alpine
+    container_name: hakaton-backup
+    init: true
+    restart: unless-stopped
+    user: node
+    command: ["node", "/backup.js"]
+    environment:
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      INTERVAL_SEC: "300"
+      KEEP: "48"
+    volumes:
+      - hakaton-data:/data
+      - ./backups:/backups
+      - ./backup.js:/backup.js:ro
+    network_mode: none
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    # Unhealthy when the newest good copy is older than 15 minutes.
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit((Date.now()-require('fs').statSync('/backups/LAST_OK').mtimeMs)<900000?0:1)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+      retries: 1
+
 networks:
   edge:
     name: hakaton-edge

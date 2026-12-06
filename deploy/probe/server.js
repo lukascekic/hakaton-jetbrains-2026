@@ -8,6 +8,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+// Drill for checkpoint K2: an image built with DRILL_BROKEN exits on start,
+// to show that a broken version is taken back automatically.
+if (process.env.DRILL_BROKEN) {
+  console.error('drill: this build exits on start, on purpose');
+  process.exit(1);
+}
+
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const VERSION = process.env.APP_VERSION || 'dev';

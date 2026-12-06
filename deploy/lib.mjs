@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
 
 export const DEPLOY_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.dirname(DEPLOY_DIR);
@@ -55,4 +56,50 @@ export function parseJson(text) {
   } catch {
     return null;
   }
+}
+
+// ---- remote side ---------------------------------------------------------
+
+// Runs commands on the server through one ssh connection that is opened once
+// (a key passphrase is asked for once). With HAKATON_SSH=local the commands
+// run on this machine instead; that is for the dry run of the tools only.
+export function openRemote(env) {
+  const local = env.HAKATON_SSH === 'local';
+  const dir = env.HAKATON_DIR || '/srv/hakaton';
+  const options = ['-o', 'ControlMaster=auto', '-o', `ControlPath=/tmp/hakaton-ssh-${process.pid}.sock`, '-o', 'ControlPersist=300'];
+  if (!local) {
+    const first = spawnSync('ssh', [...options, env.HAKATON_SSH, 'true'], { stdio: 'inherit' });
+    if (first.status !== 0) fail(`cannot connect to ${env.HAKATON_SSH} over ssh.`);
+    process.on('exit', () => spawnSync('ssh', [...options, '-O', 'exit', env.HAKATON_SSH], { stdio: 'ignore' }));
+  }
+  const wrap = (command) => (local
+    ? ['sh', ['-c', `HAKATON_DIR='${dir}' ${command}`]]
+    : ['ssh', [...options, env.HAKATON_SSH, `HAKATON_DIR='${dir}' ${command}`]]);
+
+  // run(command, { input, from, rawTo }) -> { code, out }
+  //   input: a string or Buffer sent to stdin
+  //   from:  a child process whose stdout is piped to stdin
+  function run(command, { input, from, rawTo } = {}) {
+    return new Promise((resolve) => {
+      const [bin, args] = wrap(command);
+      const child = spawn(bin, args, { stdio: [input !== undefined || from ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+      let out = '';
+      // rawTo: a writable stream that receives stdout as bytes (a tar, for example).
+      if (rawTo) child.stdout.pipe(rawTo);
+      else child.stdout.on('data', (chunk) => { out += chunk; });
+      child.stderr.on('data', (chunk) => { out += chunk; });
+      if (from) from.stdout.pipe(child.stdin);
+      else if (input !== undefined) child.stdin.end(input);
+      child.on('close', (code) => resolve({ code, out: out.trim() }));
+    });
+  }
+  // Calls deploy/remote.sh on the server.
+  const tool = (args, extra) => run(`sh '${dir}/remote.sh' ${args}`, extra);
+  return { run, tool, dir, local };
+}
+
+export function git(args) {
+  const res = spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' });
+  if (res.status !== 0) fail(`git ${args.join(' ')} failed: ${res.stderr.trim()}`);
+  return res.stdout.trim();
 }
