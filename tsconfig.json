@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "noUncheckedIndexedAccess": false
+  },
+  "include": [
+    "contract/src", "contract/test",
+    "sim/src", "sim/test",
+    "server/src", "server/test",
+    "client/src", "client/test",
+    "tablet/src", "tablet/test",
+    "operator/src", "operator/test",
+    "vite.config.ts"
+  ]
+}

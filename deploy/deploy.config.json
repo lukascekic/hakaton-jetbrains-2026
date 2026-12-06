@@ -1,8 +1,8 @@
 {
   "image": "hakaton-game",
-  "dockerfile": "deploy/Dockerfile.probe",
-  "healthPath": "/health",
-  "versionField": "version",
+  "dockerfile": "deploy/Dockerfile",
+  "healthPath": "/healthz",
+  "versionField": "commit",
   "minFreeDiskGb": 5,
   "minAvailableMemoryMb": 1500
 }

@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "packId": "kotlin",
+  "title": "Kotlin",
+  "lang": "sr",
+  "pairs": [
+    {
+      "id": "null-safe-call",
+      "enemy": { "icon": "ghost", "label": "null" },
+      "right": { "chip": "?." },
+      "traps": [ { "chip": "!!", "why": "Baca NullPointerException kad je vrednost null." } ],
+      "fixed": "user?.name",
+      "ask": "Kada je !! ipak u redu?"
+    }
+  ]
+}
