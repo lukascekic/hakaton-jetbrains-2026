@@ -5,8 +5,10 @@ import { CONTRACT_VERSION, HEADER_CONTRACT_VERSION, HEADER_SIM_VERSION, SMALL_BO
 import { SIM_VERSION } from '@hakaton/sim';
 import type { Ctx } from './ctx';
 import type { Env } from './env';
+import { applyHallEvent, createHallState } from './hall/revive';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
 import { opStateRoutes } from './routes/opState';
+import { reviveRoutes } from './routes/revive';
 import { roundRoutes } from './routes/round';
 import { runRoutes } from './routes/run';
 import { tabletRoutes } from './routes/tablet';
@@ -31,16 +33,21 @@ export interface App {
 export function buildApp({ env, store, now }: AppDeps): App {
   const startedAt = now();
   const state = createState();
-  for (const e of store.readAll()) applyEvent(state, e);
+  const hall = createHallState();
+  for (const e of store.readAll()) {
+    applyEvent(state, e);
+    applyHallEvent(hall, e);
+  }
   const record = (e: NewEvent): StoredEvent => {
     const stored = store.append(e);
     applyEvent(state, stored);
+    applyHallEvent(hall, stored);
     return stored;
   };
 
   const pages = loadStatic(env.staticDir);
   const packs = loadPacks(env.contentDir);
-  const ctx: Ctx = { env, store, state, packs, now, record, runtime: { startedAt, rejected: 0 } };
+  const ctx: Ctx = { env, store, state, hall, packs, now, record, runtime: { startedAt, rejected: 0 } };
   // Hours whose boundary passed while the server was down get hour_final before the first request.
   closeHours(ctx);
 
@@ -87,6 +94,7 @@ export function buildApp({ env, store, now }: AppDeps): App {
   runRoutes(fastify, ctx);
   tabletRoutes(fastify, ctx);
   opStateRoutes(fastify, ctx);
+  reviveRoutes(fastify, ctx);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({
     ok: true,

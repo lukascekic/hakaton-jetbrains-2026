@@ -1,0 +1,200 @@
+// The four revive paths through app.fastify.inject (ugovor, section 6;
+// task 06, criterion 7). The rules themselves are tested in hall.revive.test.ts.
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RoundResponse } from '@hakaton/contract';
+import { shapeOf } from '@hakaton/sim';
+import { botRun } from '../../sim/test/bot';
+import { buildApp } from '../src/app';
+import { RECRUIT_STEPS, REVIVE_TTL_MS } from '../src/hall/revive';
+import { readEnv } from '../src/env';
+import { DEFAULT_SETTINGS } from '../src/state';
+import { EventStore } from '../src/store';
+
+const HOUR = 495922;
+const dirs: string[] = [];
+const stores: EventStore[] = [];
+afterEach(() => {
+  for (const s of stores.splice(0)) {
+    try { s.close(); } catch { /* already closed */ }
+  }
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+interface Clock { t: number }
+function makeApp(dir?: string, clock: Clock = { t: HOUR * 3_600_000 + 60_000 }) {
+  if (!dir) {
+    dir = mkdtempSync(join(tmpdir(), 'hakaton-revive-'));
+    dirs.push(dir);
+  }
+  const contentDir = fileURLToPath(new URL('../../content', import.meta.url));
+  const env = readEnv({ DATA_DIR: dir, STATIC_DIR: join(dir, 'none'), CONTENT_DIR: contentDir, PUBLIC_URL: 'https://game.example' });
+  const store = new EventStore(join(dir, 'events.sqlite'));
+  stores.push(store);
+  const app = buildApp({ env, store, now: () => clock.t });
+  return { app, store, env, clock, dir };
+}
+type Made = ReturnType<typeof makeApp>;
+
+/** The operator switches revives on. PUT /api/op/settings does not exist yet, so the event is written directly. */
+function enableRevives(m: Made): void {
+  m.app.record({
+    ts: m.clock.t, type: 'settings_changed', key: `op.settings:${randomUUID()}`, epoch: m.app.state.epoch,
+    body: { settings: { ...DEFAULT_SETTINGS, reviveEnabled: true } }, outcome: { status: 200, body: {} },
+  });
+}
+
+async function getRound(m: Made, playerId: string): Promise<RoundResponse> {
+  const res = await m.app.fastify.inject({ method: 'GET', url: `/api/round?player=${playerId}` });
+  expect(res.statusCode).toBe(200);
+  return res.json() as RoundResponse;
+}
+const post = (m: Made, url: string, body: unknown) => m.app.fastify.inject({
+  method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body),
+});
+const status = async (m: Made, reviveId: string) => (await m.app.fastify.inject({ method: 'GET', url: `/api/revive/${reviveId}` })).json();
+const eventsOf = (m: Made, type: string) => m.store.readAll().filter((e) => e.type === type);
+
+async function openBody(m: Made, playerId = randomUUID(), nick = 'Kodee-4821') {
+  const r = await getRound(m, playerId);
+  return { reviveId: randomUUID(), playerId, nick, runId: randomUUID(), round: r.round, atStep: 3120, height: 640 };
+}
+
+/** What a recruit sends after 900 steps: the bot's inputs on the round the server issued. */
+async function readyBody(m: Made, playerId: string) {
+  const r = await getRound(m, playerId);
+  const shape = shapeOf(m.app.packs.get('kotlin')!.json);
+  const { inputs, steps } = botRun({ seed: r.round.seed, simVersion: r.round.simVersion }, shape, r.config.sim, RECRUIT_STEPS);
+  expect(steps).toBe(RECRUIT_STEPS); // the bot is still alive after 900 steps
+  return { playerId, round: r.round, steps, inputs: inputs.map((x) => [x[0], x[1], x[2]]) };
+}
+
+describe('revive paths', () => {
+  it('refuses to open while revives are switched off', async () => {
+    const m = makeApp();
+    const res = await post(m, '/api/revive', await openBody(m));
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toBe('revive_disabled');
+    expect(res.headers['x-contract-version']).toBeDefined();
+    expect(eventsOf(m, 'revive_opened')).toHaveLength(0);
+  });
+
+  it('goes open, claimed, ready, and the fallen player reads each state', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    const opened = await post(m, '/api/revive', open);
+    expect(opened.statusCode).toBe(200);
+    expect(opened.json()).toEqual({ reviveId: open.reviveId, state: 'open', joinUrl: `https://game.example/?r=${open.reviveId}`, expiresInSec: 600 });
+    expect(await status(m, open.reviveId)).toEqual({ reviveId: open.reviveId, state: 'open', byNick: null, expiresInSec: 600 });
+
+    const recruit = randomUUID();
+    m.clock.t += 30_000;
+    const claimed = await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: recruit, nick: 'Kodee-9077' });
+    expect(claimed.statusCode).toBe(200);
+    expect(claimed.json()).toEqual({ reviveId: open.reviveId, state: 'claimed', forNick: 'Kodee-4821' });
+    expect(await status(m, open.reviveId)).toEqual({ reviveId: open.reviveId, state: 'claimed', byNick: 'Kodee-9077', expiresInSec: 570 });
+
+    m.clock.t += 20_000;
+    const ready = await post(m, `/api/revive/${open.reviveId}/ready`, await readyBody(m, recruit));
+    expect(ready.statusCode).toBe(200);
+    expect(ready.json()).toEqual({ reviveId: open.reviveId, state: 'ready' });
+    expect(await status(m, open.reviveId)).toEqual({ reviveId: open.reviveId, state: 'ready', byNick: 'Kodee-9077', expiresInSec: null });
+  });
+
+  it('answers a repeated request with the first outcome and one event, and another body with 409', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    const first = await post(m, '/api/revive', open);
+    m.clock.t += 45_000;
+    const again = await post(m, '/api/revive', { ...open });
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual(first.json()); // values from the moment it was accepted
+    expect(eventsOf(m, 'revive_opened')).toHaveLength(1);
+    const other = await post(m, '/api/revive', { ...open, height: 641 });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error).toBe('id_conflict');
+  });
+
+  it('takes one of two recruits who answer at the same moment', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    await post(m, '/api/revive', open);
+    const [a, b] = await Promise.all([
+      post(m, `/api/revive/${open.reviveId}/claim`, { playerId: randomUUID(), nick: 'Prvi' }),
+      post(m, `/api/revive/${open.reviveId}/claim`, { playerId: randomUUID(), nick: 'Drugi' }),
+    ]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 422]);
+    expect([a, b].find((r) => r.statusCode === 422)!.json().error).toBe('revive_taken');
+    expect(eventsOf(m, 'revive_claimed')).toHaveLength(1);
+  });
+
+  it('keeps a frozen run across a server restart', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    await post(m, '/api/revive', open);
+    const recruit = randomUUID();
+    await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: recruit, nick: 'Kodee-9077' });
+    const before = await status(m, open.reviveId);
+    m.store.close();
+
+    const m2 = makeApp(m.dir, m.clock);
+    expect(await status(m2, open.reviveId)).toEqual(before);
+    const ready = await post(m2, `/api/revive/${open.reviveId}/ready`, await readyBody(m2, recruit));
+    expect(ready.statusCode).toBe(200);
+    expect((await status(m2, open.reviveId)).state).toBe('ready');
+  });
+
+  it('lets a call run out after 600 s', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    await post(m, '/api/revive', open);
+    m.clock.t += REVIVE_TTL_MS;
+    expect(await status(m, open.reviveId)).toEqual({ reviveId: open.reviveId, state: 'expired', byNick: null, expiresInSec: 0 });
+    const late = await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: randomUUID(), nick: 'Kasni' });
+    expect(late.statusCode).toBe(422);
+    expect(late.json().error).toBe('revive_expired');
+  });
+
+  it('refuses a changed round, a wrong number of steps and an unknown revive', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await openBody(m);
+    const forged = await post(m, '/api/revive', { ...open, round: { ...open.round, seed: open.round.seed + 1 } });
+    expect(forged.statusCode).toBe(422);
+    expect(forged.json().error).toBe('bad_signature');
+
+    await post(m, '/api/revive', open);
+    const recruit = randomUUID();
+    await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: recruit, nick: 'Kodee-9077' });
+    const body = await readyBody(m, recruit);
+    const short = await post(m, `/api/revive/${open.reviveId}/ready`, { ...body, steps: 899 });
+    expect(short.statusCode).toBe(400);
+    expect((await status(m, open.reviveId)).state).toBe('claimed');
+
+    const unknown = await m.app.fastify.inject({ method: 'GET', url: `/api/revive/${randomUUID()}` });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().error).toBe('not_found');
+  });
+
+  it('lets a player open one revive every 10 s', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const playerId = randomUUID();
+    expect((await post(m, '/api/revive', await openBody(m, playerId))).statusCode).toBe(200);
+    m.clock.t += 4000;
+    const soon = await post(m, '/api/revive', await openBody(m, playerId));
+    expect(soon.statusCode).toBe(429);
+    expect(soon.json()).toMatchObject({ error: 'rate_limited', retryAfterSec: 6 });
+    m.clock.t += 6000;
+    expect((await post(m, '/api/revive', await openBody(m, playerId))).statusCode).toBe(200);
+  });
+});
