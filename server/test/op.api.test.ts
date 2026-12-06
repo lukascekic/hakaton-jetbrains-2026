@@ -281,3 +281,17 @@ describe('hour boundary', () => {
     expect(final).toBeLessThan(late);
   });
 });
+
+describe('settings in the event table', () => {
+  it('keep the accepted values in the body too, so an older version reads the same after a rollback', async () => {
+    const m = makeApp();
+    const change = settings({ reviveEnabled: true, bankRequired: true, difficulty: 3 });
+    expect((await op(m, 'PUT', '/api/op/settings', change)).statusCode).toBe(200);
+    const e = m.store.readAll().find((x) => x.type === 'settings_changed')!;
+    expect((e.body as { settings: { reviveEnabled: boolean; bankRequired: boolean } }).settings).toMatchObject({ reviveEnabled: false, bankRequired: false });
+    // The same request again still gets the stored outcome.
+    const again = await op(m, 'PUT', '/api/op/settings', change);
+    expect(again.statusCode).toBe(200);
+    expect(m.store.readAll().filter((x) => x.type === 'settings_changed')).toHaveLength(1);
+  });
+});

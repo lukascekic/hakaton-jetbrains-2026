@@ -57,20 +57,22 @@ export function opRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     if (no) return no;
     const ts = ctx.now();
     closeHours(ctx, ts);
-    const body = req.body;
+    // Plan decision 12: a feature this version cannot finish stays off. The event keeps the settings as
+    // accepted, also in its body, so an older version reading the same table after a rollback gets the
+    // same values (rollback probe, 06:07: task 04 reads the body and would have turned the feature on).
+    // A retry is compared after the same step, so the same request still gets the stored outcome.
+    const settings: Settings = {
+      ...req.body.settings,
+      reviveEnabled: req.body.settings.reviveEnabled && REVIVE_READY,
+      bankRequired: req.body.settings.bankRequired && BANK_READY,
+    };
+    const body = { changeId: req.body.changeId, settings };
     const key = `op.settings:${body.changeId}`;
     const again = stored(reply, key, body);
     if (again) return again;
 
-    if (!ctx.packs.has(body.settings.packId)) return fail(reply, 422, 'unknown_pack', `No pack ${body.settings.packId} on this server.`);
-    // Plan decision 12: a feature this version cannot finish stays off.
-    const settings: Settings = {
-      ...body.settings,
-      reviveEnabled: body.settings.reviveEnabled && REVIVE_READY,
-      bankRequired: body.settings.bankRequired && BANK_READY,
-    };
+    if (!ctx.packs.has(settings.packId)) return fail(reply, 422, 'unknown_pack', `No pack ${settings.packId} on this server.`);
     const out = { changeId: body.changeId, settings, configHash: shortHash(canonicalJson(configOf(settings))) };
-    // The request body is kept as sent, so a retry matches; the state takes the settings from the outcome.
     ctx.record({ ts, type: 'settings_changed', key, epoch: state.epoch, body, outcome: { status: 200, body: out } });
     return out;
   });
