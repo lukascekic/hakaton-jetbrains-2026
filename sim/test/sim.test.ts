@@ -1,5 +1,5 @@
-// Skeleton tests (task 04, phase 0). Order 04-1 adds the golden recorded run,
-// the boundary runs and the lint check.
+// Skeleton tests (task 04, phase 0). The golden recorded run is in
+// golden.test.ts, the runs at the contract limits in bounds.test.ts.
 import { describe, expect, it } from 'vitest';
 import { configFor, createRun, replay, restore, result, shapeOf, step, view, type Input } from '../src/index';
 import { botRun } from './bot';

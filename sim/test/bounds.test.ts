@@ -1,0 +1,64 @@
+// Runs at the contract limits (ugovor, section 1): 36000 steps alive, 6000
+// inputs, inputs on the first and the last step, restore in the middle.
+import { MAX_INPUTS, MAX_STEPS, MOVE_EVERY_STEPS } from '@hakaton/contract';
+import { describe, expect, it } from 'vitest';
+import { configFor, createRun, maxHeight, replay, restore, result, shapeOf, step, type Input, type Run } from '../src/index';
+import { botRun } from './bot';
+
+const round = { seed: 1830492211, simVersion: 1 };
+const shape = shapeOf({ pairs: [{ traps: [{}] }] });
+const config = configFor(2);
+const full = botRun(round, shape, config, MAX_STEPS);
+
+function stepFrom(run: Run, inputs: readonly Input[], from: number, to: number): void {
+  let i = inputs.findIndex((x) => x[0] >= from);
+  if (i < 0) i = inputs.length;
+  for (let k = from; k < to; k += 1) {
+    const now: Input[] = [];
+    while (i < inputs.length && inputs[i]![0] === k) now.push(inputs[i++]!);
+    step(run, now);
+  }
+}
+
+describe('runs at the limits', () => {
+  it('a run of 36000 steps ends alive', () => {
+    expect(full.steps).toBe(MAX_STEPS);
+    const r = replay(round, shape, config, full.inputs, full.steps, false);
+    expect(r).toMatchObject({ steps: MAX_STEPS, alive: true, fellAtStep: null });
+    expect(r.height).toBeGreaterThan(0);
+    expect(r.height).toBeLessThanOrEqual(maxHeight(MAX_STEPS, config));
+  });
+
+  it('a run of 6000 inputs, one every 6 steps, replays every one of them', () => {
+    expect(full.inputs.length).toBe(MAX_INPUTS);
+    expect(full.inputs.every((x, i) => i === 0 || x[0] - full.inputs[i - 1]![0] >= MOVE_EVERY_STEPS)).toBe(true);
+    const played = replay(round, shape, config, full.inputs, full.steps, false);
+    const last = full.inputs.length - 1;
+    const changed = full.inputs.map((x, i) => (i === last ? [x[0], x[1], (x[2] + 512) % 1024] as const : x));
+    expect(replay(round, shape, config, changed, full.steps, false).hash).not.toBe(played.hash);
+  });
+
+  it('an input on step 0 and on step steps - 1 both count', () => {
+    const steps = 600;
+    const none = replay(round, shape, config, [], steps, false);
+    const first = replay(round, shape, config, [[0, 1, 0]], steps, false);
+    const lastOnly = replay(round, shape, config, [[steps - 1, 1, 1023]], steps, false);
+    const both = replay(round, shape, config, [[0, 1, 0], [steps - 1, 1, 1023]], steps, false);
+    expect(first.hash).not.toBe(none.hash);
+    expect(lastOnly.hash).not.toBe(none.hash);
+    expect(both.hash).not.toBe(first.hash);
+    expect(both.steps).toBe(steps);
+
+    const run = createRun(round, shape, config);
+    stepFrom(run, [[0, 1, 0], [steps - 1, 1, 1023]], 0, steps);
+    expect(result(run)).toEqual(both);
+  });
+
+  it('restore in the middle of a full run gives the same end', () => {
+    const mid = MAX_STEPS >> 1;
+    const run = restore(round, shape, config, full.inputs, mid);
+    expect(result(run).steps).toBe(mid);
+    stepFrom(run, full.inputs, mid, full.steps);
+    expect(result(run)).toEqual(replay(round, shape, config, full.inputs, full.steps, false));
+  });
+});
