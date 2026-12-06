@@ -123,3 +123,26 @@ describe('P2 fault switch: FAULT_DROP_AFTER_COMMIT', () => {
     })).toThrow(/FAULT_/);
   });
 });
+
+describe('service worker', () => {
+  it('is served with no-cache, keeps the game page and the built assets, and is named by the version', async () => {
+    const { serviceWorkerSource } = await import('../src/routes/sw');
+    const pages = new Map([
+      ['/', { body: Buffer.from(''), type: 'text/html', cache: 'no-cache' }],
+      ['/tablet/', { body: Buffer.from(''), type: 'text/html', cache: 'no-cache' }],
+      ['/assets/game-abc.js', { body: Buffer.from(''), type: 'text/javascript', cache: 'immutable' }],
+    ]);
+    const src = serviceWorkerSource('93daa82', pages);
+    expect(src).toContain('const CACHE = "game-93daa82";');
+    expect(src).toContain('const KEEP = ["/","/assets/game-abc.js"];');
+    expect(src).not.toContain('/tablet/"');
+    expect(src).not.toMatch(/\/api/);
+
+    const m = makeApp({ APP_VERSION: 'v-test' });
+    const res = await m.app.fastify.inject({ method: 'GET', url: '/sw.js' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/javascript');
+    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.body).toContain('game-v-test');
+  });
+});

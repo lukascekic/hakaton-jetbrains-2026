@@ -318,7 +318,20 @@ export async function initNet(): Promise<Identity> {
     if (!me) me = makeIdentity(playerId);
   }
   startSending();
+  registerServiceWorker();
   return me;
+}
+
+/**
+ * Task 06: the service worker keeps the game for a phone without a network
+ * (docs/arhitektura.md, section 4). An add-on (I7): registered only where it
+ * exists, and nothing waits for it.
+ */
+let swAsked = false;
+function registerServiceWorker(): void {
+  if (swAsked || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  swAsked = true;
+  void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
 }
 
 /** The round to play next. Throws only when there is neither a server nor a saved round. */
