@@ -18,11 +18,12 @@ export function loadLocalEnv(required = []) {
       if (match && !line.trim().startsWith('#')) values[match[1]] = match[2];
     }
   }
-  for (const key of Object.keys(values)) {
-    if (process.env[key]) values[key] = process.env[key];
+  // Every HAKATON_* variable of the environment wins over the file, whether
+  // or not the file names it.
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith('HAKATON_') && value) values[key] = value;
   }
   for (const key of required) {
-    if (process.env[key]) values[key] = process.env[key];
     if (!values[key]) fail(`${key} is not set. Copy deploy/local.env.example to deploy/local.env and fill it in.`);
   }
   return values;
@@ -69,7 +70,8 @@ export function openRemote(env) {
   const options = ['-o', 'ControlMaster=auto', '-o', `ControlPath=/tmp/hakaton-ssh-${process.pid}.sock`, '-o', 'ControlPersist=300'];
   if (!local) {
     const first = spawnSync('ssh', [...options, env.HAKATON_SSH, 'true'], { stdio: 'inherit' });
-    if (first.status !== 0) fail(`cannot connect to ${env.HAKATON_SSH} over ssh.`);
+    // The address of the server is not repeated in messages: they end up in chats.
+    if (first.status !== 0) fail('cannot connect to the server over ssh (HAKATON_SSH in deploy/local.env).');
     process.on('exit', () => spawnSync('ssh', [...options, '-O', 'exit', env.HAKATON_SSH], { stdio: 'ignore' }));
   }
   const wrap = (command) => (local

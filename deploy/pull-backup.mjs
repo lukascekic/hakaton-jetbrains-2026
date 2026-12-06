@@ -50,7 +50,9 @@ async function checkCopy(dir) {
 export async function pullBackup(remote) {
   const latest = (await remote.tool('latest-backup')).out;
   if (!latest) return null;
-  fs.mkdirSync(TARGET, { recursive: true });
+  // The copies are the players' data: readable by this user only.
+  fs.mkdirSync(TARGET, { recursive: true, mode: 0o700 });
+  fs.chmodSync(TARGET, 0o700);
   const destination = path.join(TARGET, latest);
   if (!fs.existsSync(destination)) {
     const tmp = `${destination}.part`;
@@ -72,8 +74,9 @@ export async function pullBackup(remote) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { connect } = await import('./release.mjs');
+  const { connect, requireTools } = await import('./release.mjs');
   const remote = await connect();
+  await requireTools(remote);
   const result = await pullBackup(remote).catch((err) => fail(err.message));
   if (!result) fail('the server has no backup yet. Is the hakaton-backup container running? See node deploy/status.mjs.');
   console.log(`pulled and readable: ${result}`);

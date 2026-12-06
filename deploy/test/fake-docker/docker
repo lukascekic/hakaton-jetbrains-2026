@@ -40,5 +40,12 @@ case "$1 ${2:-}" in
   "image ls") awk '{a[NR]=$0} END{for(i=NR;i>0;i--)print a[i]}' "$S/images" 2>/dev/null | sed 's/.*://' ;;
   "image rm") grep -vx "$3" "$S/images" > "$S/images.tmp"; mv "$S/images.tmp" "$S/images" ;;
   "network inspect") echo "hakaton-game autoservisx-prod-caddy-1" ;;
+  "run "*)
+    # Only the restore test is emulated: read the mounted data copy with inspect.js.
+    src=""
+    for a in "$@"; do case "$a" in *:/data:ro) src="${a%:/data:ro}" ;; esac; done
+    [ -n "$src" ] || { echo "fake docker: unhandled run: $*" >&2; exit 1; }
+    DATA_DIR="$src" node "$FAKE_INSPECT"
+    ;;
   *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
 esac

@@ -5,43 +5,49 @@
 //
 // Nothing is built: the previous image is still on the server. The data is
 // not touched; a rollback changes the code that runs, never what is stored.
-//
-//   --take-lock   use after a run that died and left the lock behind
+// The previous version is checked the way it was checked when it was accepted.
 import { fail } from './lib.mjs';
-import { config, connect, lock, unlock, getState, verify, describe, restore, say } from './release.mjs';
+import {
+  IMAGE, connect, requireTools, lock, unlock, versions, recordedSpec, accept, verify, describe, restore, specOf, localConfig, say,
+} from './release.mjs';
 
 const remote = await connect();
-if (process.argv.includes('--take-lock')) {
-  say(`taking over the lock: ${(await remote.tool('get lock/owner')).out || 'it was free'}`);
-  await unlock(remote);
-}
+await requireTools(remote);
 await lock(remote, 'rollback');
 
 let keepLock = false;
 let exitCode = 0;
 try {
-  const current = await getState(remote, 'current');
-  const previous = await getState(remote, 'previous');
+  const { current, previous } = await versions(remote);
   if (!previous) throw new Error('no previous version is recorded. Nothing was changed.');
   if ((await remote.tool(`has-image ${previous}`)).out !== 'yes') {
-    throw new Error(`the image ${config.image}:${previous} is no longer on the server. Nothing was changed.`);
+    throw new Error(`the image ${IMAGE}:${previous} is no longer on the server. Nothing was changed.`);
+  }
+  let spec = await recordedSpec(remote, previous);
+  if (!spec) {
+    spec = specOf(localConfig());
+    say(`note: no record of how ${previous} was checked; using ${spec.healthPath}`);
   }
 
   say(`going back from ${current || 'unknown'} to ${previous}…`);
   await remote.tool(`log rollback to ${previous} from ${current || 'unknown'}`);
   const up = await remote.tool(`up ${previous}`);
   say(up.out);
-  const result = up.code === 0 ? await verify(remote, previous) : { ok: false, failed: ['compose up'], seen: {} };
+  const result = up.code === 0 ? await verify(remote, previous, spec) : { ok: false, failed: ['compose up'], seen: {} };
+  let problem = result.ok ? '' : `rollback to ${previous} failed ${result.failed.join(', ')}`;
+  if (!result.ok) say(`\nNOT ACCEPTED: ${previous} failed ${result.failed.join(', ')}.\n${describe(result, previous)}`);
 
-  if (result.ok) {
-    await remote.tool(`set current ${previous}`);
-    if (current) await remote.tool(`set previous ${current}`);
+  if (result.ok && !(await accept(remote, previous, current, spec))) {
+    problem = `${previous} passed its checks but the server could not record it`;
+    say(`\nNOT ACCEPTED: ${problem}.`);
+  }
+
+  if (!problem) {
     await remote.tool(`log current ${previous}`);
     say(`\nROLLED BACK to ${previous}. The version before it (${current || 'none'}) is now "previous".`);
   } else {
     exitCode = 1;
-    say(`\nNOT ACCEPTED: ${previous} failed ${result.failed.join(', ')}.\n${describe(result, previous)}`);
-    if (!current || !(await restore(remote, current, `rollback to ${previous} failed`))) {
+    if (!current || !(await restore(remote, current, problem, specOf(localConfig())))) {
       keepLock = true;
       exitCode = 2;
     }

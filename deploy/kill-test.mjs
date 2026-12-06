@@ -45,7 +45,7 @@ function openSsh() {
     stdio: ['inherit', 'pipe', 'inherit'],
   });
   const status = (probe.stdout || '').toString().trim();
-  if (probe.status !== 0 || status !== 'running') fail(`ssh to ${env.HAKATON_SSH} did not find a running hakaton-game container (got "${status}").`);
+  if (probe.status !== 0 || status !== 'running') fail(`ssh to the server did not find a running hakaton-game container (got "${status}").`);
   process.on('exit', () => spawnSync('ssh', [...SSH_OPTIONS, '-O', 'exit', env.HAKATON_SSH], { stdio: 'ignore' }));
 }
 
