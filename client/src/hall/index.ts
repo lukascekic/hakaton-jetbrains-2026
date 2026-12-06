@@ -5,7 +5,7 @@
 //
 // Design: docs/dizajn.md, section 4 (tel-pad, tel-ozivljavanje). The look is
 // deliberately plain here; task 05 owns the styling of the game screens.
-import { HEADER_CONTRACT_VERSION, REQUEST_TIMEOUT_MS, type RoundConfig, type RoundDescriptor } from '@hakaton/contract';
+import { HEADER_CONTRACT_VERSION, REQUEST_TIMEOUT_MS, type Pack, type RoundConfig, type RoundDescriptor } from '@hakaton/contract';
 import type { Input } from '@hakaton/sim';
 import qrcode from 'qrcode-generator';
 import { initNet, onRunState } from '../net';
@@ -191,10 +191,24 @@ export async function onFall(fall: Fall, host: HTMLElement): Promise<FallResult>
   }
 }
 
-/** On page load: the newest run still waiting for its revive, with everything sim.restore needs. */
-export function frozenRun(): (Fall & { reviveId: string }) | null {
+/**
+ * On page load: the newest run still waiting for its revive, with everything
+ * sim.restore needs, its pack included (task 05, note of 06:42). The pack is
+ * the one kept under game.pack.{packHash} (ugovor, section 11); content at a
+ * hash never changes. `pack` is null only if the phone lost it; then the run
+ * cannot be restored and the game drops it with dropFrozen.
+ */
+export function frozenRun(): (Fall & { reviveId: string; pack: Pack | null }) | null {
   const f = newestFrozen(store, Date.now());
-  return f ? { runId: f.runId, round: f.round, config: f.config, inputs: f.inputs, fellAtStep: f.fellAtStep, height: f.height, reviveId: f.reviveId } : null;
+  if (!f) return null;
+  let pack: Pack | null = null;
+  try {
+    const raw = store.getItem(`game.pack.${f.round.packHash}`);
+    pack = raw ? (JSON.parse(raw) as Pack) : null;
+  } catch {
+    pack = null;
+  }
+  return { runId: f.runId, round: f.round, config: f.config, inputs: f.inputs, fellAtStep: f.fellAtStep, height: f.height, reviveId: f.reviveId, pack };
 }
 
 /** Gives up on a frozen run, for example when the player starts a new round instead. */

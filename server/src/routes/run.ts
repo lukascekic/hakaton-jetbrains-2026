@@ -4,12 +4,13 @@
 // node:sqlite is synchronous: two equal requests at the same moment are
 // handled one after the other, like two requests one after the other.
 import type { FastifyInstance } from 'fastify';
-import { canonicalJson, INPUT_CONTINUE, INPUT_MOVE, inputsInOrder, MOVE_MAX, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
+import { canonicalJson, INPUT_CONTINUE, inputsInOrder, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
 import { replay, SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import { revivePermitValid } from '../hall/revive';
 import { roundSigOk } from '../sign';
 import { hourBoundary } from '../state';
+import { inputsKnown } from '../inputs';
 import { closeHours } from '../table';
 
 /** One run per player every 5 s (ugovor, section 1). */
@@ -65,10 +66,8 @@ export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
     let verify: RunResponse['verify'];
     let mismatch = false;
     if (sameVersion) {
-      // MOVE carries 0 .. 1023; CONTINUE carries 0 (ugovor, section 4).
-      if (body.inputs.some((input) => (input[1] === INPUT_MOVE ? input[2] < 0 || input[2] > MOVE_MAX
-        : input[1] === INPUT_CONTINUE ? input[2] !== 0 : true))) {
-        return fail(reply, 400, 'invalid', 'This sim version knows only MOVE (0 .. 1023) and CONTINUE (0) inputs.');
+      if (!inputsKnown(body.inputs, true)) {
+        return fail(reply, 400, 'invalid', 'This sim version knows MOVE (0 .. 1023), POWER (>= 0) and CONTINUE (0) inputs.');
       }
       const pack = state.packShapes.get(r.packHash);
       if (!config || !pack) {

@@ -167,13 +167,18 @@ describe('POST /api/run', () => {
     expect(res.json()).toMatchObject({ error: 'rate_limited', retryAfterSec: 3 });
   });
 
-  it('POWER in a run of this sim version is 400; in a run of another version it is kept as received', async () => {
+  it('POWER in a run of this sim version is accepted (task 05, sim version 2); a negative one is 400; another version keeps it as received', async () => {
     const m = makeApp();
     const same = await botBody(m, randomUUID());
     same.inputs.push([same.steps - 1, INPUT_POWER, 1]);
     const r1 = await postRun(m, same);
-    expect(r1.statusCode).toBe(400);
-    expect(r1.json().error).toBe('invalid');
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json()).toMatchObject({ verify: 'replay' });
+    const negative = await botBody(m, randomUUID());
+    negative.inputs.push([negative.steps - 1, INPUT_POWER, -1]);
+    const r0 = await postRun(m, negative);
+    expect(r0.statusCode).toBe(400);
+    expect(r0.json().error).toBe('invalid');
 
     const other = await botBody(m, randomUUID());
     other.inputs.push([other.steps - 1, INPUT_POWER, 1]);

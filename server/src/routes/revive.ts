@@ -5,12 +5,13 @@
 // The request shapes live here until they move to contract/, which task 04 owns.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
-import { canonicalJson, INPUT_MOVE, InputTuple, inputsInOrder, MAX_STEPS, NICK_PATTERN, RoundDescriptor } from '@hakaton/contract';
+import { canonicalJson, InputTuple, inputsInOrder, MAX_STEPS, NICK_PATTERN, RoundDescriptor } from '@hakaton/contract';
 import { replay, SIM_VERSION } from '@hakaton/sim';
 import { fail, type Ctx } from '../ctx';
 import {
   decideClaim, decideOpen, decideReady, RECRUIT_STEPS, refuseReady, reviveStatus, type Refusal,
 } from '../hall/revive';
+import { inputsKnown } from '../inputs';
 import { roundSigOk } from '../sign';
 import { closeHours } from '../table';
 
@@ -133,7 +134,7 @@ export function reviveRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       if (early) return refused(reply, early);
 
       // Same sim version from here on, so input kinds can be read.
-      if (body.inputs.some((input) => input[1] !== INPUT_MOVE)) return fail(reply, 400, 'invalid', 'A recruit round has only MOVE inputs.');
+      if (!inputsKnown(body.inputs, false)) return fail(reply, 400, 'invalid', 'A recruit round has MOVE and POWER inputs only.');
       const config = state.configs.get(r.configHash);
       const pack = state.packShapes.get(r.packHash);
       if (!config || !pack) return fail(reply, 422, 'bad_signature', 'The round names a config or pack this server never issued.');
