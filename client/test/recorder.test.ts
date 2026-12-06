@@ -126,17 +126,19 @@ describe('recorder', () => {
     expect(r).toEqual(replay(round, shape, shallow, rec.inputs, rec.steps, false));
   });
 
-  it('the run stops at 6000 inputs, before 36000 steps', () => {
+  it('a drag on every step writes a MOVE on every step, and the run ends at the limit, still sendable', () => {
+    // Contract v4: MOVE_EVERY_STEPS is 1 and MAX_INPUTS equals MAX_STEPS, so steering has no lag.
     const sim = fakeSim();
     const rec = new Recorder(sim.createRun(round, shape, config), { sim });
     for (let k = 0; rec.end === null; k += 1) {
       rec.drag(Math.floor(k / MOVE_EVERY_STEPS) % 2 === 0 ? 3 : -3);
       rec.tick();
     }
-    expect(rec.end).toBe('inputs');
-    expect(rec.inputs.length).toBe(MAX_INPUTS);
-    expect(rec.steps).toBeLessThan(MAX_STEPS);
-    expect(rec.inputs.at(-1)![0]).toBe(rec.steps - 1);
+    expect(['inputs', 'steps']).toContain(rec.end);
+    expect(rec.inputs.length).toBeLessThanOrEqual(MAX_INPUTS);
+    expect(rec.steps).toBeLessThanOrEqual(MAX_STEPS);
+    expect(rec.inputs.length).toBeGreaterThan(MAX_INPUTS - 10);
+    expect(rec.inputs.every((x, i) => i === 0 || x[0] - rec.inputs[i - 1]![0] >= MOVE_EVERY_STEPS)).toBe(true);
     expect(rec.tick()).toBe(false);
     expect(sim.seen).toEqual(rec.inputs);
   });

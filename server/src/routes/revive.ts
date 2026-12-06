@@ -17,8 +17,8 @@ import { closeHours } from '../table';
 
 /** A player may open one revive every 10 s (ugovor, section 1). */
 export const OPEN_EVERY_MS = 10_000;
-/** 900 steps with at most one MOVE every six steps is about 150 inputs. */
-const READY_BODY_LIMIT = 16 * 1024;
+/** 900 steps with at most one MOVE and one POWER per step (contract v4), 16 bytes each, plus the round: under 32 KB. */
+const READY_BODY_LIMIT = 32 * 1024;
 
 const strict = { additionalProperties: false } as const;
 const Uuid = Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' });

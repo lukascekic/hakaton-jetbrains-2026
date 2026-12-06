@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INPUT_POWER, type RoundResponse, type RunRequest } from '@hakaton/contract';
+import { INPUT_POWER, RUN_BODY_LIMIT, type RoundResponse, type RunRequest } from '@hakaton/contract';
 import { replay, shapeOf, SIM_VERSION } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
@@ -145,14 +145,14 @@ describe('POST /api/run', () => {
     expect(res.json().error).toBe('id_conflict');
   });
 
-  it('a bad signature is 422, a 200 KB body is 413', async () => {
+  it('a bad signature is 422, a body over RUN_BODY_LIMIT is 413', async () => {
     const m = makeApp();
     const body = await botBody(m, randomUUID());
     const sig = (body.round.sig[0] === 'a' ? 'b' : 'a') + body.round.sig.slice(1);
     const bad = await postRun(m, { ...body, round: { ...body.round, sig } });
     expect(bad.statusCode).toBe(422);
     expect(bad.json().error).toBe('bad_signature');
-    const big = await postRun(m, JSON.stringify({ ...body, pad: 'x'.repeat(200 * 1024) }));
+    const big = await postRun(m, JSON.stringify({ ...body, pad: 'x'.repeat(RUN_BODY_LIMIT + 1024) }));
     expect(big.statusCode).toBe(413);
     expect(big.json().error).toBe('too_large');
   });
