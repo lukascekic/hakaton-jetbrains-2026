@@ -218,3 +218,36 @@ describe('recorder', () => {
     expect(rec2.inputs).toEqual([]);
   });
 });
+
+describe('recorder after the first-15-s protection puts Kodee back', () => {
+  it("takes Kodee's new place as the target, so the next drag goes on from there", () => {
+    // A sim that, on step 10, returns Kodee to x = 300 px with a 'return' event.
+    const base = view(createRun(round, shape, config));
+    const s = { step: 0 };
+    const seen: Input[] = [];
+    const run = { __run: true } as Run;
+    const port: SimPort = {
+      createRun: () => run,
+      restore: () => run,
+      step: (_r, inputs) => { seen.push(...inputs); s.step += 1; },
+      view: (): View => ({
+        ...base,
+        step: s.step,
+        x: s.step >= 10 ? 300 * base.unit : base.x,
+        events: s.step === 10 ? [{ kind: 'land' }, { kind: 'return' }] : [],
+      }),
+      result: () => ({ height: 0, hash: '00000000', steps: s.step, alive: true, fellAtStep: null }),
+    };
+    const rec = new Recorder(port.createRun(round, shape, config), { sim: port });
+    rec.drag(-100); // the thumb aimed left, at 80 px
+    for (let k = 0; k < 10; k += 1) rec.tick();
+    expect(rec.targetPx).toBeCloseTo(300);
+    const before = seen.length;
+    rec.tick(); // no thumb movement: nothing to send, the sim already aims at 300 px
+    expect(seen.length).toBe(before);
+    rec.drag(10);
+    rec.tick();
+    expect(seen.at(-1)![1]).toBe(INPUT_MOVE);
+    expect(seen.at(-1)![2]).toBe(Math.round((310 * 1024) / 360));
+  });
+});

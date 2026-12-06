@@ -63,7 +63,7 @@ export interface ViewSwarm {
   /** Steps until the next speed step, for the edge pulse before it. */
   readonly nextStepIn: number;
 }
-export type SimEventKind = 'hit' | 'miss' | 'land' | 'launch' | 'airStart' | 'airEnd' | 'fakeBreak' | 'continue' | 'swarmUp' | 'fell';
+export type SimEventKind = 'hit' | 'miss' | 'land' | 'launch' | 'airStart' | 'airEnd' | 'fakeBreak' | 'continue' | 'swarmUp' | 'fell' | 'return';
 export interface SimEvent { readonly kind: SimEventKind; readonly rowId?: number }
 export interface GateLogEntry {
   readonly rowId: number;
@@ -788,6 +788,8 @@ function graceReturn(s: RunState): void {
   s.touchX = x;
   if (s.swarmOn && s.swarmY > s.anchorY - c.leash) s.swarmY = s.anchorY - c.leash;
   emit(s, 'land');
+  // The phone keeps its own target; it takes Kodee's new place from this event.
+  emit(s, 'return');
 }
 
 /** A safe platform (CONTINUE width) centred on x at height y. */
