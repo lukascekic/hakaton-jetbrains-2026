@@ -119,7 +119,20 @@ export interface EnemyText { icon: string; label: string; fixed: string }
 
 const UNKNOWN_CHIP: ChipText = { text: '?', icon: null };
 
-function pairOf(pack: Pack | undefined, pairIndex: number): Pack['pairs'][number] | undefined {
+type PackPair = Pack['pairs'][number];
+
+/**
+ * The practice rows at the start of every round (sim TUTORIAL_ROWS, Luka,
+ * 2026-12-06): pairIndex -1 is TUTORIAL[0], -2 is TUTORIAL[1]. No code yet,
+ * only how a gate works: the bulb stands over the right plate.
+ */
+export const TUTORIAL: readonly PackPair[] = [
+  { id: 'tutorial-true', enemy: { icon: 'maze', label: 'select true' }, right: { chip: 'true' }, traps: [{ chip: 'false', why: 'The task asks for true.' }], fixed: 'true', ask: '' },
+  { id: 'tutorial-red', enemy: { icon: 'maze', label: 'select red' }, right: { chip: 'red' }, traps: [{ chip: 'blue', why: 'The task asks for red.' }], fixed: 'red', ask: '' },
+];
+
+function pairOf(pack: Pack | undefined, pairIndex: number): PackPair | undefined {
+  if (pairIndex < 0) return TUTORIAL[-1 - pairIndex];
   const pairs = pack?.pairs;
   if (!Array.isArray(pairs) || pairs.length === 0) return undefined;
   return pairs[((pairIndex % pairs.length) + pairs.length) % pairs.length];

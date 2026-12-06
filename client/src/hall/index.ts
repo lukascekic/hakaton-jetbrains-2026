@@ -3,15 +3,18 @@
 // client/src/ui (task 05) at three points: a fall, page load, the end of a
 // recruit's 900 steps. Decisions are in flow.ts; this file only draws.
 //
-// Design: docs/dizajn.md, section 4 (tel-pad, tel-ozivljavanje). The look is
-// deliberately plain here; task 05 owns the styling of the game screens.
+// Design: docs/dizajn.md, section 4 (tel-pad, tel-ozivljavanje). The fall
+// screen is the same IDE window as the entry and the end of the round
+// (client/src/ui/style.ts, plus hall-style.ts).
 import { HEADER_CONTRACT_VERSION, REQUEST_TIMEOUT_MS, type Pack, type RoundConfig, type RoundDescriptor } from '@hakaton/contract';
 import type { Input } from '@hakaton/sim';
 import qrcode from 'qrcode-generator';
 import { identityLocked, initNet, onRunState } from '../net';
 import { enterCode, type BoothResult } from './booth';
-import { claimMission, reviveIdFrom, reviveFlow, type Deps, type Fall, type FallResult, type FallView, type Mission, type Reply } from './flow';
+import { claimMission, fallFlow, reviveIdFrom, type Deps, type Fall, type FallResult, type FallView, type Mission, type Reply } from './flow';
 import { newestFrozen, removeFrozen, type FrozenRun, type KeyValue } from './frozen';
+import { ensureHallStyle } from './hall-style';
+import { IMG } from '../ui/style';
 
 export type { Fall, FallResult, Mission };
 
@@ -123,47 +126,81 @@ function qrSvg(url: string): string {
   return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
 }
 
-function draw(host: HTMLElement, view: FallView, onFinish: () => void): void {
-  const box = el('div', PANEL);
+/** An element with classes from the "kj" style sheet. */
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function picture(src: string, alt: string, cls = ''): HTMLImageElement {
+  const i = node('img', cls);
+  i.src = src;
+  i.alt = alt;
+  i.draggable = false;
+  return i;
+}
+
+/** The fall screen: an IDE window with the call for a friend and the QR code. */
+function draw(host: HTMLElement, view: FallView, line: number, onFinish: () => void): void {
+  ensureHallStyle();
+  const root = node('div', 'kj kj-rv');
+  const top = node('div', 'kj-top');
+  const mark = node('div', 'kj-mark');
+  mark.append(picture(IMG.logo, 'JetBrains'));
+  const tab = node('div', 'kj-tab');
+  tab.append(picture(IMG.kotlin, ''), 'Main.kt');
+  const ln = node('div', 'kj-ln');
+  ln.append(node('small', '', 'Ln'), String(line));
+  top.append(mark, tab, node('div', 'kj-spacer'), ln);
+
+  const wrap = node('div', 'kj-wrap');
+  const head = node('div', 'kj-rv-head');
+  const fell = node('p', 'kj-rv-fell', '// Kodee fell at ');
+  fell.append(node('b', '', `line ${line}`));
+  head.append(fell, picture(IMG.sad, 'Kodee, sad', 'kj-kodee'));
+  wrap.append(head);
+  if (view.kind !== 'ended') {
+    wrap.append(
+      node('p', 'kj-rv-ask', 'Bring a friend to revive you'),
+      node('p', 'kj-rv-how', 'They scan this code and play 15 s on their phone. You go on from this height.'),
+    );
+  }
+
+  const mid = node('div', 'kj-rv-mid');
+  let state: readonly [cls: string, text: string];
   if (view.kind === 'opening') {
-    box.append(el('p', 'margin:0', 'Calling for help…'));
+    mid.append(node('div', 'kj-rv-qr empty', 'Calling for help…'));
+    state = ['wait', 'Opening the invite…'];
   } else if (view.kind === 'waiting') {
-    box.append(el('p', 'margin:0;font-weight:700;font-size:20px', 'You fell. Get revived!'));
-    box.append(el('p', 'margin:0', view.byNick ? `${view.byNick} is playing for you…` : 'A friend scans this and plays 15 s.'));
-    const qr = el('div', 'width:216px;height:216px;padding:8px;background:#fff;border-radius:10px');
+    const qr = node('div', 'kj-rv-qr');
     qr.innerHTML = qrSvg(view.joinUrl); // SVG made here from our own URL, never from player text
-    box.append(qr);
     const m = Math.floor(view.expiresInSec / 60);
     const s = String(view.expiresInSec % 60).padStart(2, '0');
-    box.append(el('p', 'margin:0;font-weight:700', `${m}:${s}`));
-    const finish = el('button', `${BUTTON};background:#393b40;color:#dfe1e5`, 'Finish round');
-    finish.onclick = onFinish;
-    box.append(finish);
+    const time = node('div', 'kj-rv-time');
+    time.append(node('small', '', 'Invite expires in'), `${m}:${s}`);
+    mid.append(qr, time);
+    state = view.byNick ? ['ok', `${view.byNick} is playing for you…`] : ['wait', 'Waiting for a friend to scan…'];
   } else if (view.kind === 'countdown') {
-    box.append(el('p', 'margin:0', 'Revived!'));
-    box.append(el('p', 'margin:0;font-weight:700;font-size:64px', String(view.n)));
+    mid.append(node('div', 'kj-rv-count', String(view.n)));
+    state = ['ok', 'Revived! Get ready…'];
   } else {
-    box.append(el('p', 'margin:0', view.message));
+    state = [view.reason === 'offline' ? 'warn' : 'bad', view.reason === 'expired' ? 'The invite expired. Nobody came in time.' : view.message];
   }
-  host.replaceChildren(box);
+  mid.append(node('div', `kj-state ${state[0]}`, state[1]));
+  wrap.append(mid);
+
+  if (view.kind !== 'countdown') {
+    const finish = node('button', view.kind === 'ended' ? 'kj-btn' : 'kj-btn kj-rv-quit', 'Finish round');
+    finish.type = 'button';
+    finish.onclick = () => { finish.classList.add('busy'); onFinish(); };
+    wrap.append(finish);
+  }
+  root.append(top, wrap);
+  host.replaceChildren(root);
 }
 
-/** "GET REVIVED" or "Finish round". Resolves true for a revive. */
-function choose(host: HTMLElement, online: boolean): Promise<boolean> {
-  return new Promise((done) => {
-    const box = el('div', PANEL);
-    box.append(el('p', 'margin:0;font-weight:700;font-size:20px', 'You fell.'));
-    const revive = el('button', `${BUTTON};background:#3574f0;color:#fff`, online ? 'GET REVIVED' : 'No connection');
-    revive.disabled = !online;
-    revive.onclick = () => done(true);
-    const finish = el('button', `${BUTTON};background:#393b40;color:#dfe1e5`, 'Finish round');
-    finish.onclick = () => done(false);
-    box.append(revive, finish);
-    host.replaceChildren(box);
-  });
-}
-
-function depsFor(host: HTMLElement): Deps {
+function depsFor(host: HTMLElement, line: number): Deps {
   let finish: () => void = () => undefined;
   const giveUp = new Promise<void>((ok) => { finish = ok; });
   return {
@@ -172,7 +209,7 @@ function depsFor(host: HTMLElement): Deps {
     now: () => Date.now(),
     store,
     uuid: () => crypto.randomUUID(),
-    show: (view) => draw(host, view, finish),
+    show: (view) => draw(host, view, line, finish),
     giveUp,
   };
 }
@@ -180,7 +217,8 @@ function depsFor(host: HTMLElement): Deps {
 // ---- the interface for task 05 ----
 
 /**
- * The player fell. Shows the fall screen in `host` and resolves with what the
+ * The player fell. Opens the revive at once and shows the QR screen in `host`
+ * ("Finish round" there gives up); resolves with what the
  * game does next: on "continue" it adds [fellAtStep, 3, 0] and goes on, then
  * sends the run with this permit and the same runId; on "end" it sends the run.
  * Only at the first fall of a run, and only when the round's config allows
@@ -190,17 +228,10 @@ export async function onFall(fall: Fall, host: HTMLElement): Promise<FallResult>
   if (!fall.config.reviveEnabled) return { kind: 'end' };
   const resume = liveFrozen();
   const again = resume && resume.runId === fall.runId ? resume : undefined;
-  if (!again) {
-    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-    if (!(await choose(host, online))) {
-      host.replaceChildren();
-      return { kind: 'end' };
-    }
-  }
-  const me = await initNet();
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
   await takeLock();
   try {
-    return await reviveFlow(fall, me, depsFor(host), again);
+    return await fallFlow(fall, online, () => initNet(), depsFor(host, fall.height), again);
   } finally {
     dropLock();
     host.replaceChildren();

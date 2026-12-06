@@ -12,8 +12,11 @@ import { configFor, shapeOf, type GateLogEntry } from '../src/index';
 import { botRun } from './bot';
 
 const shape = shapeOf({ pairs: [{ traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }, { traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }] });
-const config = configFor(2);
-const SEEDS = 200;
+// Three plates are off in the tuning since 2026-12-06 (Luka: two answers at most); the mechanism stays, so this test turns it on.
+const config = { ...configFor(2), threeGatesFromRow: 5 };
+// 300 seeds: the two practice rows at the start of a round (no pair, always the bulb)
+// leave fewer rows without the bulb per round.
+const SEEDS = 300;
 
 interface Tally { right: number; total: number }
 const tally = (): Tally => ({ right: 0, total: 0 });

@@ -1,0 +1,2 @@
+# Packs and proof files keep LF on every checkout: the pack hash depends on the bytes.
+* text=auto eol=lf

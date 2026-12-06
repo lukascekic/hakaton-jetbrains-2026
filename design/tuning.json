@@ -43,7 +43,7 @@
     "bandHeightPx": 92,
     "triggerAtPx": 46,
     "approachPx": 60,
-    "approachWidthPx": 96,
+    "approachWidthPx": 200,
     "exitAbovePx": 40,
     "marginPx": 8,
     "twoWidthPx": 164,
@@ -100,7 +100,7 @@
       "swarmStartMs": 15000,
       "swarmStartSpeed": 15,
       "swarmStepEveryMs": 6000,
-      "threeGatesFromRow": 5,
+      "threeGatesFromRow": 0,
       "ideAtCorrect": 2,
       "airAtCorrect": 4,
       "airEveryCorrect": 3
@@ -110,7 +110,7 @@
       "swarmStartMs": 10000,
       "swarmStartSpeed": 60,
       "swarmStepEveryMs": 8000,
-      "threeGatesFromRow": 3,
+      "threeGatesFromRow": 0,
       "ideAtCorrect": 2,
       "airAtCorrect": 5,
       "airEveryCorrect": 4
