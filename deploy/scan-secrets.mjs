@@ -49,7 +49,8 @@ function buildPatterns() {
     { name: 'token-in-url', re: /[#?&](?:t|token|access_token|key|api_key|apikey|secret)=([A-Za-z0-9._~-]{16,})/ },
     // A header or field whose name ends in token, key or secret, followed by
     // a long value that contains a digit (so property paths do not match).
-    { name: 'token-field', re: /\b[A-Za-z-]*(?:token|api-key|apikey|secret)["']?\s*[:=]\s*["']?(?=[A-Za-z0-9._~+/-]*\d)([A-Za-z0-9._~+/-]{16,})/i },
+    // No "/" in the value: a file path after such a word is not a secret.
+    { name: 'token-field', re: /\b[A-Za-z-]*(?:token|api-key|apikey|secret)["']?\s*[:=]\s*["']?(?=[A-Za-z0-9._~+-]*\d)([A-Za-z0-9._~+-]{16,})(?![A-Za-z0-9._~+/-])/i },
     // A URL that carries user and password before the host; the password
     // part must look like a value, and a few documentation words are skipped.
     { name: 'url-with-password', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`<>{}$]+:(?!(?:password|passwd|secret|changeme|example|placeholder)@)[^\s@/'"`<>{}$*.]{6,}@[A-Za-z0-9.-]+/ },
@@ -203,7 +204,7 @@ function selfTest(patterns) {
 
   const cleanLines = [];
   for (const name of envNames()) cleanLines.push(`${name}=`, `${name}=<set on the server>`, `${name}=$(openssl rand -hex 16)`);
-  cleanLines.push('https://example.rs/path', 'user@host:/srv/app', 'secret: process.env.SESSION_SECRET', '');
+  cleanLines.push('https://example.rs/path', 'user@host:/srv/app', 'secret: process.env.SESSION_SECRET', 'token: projects/hakaton/tasks/03-server/task.md:0', '');
   const clean = path.join(dir, 'clean.txt');
   fs.writeFileSync(clean, cleanLines.join(String.fromCharCode(10)));
   check(scanOne(clean).length === 0, 'clean file gives no findings');
