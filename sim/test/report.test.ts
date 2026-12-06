@@ -29,6 +29,8 @@ describe('report', () => {
     const runs: { player: string; nick: string; seed: number; pick: 'right' | 'random'; cont?: boolean; permit?: boolean }[] = [
       { player: 'p-ana', nick: 'Ana', seed: 11, pick: 'right' },
       { player: 'p-ana', nick: 'Ana', seed: 12, pick: 'random', cont: true, permit: true },
+      { player: 'p-ana', nick: 'Ana', seed: 17, pick: 'random' },
+      { player: 'p-ana', nick: 'Ana', seed: 18, pick: 'right' },
       { player: 'p-x', nick: 'Kodee-1', seed: 13, pick: 'random' },
       { player: 'p-x', nick: 'Kodee-1', seed: 14, pick: 'random', cont: true, permit: false },
       { player: 'p-x', nick: 'Kodee-1', seed: 15, pick: 'right' },
@@ -46,12 +48,10 @@ describe('report', () => {
         steps = k + 301;
         if (r.permit) log = view(restore(round, shape, sim, inputs, steps)).gateLog.slice();
       }
-      if (n < 5) {
-        logs.push(...log);
-        (r.nick === 'Ana' ? team : others).push(steps / 60);
-      } else {
-        logs.push(...log); // the fourth round of a player counts for rows, not for length
-      }
+      logs.push(...log);
+      // Every round of a team player counts for length; of anyone else, the first three.
+      if (r.nick === 'Ana') team.push(steps / 60);
+      else if (others.length < 3) others.push(steps / 60);
       event(2000 + n, 'run_accepted', { runId: `r${n}`, playerId: r.player, nick: r.nick, round, steps, inputs, claim: { height: 0, hash: '00000000' } },
         { status: 200, body: { runId: `r${n}`, status: 'accepted', height: 0, verify: 'replay', mismatch: false, permitUsed: r.permit === true, epoch: 1, hour: 1, onTable: true, why: null } });
     });
@@ -70,11 +70,11 @@ describe('report', () => {
       const m = s.length >> 1;
       return s.length % 2 === 1 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
     };
-    expect(out).toContain(`runs replayed: 6 (sim version ${SIM_VERSION}); other versions skipped: 1`);
+    expect(out).toContain(`runs replayed: 8 (sim version ${SIM_VERSION}); other versions skipped: 1`);
     expect(out).toContain(`rows without bulb, 2 plates: ${count((e) => !e.bulb && e.plates === 2)}`);
     expect(out).toContain(`rows without bulb, 3 plates: ${count((e) => !e.bulb && e.plates === 3)}`);
     expect(out).toContain(`rows with bulb: ${count((e) => e.bulb)}`);
     expect(out).toContain(`median triggerStep - announceStep: ${median(logs.map((e) => e.triggerStep - e.announceStep))} steps`);
-    expect(out).toContain(`team ${median(team).toFixed(1)} s (2 rounds), others ${median(others).toFixed(1)} s (3 rounds)`);
+    expect(out).toContain(`team, all rounds ${median(team).toFixed(1)} s (4 rounds); others, first three rounds per player ${median(others).toFixed(1)} s (3 rounds)`);
   }, 60000);
 });
