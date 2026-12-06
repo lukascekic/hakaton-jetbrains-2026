@@ -11,11 +11,11 @@
 // The compiler is started through Java directly, so kotlinc.bat and PATH are not needed.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { proofHash } from '../../proof-hash.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const COMPILE_TIMEOUT_MS = 180_000;
@@ -163,18 +163,6 @@ function evaluate(exp, compile, run) {
   return { pass, got: parts.join(' + ') };
 }
 
-function proofHash(expectText, pairs) {
-  const h = createHash('sha256');
-  h.update(`expect.json\n${expectText.replace(/\r\n/g, '\n')}\n`);
-  for (const pair of [...pairs].sort()) {
-    for (const file of listDir(path.join(HERE, pair)).filter((f) => f.endsWith('.kt')).sort()) {
-      const text = fs.readFileSync(path.join(HERE, pair, file), 'utf8').replace(/\r\n/g, '\n');
-      h.update(`${pair}/${file}\n${text}\n`);
-    }
-  }
-  return h.digest('hex').slice(0, 16);
-}
-
 function localTimestamp(d = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   const off = -d.getTimezoneOffset();
@@ -268,7 +256,7 @@ async function main() {
     `- Kotlin compiler: ${kotlinVersion(kotlinHome)}`,
     `- Java: ${jinfo.firstLine}`,
     `- OS: ${process.platform} ${process.arch}`,
-    `- Proof files hash: \`${proofHash(expectText, allPairs)}\` (expect.json and every .kt file; check-pack.mjs compares it)`,
+    `- Proof files hash: \`${proofHash(HERE)}\` (expect.json and every .kt file; check-pack.mjs compares it)`,
     `- Scope: ${args.only ? `only ${args.only}` : 'all pairs'}`,
     '',
     '## Files',

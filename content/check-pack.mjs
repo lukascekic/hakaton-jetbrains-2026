@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+// Checks content packs against docs/ugovor.md (section 9) and docs/dizajn.md (sections 3 and 9).
+//
+// Usage: node content/check-pack.mjs content/kotlin.json [more packs]
+//
+// When content/<packId>/proof/ exists, it also checks the proof: every pair has its files,
+// REZULTAT.md matches the current files (same hash) and passes for the pair, and the
+// texts on screen appear in the files. Exits with 1 if any pack has a problem.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { proofHash } from './proof-hash.mjs';
+
+// docs/dizajn.md, section 3.
+const ENEMY_ICONS = ['ghost', 'bomb', 'clone', 'lock', 'maze', 'mask', 'leak', 'robot', 'clock'];
+const CHIP_ICONS = ['eye', 'split', 'plan', 'test', 'branch', 'two'];
+// docs/dizajn.md, section 9: at least 4 pairs; the Kotlin pack promises at least 8 (task 08, criterion 1).
+const MIN_PAIRS = { default: 4, kotlin: 8 };
+const MIN_TWO_TRAP_PAIRS = 4;
+const MAX_LAST_CHAR_PAIRS = 2;
+const LANG = 'en'; // decisions.md, 2026-12-06: pack texts are in English.
+
+const len = (s) => [...s].length;
+
+function sameKeys(obj, allowed, where, problems) {
+  if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) {
+    problems.push(`${where}: must be an object`);
+    return false;
+  }
+  for (const k of Object.keys(obj)) if (!allowed.includes(k)) problems.push(`${where}: unknown field "${k}"`);
+  return true;
+}
+
+function checkText(value, max, where, problems) {
+  if (typeof value !== 'string' || value.length === 0) return problems.push(`${where}: must be a non-empty string`);
+  if (len(value) > max) problems.push(`${where}: ${len(value)} characters, at most ${max} ("${value}")`);
+  if (value !== value.trim()) problems.push(`${where}: spaces at the ends ("${value}")`);
+  if (/[\r\n]/.test(value)) problems.push(`${where}: must be one line`);
+}
+
+function checkChip(chip, where, problems) {
+  if (!sameKeys(chip, where.includes('traps') ? ['chip', 'icon', 'why'] : ['chip', 'icon'], where, problems)) return;
+  if (chip.chip === undefined && chip.icon === undefined) problems.push(`${where}: needs chip, icon or both`);
+  if (chip.icon !== undefined && !CHIP_ICONS.includes(chip.icon)) problems.push(`${where}.icon: "${chip.icon}" is not in the chip icon list`);
+  if (chip.chip !== undefined) checkText(chip.chip, chip.icon !== undefined ? 4 : 6, `${where}.chip`, problems);
+}
+
+// "?." vs "?:" or "as" vs "as?": the hardest traps to read (docs/dizajn.md, section 9).
+function differsOnlyAtEnd(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a === b) return false;
+  if (a.length === b.length) return a.slice(0, -1) === b.slice(0, -1);
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return long.length === short.length + 1 && long.startsWith(short);
+}
+
+function checkProof(pack, packFile, problems, notes) {
+  const proofDir = path.join(path.dirname(packFile), pack.packId, 'proof');
+  if (typeof pack.packId !== 'string' || !fs.existsSync(proofDir)) return;
+  const expect = JSON.parse(fs.readFileSync(path.join(proofDir, 'expect.json'), 'utf8'));
+  const rezultatPath = path.join(proofDir, 'REZULTAT.md');
+  const rezultat = fs.existsSync(rezultatPath) ? fs.readFileSync(rezultatPath, 'utf8') : '';
+  if (!rezultat) problems.push('proof: REZULTAT.md is missing; run run.mjs');
+
+  const hash = rezultat.match(/Proof files hash: `([0-9a-f]+)`/)?.[1];
+  const current = proofHash(proofDir);
+  if (rezultat && hash !== current) problems.push(`proof: REZULTAT.md is for other files (hash ${hash}, files now ${current}); run run.mjs again`);
+  if (rezultat && !/- Scope: all pairs/.test(rezultat)) problems.push('proof: REZULTAT.md is from a partial run (--only)');
+
+  const read = (id, file) => {
+    const p = path.join(proofDir, id, file);
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+  };
+  for (const pair of pack.pairs) {
+    const id = pair.id;
+    if (!expect[id]) {
+      problems.push(`proof ${id}: no entry in expect.json`);
+      continue;
+    }
+    const traps = Array.isArray(pair.traps) ? pair.traps : [];
+    const required = ['before.kt', 'after.kt', ...traps.map((_, i) => `trap-${i + 1}.kt`)];
+    for (const file of required) {
+      if (!expect[id][file]) problems.push(`proof ${id}: ${file} is not in expect.json`);
+      if (read(id, file) === null) problems.push(`proof ${id}: ${file} is missing`);
+    }
+    for (const file of Object.keys(expect[id])) {
+      const row = new RegExp(`^\\| ${id} \\| ${file.replace('.', '\\.')} \\|.*\\| PASS \\|$`, 'm');
+      if (!row.test(rezultat)) problems.push(`proof ${id}: ${file} has no PASS in REZULTAT.md`);
+    }
+    if (!new RegExp(`^\\| ${id} \\| (\\d+)/\\1 \\| PASS \\|$`, 'm').test(rezultat)) problems.push(`proof ${id}: pair has no PASS in REZULTAT.md`);
+
+    const after = read(id, 'after.kt') ?? '';
+    if (typeof pair.fixed === 'string' && !after.includes(pair.fixed)) problems.push(`proof ${id}: fixed "${pair.fixed}" is not in after.kt`);
+    if (pair.right?.chip && !after.includes(pair.right.chip)) problems.push(`proof ${id}: right chip "${pair.right.chip}" is not in after.kt`);
+    traps.forEach((t, i) => {
+      const file = `trap-${i + 1}.kt`;
+      if (t?.chip && !(read(id, file) ?? '').includes(t.chip)) problems.push(`proof ${id}: trap "${t.chip}" is not in ${file}`);
+    });
+  }
+  const extra = Object.keys(expect).filter((id) => !pack.pairs.some((p) => p.id === id));
+  if (extra.length) notes.push(`proof has pairs that are not in the pack: ${extra.join(', ')}`);
+  if (hash === current) notes.push(`proof: hash ${current} matches REZULTAT.md`);
+}
+
+function checkPack(packFile) {
+  const problems = [];
+  const notes = [];
+  const raw = fs.readFileSync(packFile, 'utf8');
+  if (raw.charCodeAt(0) === 0xfeff) problems.push('file starts with a BOM');
+  if (raw.includes('\r')) problems.push('file has CRLF line endings; packs are LF (the pack hash depends on the bytes)');
+  if (/\bjava\b/i.test(raw)) problems.push('the word "Java" appears; the enemy is the bug, never the language (criterion 4)');
+
+  let pack;
+  try {
+    pack = JSON.parse(raw);
+  } catch (err) {
+    return { problems: [`not valid JSON: ${err.message}`], notes };
+  }
+  if (!sameKeys(pack, ['formatVersion', 'packId', 'title', 'lang', 'pairs'], 'pack', problems)) return { problems, notes };
+  if (pack.formatVersion !== 1) problems.push('formatVersion must be 1');
+  if (typeof pack.packId !== 'string' || !/^[a-z0-9-]{1,40}$/.test(pack.packId)) problems.push('packId: lowercase letters, digits and "-", at most 40');
+  else if (path.basename(packFile, '.json') !== pack.packId) problems.push(`packId "${pack.packId}" must match the file name`);
+  if (typeof pack.title !== 'string' || !pack.title.trim()) problems.push('title must be a non-empty string');
+  if (pack.lang !== LANG) problems.push(`lang must be "${LANG}"`);
+
+  const pairs = Array.isArray(pack.pairs) ? pack.pairs : [];
+  if (!Array.isArray(pack.pairs)) problems.push('pairs must be an array');
+  const minPairs = MIN_PAIRS[pack.packId] ?? MIN_PAIRS.default;
+  if (pairs.length < minPairs || pairs.length > 20) problems.push(`pairs: ${pairs.length}, needs ${minPairs} to 20`);
+
+  const ids = new Set();
+  const enemyIcons = new Map();
+  let twoTraps = 0;
+  const lastChar = [];
+  pairs.forEach((pair, i) => {
+    const where = `pairs[${i}]${pair?.id ? ` (${pair.id})` : ''}`;
+    if (!sameKeys(pair, ['id', 'enemy', 'right', 'traps', 'fixed', 'ask'], where, problems)) return;
+    if (typeof pair.id !== 'string' || !/^[a-z0-9-]+$/.test(pair.id)) problems.push(`${where}.id: lowercase letters, digits and "-"`);
+    else if (ids.has(pair.id)) problems.push(`${where}.id: duplicate`);
+    else ids.add(pair.id);
+
+    if (sameKeys(pair.enemy, ['icon', 'label'], `${where}.enemy`, problems)) {
+      if (!ENEMY_ICONS.includes(pair.enemy.icon)) problems.push(`${where}.enemy.icon: "${pair.enemy.icon}" is not in the enemy icon list`);
+      else if (enemyIcons.has(pair.enemy.icon)) notes.push(`icon "${pair.enemy.icon}" is used by ${enemyIcons.get(pair.enemy.icon)} and ${pair.id}`);
+      else enemyIcons.set(pair.enemy.icon, pair.id);
+      checkText(pair.enemy.label, 12, `${where}.enemy.label`, problems);
+      if (typeof pair.enemy.label === 'string' && pair.enemy.label.split(/\s+/).length > 2) problems.push(`${where}.enemy.label: more than two words`);
+    }
+    checkChip(pair.right, `${where}.right`, problems);
+    if (!Array.isArray(pair.traps) || pair.traps.length < 1 || pair.traps.length > 2) problems.push(`${where}.traps: one or two traps`);
+    else {
+      if (pair.traps.length === 2) twoTraps++;
+      pair.traps.forEach((t, j) => {
+        checkChip(t, `${where}.traps[${j}]`, problems);
+        checkText(t?.why, 80, `${where}.traps[${j}].why`, problems);
+      });
+      if (pair.traps.some((t) => differsOnlyAtEnd(t?.chip, pair.right?.chip))) lastChar.push(pair.id);
+    }
+    checkText(pair.fixed, 24, `${where}.fixed`, problems);
+    checkText(pair.ask, 60, `${where}.ask`, problems);
+  });
+  if (twoTraps < MIN_TWO_TRAP_PAIRS) problems.push(`pairs with two traps: ${twoTraps}, needs at least ${MIN_TWO_TRAP_PAIRS}`);
+  if (lastChar.length > MAX_LAST_CHAR_PAIRS) problems.push(`pairs with a trap that differs from the right chip only at the end: ${lastChar.join(', ')}; at most ${MAX_LAST_CHAR_PAIRS}`);
+
+  notes.unshift(`${pairs.length} pairs, ${twoTraps} with two traps, last-character traps: ${lastChar.join(', ') || 'none'}`);
+  checkProof({ ...pack, pairs: pairs.filter((p) => p && typeof p === 'object' && typeof p.id === 'string') }, packFile, problems, notes);
+  return { problems, notes };
+}
+
+const files = process.argv.slice(2);
+if (!files.length) {
+  console.error('usage: node content/check-pack.mjs <pack.json> [more packs]');
+  process.exit(2);
+}
+let failed = false;
+for (const file of files) {
+  const { problems, notes } = checkPack(file);
+  console.log(`${problems.length ? 'FAIL' : 'OK  '} ${file}`);
+  for (const n of notes) console.log(`     ${n}`);
+  for (const p of problems) console.log(`   - ${p}`);
+  if (problems.length) failed = true;
+}
+process.exitCode = failed ? 1 : 0;
