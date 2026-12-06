@@ -13,7 +13,9 @@ import { botRun } from './bot';
 
 const shape = shapeOf({ pairs: [{ traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }, { traps: [{}] }, { traps: [{}, {}] }, { traps: [{}, {}] }] });
 const config = configFor(2);
-const SEEDS = 200;
+// 300 seeds: the two practice rows at the start of a round (no pair, always the bulb)
+// leave fewer rows without the bulb per round.
+const SEEDS = 300;
 
 interface Tally { right: number; total: number }
 const tally = (): Tally => ({ right: 0, total: 0 });

@@ -8,7 +8,8 @@
 // round, inputs and steps; CONTINUE counts only when the server used the
 // permit (outcome.body.permitUsed). It prints, over all replayed rows:
 //   - rows without the bulb, with 2 and with 3 plates: right and total;
-//   - rows with the bulb, apart;
+//   - rows with the bulb, apart (the practice rows, pairIndex < 0, always
+//     have the bulb, so they never count among the rows without it);
 //   - the median of triggerStep - announceStep (steps and seconds);
 //   - the median round length (steps / 60): over every round of the --team
 //     players, and over each other player's first three rounds (per
