@@ -80,7 +80,8 @@ class World {
 
 const error = (d: { ok: boolean; error?: string }) => (d.ok ? 'ok' : d.error);
 const plain = (h: HallState) => JSON.parse(JSON.stringify({
-  revives: [...h.revives], byRun: [...h.reviveByRun], recruits: [...h.recruits], withRun: [...h.playersWithRun], banked: [...h.banked],
+  revives: [...h.revives], byRun: [...h.reviveByRun], banked: [...h.banked],
+  recruits: [...h.recruits].map(([k, v]) => [k, [...v]]), withRun: [...h.playersWithRun].map(([k, v]) => [k, [...v]]),
 }));
 
 describe('revive: the whole path', () => {
@@ -164,14 +165,23 @@ describe('revive: who may be the recruit', () => {
     expect(error(w.claim(RECRUIT, second))).toBe('not_new');
   });
 
-  it('keeps that across a reset: the contract says never, not once in an event', () => {
+  it('counts by event: after a reset a former recruit and a former player are new again', () => {
     const w = new World();
+    const played = '77777777-7777-4777-8777-777777777777';
+    w.run('22222222-2222-4222-8222-222222222222', played);
     w.open();
     w.claim();
     w.reset();
     const second = '33333333-3333-4333-8333-333333333333';
     w.open(second, '44444444-4444-4444-8444-444444444444', OTHER, 'Mika');
-    expect(error(w.claim(RECRUIT, second))).toBe('not_new');
+    expect(w.claim(RECRUIT, second).ok).toBe(true);
+    const third = '88888888-8888-4888-8888-888888888888';
+    w.open(third, '99999999-9999-4999-8999-999999999999', FALLEN, 'Kodee-4821');
+    expect(w.claim(played, third).ok).toBe(true);
+    // Inside the new event the rule holds again.
+    const fourth = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    w.open(fourth, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', OTHER, 'Mika');
+    expect(error(w.claim(RECRUIT, fourth))).toBe('not_new');
   });
 
   it('takes one recruit for a call: the second one finds it taken', () => {
@@ -180,7 +190,7 @@ describe('revive: who may be the recruit', () => {
     expect(w.claim(RECRUIT).ok).toBe(true);
     expect(error(w.claim(OTHER))).toBe('revive_taken');
     // The one who was refused did not spend the right to be a recruit.
-    expect(w.h.recruits.has(OTHER)).toBe(false);
+    expect(w.h.recruits.get(1)?.has(OTHER) ?? false).toBe(false);
   });
 
   it('refuses a call that ran out, exactly at 600 s', () => {

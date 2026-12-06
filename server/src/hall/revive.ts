@@ -35,20 +35,27 @@ export interface HallState {
   revives: Map<string, Revive>;
   /** runId -> reviveId. One revive per run (revive_limit). */
   reviveByRun: Map<string, string>;
-  /** Identities that have ever answered a call, also one that later expired. */
-  recruits: Set<string>;
-  /** Identities with at least one accepted run, in any event. */
-  playersWithRun: Set<string>;
+  /** epoch -> identities that answered a call in that event, also one that later expired. */
+  recruits: Map<number, Set<string>>;
+  /** epoch -> identities with at least one accepted run of that event. */
+  playersWithRun: Map<number, Set<string>>;
   /** runId -> the first booth entry of that run. */
   banked: Map<string, { bankId: string; ts: number; seq: number }>;
 }
 
 export function createHallState(): HallState {
-  return { revives: new Map(), reviveByRun: new Map(), recruits: new Set(), playersWithRun: new Set(), banked: new Map() };
+  return { revives: new Map(), reviveByRun: new Map(), recruits: new Map(), playersWithRun: new Map(), banked: new Map() };
 }
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v !== null && typeof v === 'object' ? (v as Json) : {});
+
+function addTo(map: Map<number, Set<string>>, epoch: number, playerId: string): void {
+  let set = map.get(epoch);
+  if (!set) map.set(epoch, (set = new Set()));
+  set.add(playerId);
+}
+const isIn = (map: Map<number, Set<string>>, epoch: number, playerId: string): boolean => map.get(epoch)?.has(playerId) ?? false;
 
 /** Applies one stored event. Unknown types are not the hall's and are skipped here. */
 export function applyHallEvent(h: HallState, e: StoredEvent): void {
@@ -81,7 +88,7 @@ export function applyHallEvent(h: HallState, e: StoredEvent): void {
       r.state = 'claimed';
       r.recruitId = String(body.playerId);
       r.recruitNick = String(body.nick);
-      h.recruits.add(r.recruitId);
+      addTo(h.recruits, r.epoch, r.recruitId);
       break;
     }
     case 'revive_ready': {
@@ -92,7 +99,8 @@ export function applyHallEvent(h: HallState, e: StoredEvent): void {
       break;
     }
     case 'run_accepted': {
-      h.playersWithRun.add(String(body.playerId));
+      // The epoch column of the event is the event the run belongs to.
+      addTo(h.playersWithRun, e.epoch, String(body.playerId));
       const permit = obj(body.permit);
       if (out.permitUsed === true && permit.kind === 'revive') {
         const r = h.revives.get(String(permit.id));
@@ -164,8 +172,10 @@ export interface ClaimResponse { reviveId: string; state: 'claimed'; forNick: st
 
 /**
  * POST /api/revive/{reviveId}/claim. A recruit is an identity with no accepted
- * run that has never been a recruit, through its whole history (the contract's
- * literal text; plan decision 10, open question 2 for the contract's owner).
+ * run and no earlier call answered IN THE CURRENT EVENT: after an event reset
+ * every phone is new again. Relayed by the task's owner on 2026-12-06 05:00
+ * ("po dogadjaju", plan decision 10). The contract (v3, section 6) still says
+ * "never"; that sentence is the contract owner's to change.
  * The contract lists the errors without an order; this order is ours.
  */
 export function decideClaim(h: HallState, ctx: Ctx, reviveId: string, req: ClaimRequest): Accepted<ClaimResponse> | Refusal {
@@ -176,7 +186,7 @@ export function decideClaim(h: HallState, ctx: Ctx, reviveId: string, req: Claim
   const state = stateAt(r, ctx.now);
   if (state === 'expired') return refuse(422, 'revive_expired');
   if (state !== 'open') return refuse(422, 'revive_taken');
-  if (h.playersWithRun.has(req.playerId) || h.recruits.has(req.playerId)) return refuse(422, 'not_new');
+  if (isIn(h.playersWithRun, ctx.epoch, req.playerId) || isIn(h.recruits, ctx.epoch, req.playerId)) return refuse(422, 'not_new');
   return { ok: true, body: { reviveId, state: 'claimed', forNick: r.nick } };
 }
 
