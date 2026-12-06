@@ -6,9 +6,11 @@ import { SIM_VERSION } from '@hakaton/sim';
 import type { Ctx } from './ctx';
 import type { Env } from './env';
 import { applyHallEvent, createHallState } from './hall/revive';
+import { Tower } from './hall/tower';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
 import { opRoutes } from './routes/op';
 import { opStateRoutes } from './routes/opState';
+import { playerRoutes } from './routes/player';
 import { reviveRoutes } from './routes/revive';
 import { roundRoutes } from './routes/round';
 import { runRoutes } from './routes/run';
@@ -48,9 +50,12 @@ export function buildApp({ env, store, now }: AppDeps): App {
 
   const pages = loadStatic(env.staticDir);
   const packs = loadPacks(env.contentDir);
-  const ctx: Ctx = { env, store, state, hall, packs, now, record, runtime: { startedAt, rejected: 0 } };
+  const ctx: Ctx = { env, store, state, hall, tower: new Tower(), packs, now, record, runtime: { startedAt, rejected: 0 } };
   // Hours whose boundary passed while the server was down get hour_final before the first request.
   closeHours(ctx);
+
+  /** Events in the table when a request arrived; P2 cuts only replies whose command wrote one. */
+  const eventsAtStart = new WeakMap<object, number>();
 
   const fastify = Fastify({
     logger: false,
@@ -66,6 +71,17 @@ export function buildApp({ env, store, now }: AppDeps): App {
       // Every processing step starts by closing hours whose boundary has passed (ugovor, section 4).
       if (!req.url.startsWith('/healthz')) closeHours(ctx);
     }
+    eventsAtStart.set(req, state.events);
+  });
+
+  // Check P2 (ugovor, section 12): a command whose event was written loses its reply.
+  fastify.addHook('onSend', async (req, reply, payload) => {
+    const before = eventsAtStart.get(req);
+    if (env.faultDropAfterCommit > 0 && (req.method === 'POST' || req.method === 'PUT') && req.url.startsWith('/api/')
+      && reply.statusCode < 300 && before !== undefined && state.events > before && Math.random() < env.faultDropAfterCommit) {
+      req.raw.socket?.destroy();
+    }
+    return payload;
   });
 
   fastify.addHook('onResponse', async (req, reply) => {
@@ -97,6 +113,7 @@ export function buildApp({ env, store, now }: AppDeps): App {
   opStateRoutes(fastify, ctx);
   reviveRoutes(fastify, ctx);
   opRoutes(fastify, ctx);
+  playerRoutes(fastify, ctx);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({
     ok: true,

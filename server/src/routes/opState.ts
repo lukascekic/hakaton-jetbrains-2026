@@ -35,7 +35,7 @@ export function opStateRoutes(fastify: FastifyInstance, ctx: Ctx): void {
       mismatches: runs.filter((r) => r.mismatch).length,
       notReplayed: runs.filter((r) => r.verify !== 'replay').length,
       lateRuns: runs.filter((r) => r.late).length,
-      playingNow: 0,
+      playingNow: ctx.tower.playingNow(ts),
       rejectedSinceStart: ctx.runtime.rejected,
     };
 
