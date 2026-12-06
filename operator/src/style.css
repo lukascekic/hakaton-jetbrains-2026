@@ -34,7 +34,6 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .btn { width: 100%; box-sizing: border-box; cursor: pointer; text-decoration: none; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .op-save { margin-top: 10px; letter-spacing: 0.04em; }
-.op-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .op-msg { min-height: 20px; margin-top: 6px; font-size: 14px; color: var(--warn); }
 .op-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .op-stats > div { display: flex; flex-direction: column; justify-content: center; height: 50px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
@@ -54,3 +53,12 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .op-pinfo span { font-size: 13px; line-height: 1.25; color: var(--dim); }
 .op-player.is-hidden .op-pinfo b { color: var(--dim); text-decoration: line-through; }
 .op-tag { font-style: normal; font-size: 13px; font-weight: 700; color: var(--dim); border: 1px dashed var(--dim); border-radius: 6px; padding: 0 6px; margin-left: 6px; }
+.op-signin { margin: 12px 0; }
+.op-signin .btn { min-height: 56px; font-size: 17px; }
+.op-account { display: grid; grid-template-columns: 1fr 112px; gap: 8px; align-items: center; margin: 8px 0 0; }
+.op-account .btn, .op-add .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
+.op-add { display: grid; grid-template-columns: 1fr 112px; gap: 8px; align-items: center; margin-top: 8px; }
+.op-add .op-field { margin-bottom: 0; }
+.op-link a { font-size: 13px; line-height: 1.25; color: var(--link); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-marks .op-tag { margin: 0 6px 0 0; }
+.op-tag.on { color: var(--ok); border-color: var(--ok); }

@@ -202,7 +202,6 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
   const thisHour = h(doc, 'b', 'mono');
   const pillOffline = h(doc, 'span', 'pill off');
   const pillLenient = h(doc, 'span', 'pill off');
-  const pillKey = h(doc, 'span', 'pill on');
   const status = h(doc, 'div', 'status');
   {
     const row1 = creditRow(doc);
@@ -214,8 +213,8 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
     legend.append(icon(doc, 'hollow'), 'received, not replayed by the server');
     pillOffline.append(icon(doc, 'off'), 'offline — showing last data');
     pillLenient.append(icon(doc, 'hollow'), 'receiving only — scores are not replayed');
-    pillKey.append(icon(doc, 'off'), 'display key not valid');
-    row2.append(legend, h(doc, 'span', 'spacer'), pillKey, pillOffline, pillLenient);
+    // No "key not valid" mark here: a 401 drops the picture, and the start screen says it (task 10).
+    row2.append(legend, h(doc, 'span', 'spacer'), pillOffline, pillLenient);
     status.append(row1, row2);
   }
 
@@ -231,6 +230,22 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
   let drawnRecr = '';
   let drawnJoin: string | null = null;
   let rowEls: { key: string; el: HTMLElement }[] = [];
+
+  /**
+   * A 401 drops the picture (task 10): nothing from the last good read stays
+   * in the page, hidden or not, and the next good read draws everything anew.
+   */
+  function clearPicture(): void {
+    if (drawnJoin === null && drawnTop === -1) return;
+    for (const el of [bands, gutterSections, climbers, tableBody, recrBody, qrBox]) el.replaceChildren();
+    for (const el of [eventName, eventPrizes, recNum, recWho, more, hourLabel, hourCloses, url, codeLeft, playing, thisHour, ...keys]) setText(el, '');
+    rowEls = [];
+    drawnTop = -1;
+    drawnTower = '';
+    drawnTable = '';
+    drawnRecr = '';
+    drawnJoin = null;
+  }
 
   function drawSections(axisTop: number): void {
     const bandEls: HTMLElement[] = [];
@@ -315,7 +330,10 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
       connect.hidden = data !== null;
       screen.hidden = data === null;
       setText(cState, state.status === 'unauthorized' ? 'Display key not valid' : 'Connecting…');
-      if (!data) return;
+      if (!data) {
+        clearPicture();
+        return;
+      }
 
       const elapsed = Math.max(0, (now - receivedAt) / 1000);
 
@@ -393,7 +411,7 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
       // status bar
       setText(playing, String(data.stats.playingNow));
       setText(thisHour, String(data.stats.playersThisHour));
-      const offline = state.status !== 'ok' && state.status !== 'unauthorized';
+      const offline = state.status !== 'ok';
       pillOffline.classList.toggle('on', offline);
       pillOffline.classList.toggle('off', !offline);
       pillOffline.hidden = !offline;
@@ -401,7 +419,6 @@ export function createBooth(doc: Doc, root: HTMLElement): Booth {
       pillLenient.classList.toggle('on', lenient);
       pillLenient.classList.toggle('off', !lenient);
       pillLenient.hidden = !lenient;
-      pillKey.hidden = state.status !== 'unauthorized';
     },
   };
 }

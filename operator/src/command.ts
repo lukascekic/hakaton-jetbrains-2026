@@ -1,14 +1,21 @@
-// Operator commands (ugovor, sections 1 and 8): PUT /api/op/settings and
-// POST /api/op/reset. A retry of the same command carries the same changeId;
-// any change to the body makes a new one. An answer counts only with our
-// contract header; anything else is a network failure and may be retried.
-import { HEADER_CONTRACT_VERSION } from '@hakaton/contract';
+// Operator commands (ugovor, sections 1 and 8): settings, reset, hide, and
+// from task 10 sign-out, admins and iPad links. A retry of the same command
+// carries the same changeId; any change to the body makes a new one. An
+// answer counts only with our contract header; anything else is a network
+// failure and may be retried. The session cookie goes with every same-origin
+// request by itself: no Authorization header, no key in the address.
+import { HEADER_CONTRACT_VERSION, type AdminsResponse } from '@hakaton/contract';
 import type { Fetch } from './logic';
 
 export const SETTINGS_PATH = '/api/op/settings';
 export const RESET_PATH = '/api/op/reset';
 export const HIDE_PATH = '/api/op/hide';
 export const PLAYERS_PATH = '/api/op/players';
+export const LOGOUT_PATH = '/api/op/logout';
+export const ADMINS_PATH = '/api/op/admins';
+export const ADMINS_REMOVE_PATH = '/api/op/admins/remove';
+export const LINKS_PATH = '/api/op/links';
+export const LINKS_REVOKE_PATH = '/api/op/links/revoke';
 export const COMMAND_TIMEOUT_MS = 8000;
 
 export interface Settings {
@@ -91,12 +98,13 @@ export type CommandResult =
   | { kind: 'retry' };
 
 /** One send. Never throws. `retry` means the answer did not count and the same changeId may go again. */
-export async function sendCommand(fetchFn: Fetch, key: string, method: 'PUT' | 'POST', path: string, body: unknown, signal?: AbortSignal): Promise<CommandResult> {
+export async function sendCommand(fetchFn: Fetch, method: 'PUT' | 'POST', path: string, body: unknown, signal?: AbortSignal): Promise<CommandResult> {
   try {
     const res = await fetchFn(path, {
       method,
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      credentials: 'same-origin',
       cache: 'no-store',
       signal,
     });
@@ -125,14 +133,20 @@ export interface OpPlayer {
   best: { height: number; verify: string } | null;
 }
 
+/** One GET under /api/op: the JSON body, 'unauthorized' on 401, null when the answer does not count. */
+async function getJson(fetchFn: Fetch, path: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetchFn(path, { credentials: 'same-origin', cache: 'no-store', signal });
+  if (!res.headers.has(HEADER_CONTRACT_VERSION)) return null;
+  if (res.status === 401) return 'unauthorized';
+  if (!res.ok) return null;
+  return res.json();
+}
+
 /** GET /api/op/players, checked field by field; null when the answer does not count. */
-export async function fetchPlayers(fetchFn: Fetch, key: string, signal?: AbortSignal): Promise<OpPlayer[] | 'unauthorized' | null> {
+export async function fetchPlayers(fetchFn: Fetch, signal?: AbortSignal): Promise<OpPlayer[] | 'unauthorized' | null> {
   try {
-    const res = await fetchFn(PLAYERS_PATH, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store', signal });
-    if (!res.headers.has(HEADER_CONTRACT_VERSION)) return null;
-    if (res.status === 401) return 'unauthorized';
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
+    const body = await getJson(fetchFn, PLAYERS_PATH, signal);
+    if (body === 'unauthorized') return body;
     if (typeof body !== 'object' || body === null || !Array.isArray((body as { players?: unknown }).players)) return null;
     const out: OpPlayer[] = [];
     for (const p of (body as { players: unknown[] }).players) {
@@ -147,6 +161,45 @@ export async function fetchPlayers(fetchFn: Fetch, key: string, signal?: AbortSi
   } catch {
     return null;
   }
+}
+
+export type OpAdmin = AdminsResponse['admins'][number];
+
+/** GET /api/op/admins, checked field by field; null when the answer does not count. */
+export async function fetchAdmins(fetchFn: Fetch, signal?: AbortSignal): Promise<OpAdmin[] | 'unauthorized' | null> {
+  try {
+    const body = await getJson(fetchFn, ADMINS_PATH, signal);
+    if (body === 'unauthorized') return body;
+    const list = typeof body === 'object' && body !== null ? (body as { admins?: unknown }).admins : undefined;
+    if (!Array.isArray(list)) return null;
+    const out: OpAdmin[] = [];
+    for (const a of list) {
+      if (typeof a !== 'object' || a === null) return null;
+      const r = a as Record<string, unknown>;
+      if (typeof r.email !== 'string' || typeof r.owner !== 'boolean' || typeof r.signedIn !== 'boolean') return null;
+      out.push({ email: r.email, owner: r.owner, signedIn: r.signedIn });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export const LABEL_MAX = 40;
+export const EMAIL_MAX = 254;
+
+/** Why the address cannot be added, or null when it can. The server checks it again. */
+export function adminEmailProblem(email: string): string | null {
+  const e = email.trim();
+  if (e.length < 3 || e.length > EMAIL_MAX || !/^[^\s@]+@[^\s@]+$/.test(e)) return 'Enter a Google account email address.';
+  return null;
+}
+
+/** Why the label cannot be sent, or null when it can. */
+export function linkLabelProblem(label: string): string | null {
+  const l = label.trim();
+  if (l.length < 1 || l.length > LABEL_MAX) return `Label: 1 to ${LABEL_MAX} characters.`;
+  return null;
 }
 
 /** Players whose nick contains the search, case-insensitive; the list order stays. */

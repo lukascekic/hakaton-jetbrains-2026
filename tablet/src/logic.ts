@@ -11,13 +11,13 @@ export const TABLET_TIMEOUT_MS = 3000;
 /**
  * connecting: no answer yet. offline: the last read did not count (network
  * error, an answer without our header, any other status). unauthorized: our
- * server said 401.
+ * server said 401, for instance because an admin revoked this iPad's link.
  */
 export type TabletStatus = 'connecting' | 'ok' | 'offline' | 'unauthorized';
 
 export interface TabletState {
   status: TabletStatus;
-  /** The last picture that counted; kept through every failure. */
+  /** The last picture that counted; kept through every failure but a 401. */
   snapshot: TabletResponse | null;
   /** X-Contract-Version of the last answer that counted. */
   contract?: number;
@@ -73,7 +73,10 @@ function isEntry(x: unknown): boolean {
   return isObject(x) && typeof x.nick === 'string' && isInt(x.height) && typeof x.verify === 'string';
 }
 
-/** One read of GET /api/tablet. Never throws; failures keep the last picture. */
+/**
+ * One read of GET /api/tablet. Never throws. Failures keep the last picture,
+ * except a 401: a revoked key shows nothing more from the server (task 10).
+ */
 export async function poll(fetchFn: Fetch, key: string | null, prev: TabletState, signal?: AbortSignal): Promise<TabletState> {
   const headers: Record<string, string> = {};
   if (key) headers[HEADER_DISPLAY_KEY] = key;
@@ -81,7 +84,7 @@ export async function poll(fetchFn: Fetch, key: string | null, prev: TabletState
   try {
     const res = await fetchFn(TABLET_PATH, { headers, cache: 'no-store', signal });
     const kind = classify(res.status, res.headers.has(HEADER_CONTRACT_VERSION));
-    if (kind === 'unauthorized') return { status: 'unauthorized', snapshot: prev.snapshot };
+    if (kind === 'unauthorized') return { status: 'unauthorized', snapshot: null };
     if (kind === 'offline') return offline;
     const body: unknown = await res.json();
     if (!isTabletResponse(body)) return offline;

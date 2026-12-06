@@ -133,10 +133,10 @@ describe('poll', () => {
     expect(next2).toEqual({ status: 'offline', snapshot: SAMPLE });
   });
 
-  it('401 from our server says the key is not valid and keeps the picture', async () => {
+  it('401 from our server says the key is not valid and drops the picture (task 10: a revoked link)', async () => {
     const prev: TabletState = { status: 'ok', snapshot: SAMPLE };
     const next = await poll(async () => json({ error: 'unauthorized', message: 'x' }, 401), 'k1', prev);
-    expect(next).toEqual({ status: 'unauthorized', snapshot: SAMPLE });
+    expect(next).toEqual({ status: 'unauthorized', snapshot: null });
   });
 
   it('404 from our server before the route exists keeps waiting', async () => {
@@ -153,6 +153,33 @@ describe('booth screen', () => {
 
   it('401 without a picture says the key is not valid', () => {
     expect(render({ status: 'unauthorized', snapshot: null })).toContain('Display key not valid');
+  });
+
+  it('a 401 after a good read leaves only "Display key not valid", nothing of the old picture (task 10)', async () => {
+    const answers = [json(SAMPLE), json({ error: 'unauthorized', message: 'x' }, 401)];
+    const fetchFn = async () => answers.shift()!;
+    const root = new FakeEl('div');
+    const booth = createBooth(fakeDoc as unknown as Document, root as unknown as HTMLElement);
+    let state: TabletState = { status: 'connecting', snapshot: null };
+    state = await poll(fetchFn, 'k1', state);
+    booth.update(state, start(0), 0, 0);
+    expect(visibleText(root)).toContain('Mika');
+    state = await poll(fetchFn, 'k1', state);
+    expect(state).toEqual({ status: 'unauthorized', snapshot: null });
+    booth.update(state, start(0), 1000, 0);
+    const text = visibleText(root);
+    expect(text).toContain('Display key not valid');
+    expect(text).not.toContain('Connecting…');
+    // Not on screen, and not left in the page either, hidden or not.
+    const all = root.textContent;
+    for (const old of ['Mika', 'Kodee-4821', 'Hakaton 2026', 'Kodee za rekord sata', 'hakaton.autoservisx.rs', '10:00–11:00', '1290']) {
+      expect(all, old).not.toContain(old);
+    }
+    expect(root.all().some((e) => e.tagName === 'svg' && e.attrs['aria-label'] !== undefined)).toBe(false);
+    // A good read after that draws the picture again.
+    booth.update({ status: 'ok', snapshot: SAMPLE }, start(0), 2000, 2000);
+    expect(visibleText(root)).toContain('Mika');
+    expect(visibleText(root)).not.toContain('Display key not valid');
   });
 
   it('shows the event, the record, the code and the short join address', () => {

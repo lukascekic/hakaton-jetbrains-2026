@@ -1,35 +1,36 @@
-// Operator panel (ugovor, section 8; docs/dizajn.md, section 6). The key is
-// kept in localStorage and sent only in the Authorization header, never in
-// the address. Commands: SAVE SETTINGS and START NEW EVENT; a retry after a
-// lost answer carries the same changeId.
+// Operator panel (ugovor, section 8; docs/dizajn.md, section 6). Admins sign
+// in with Google; the server keeps the session in an HttpOnly cookie that
+// every same-origin request carries by itself, so the panel holds no key and
+// sends no Authorization header. Commands: SAVE SETTINGS and START NEW EVENT;
+// a retry after a lost answer carries the same changeId.
 import './style.css';
-import { fetchPlayers, filterPlayers, HIDE_PATH, Pending, RESET_PATH, sendCommand, SETTINGS_PATH, settingsBody, settingsProblem, COMMAND_TIMEOUT_MS, type CommandResult, type OpPlayer } from './command';
-import { OP_KEY_STORAGE, OP_POLL_MS, OP_TIMEOUT_MS, pollState, type OpState } from './logic';
+import {
+  ADMINS_PATH, ADMINS_REMOVE_PATH, adminEmailProblem, COMMAND_TIMEOUT_MS, fetchAdmins, fetchPlayers, filterPlayers, HIDE_PATH,
+  linkLabelProblem, LINKS_PATH, LINKS_REVOKE_PATH, LOGOUT_PATH, Pending, RESET_PATH, sendCommand, SETTINGS_PATH, settingsBody,
+  settingsProblem, type CommandResult, type OpAdmin, type OpPlayer,
+} from './command';
+import { loginDenied, OLD_OP_KEY_STORAGE, OP_POLL_MS, OP_TIMEOUT_MS, opView, pollState, type LinkView, type OpState } from './logic';
 import { buildPanel } from './view';
 
 const app = document.getElementById('app')!;
 const panel = buildPanel(document, app);
 const doFetch = (input: string, init?: RequestInit) => fetch(input, init);
 
-function loadStored(): string | null {
-  try {
-    return localStorage.getItem(OP_KEY_STORAGE);
-  } catch {
-    return null;
-  }
+// Task 10: the panel keeps no key. One stored by an older panel is deleted.
+try {
+  localStorage.removeItem(OLD_OP_KEY_STORAGE);
+} catch {
+  // Storage blocked: there is nothing stored either.
 }
 
-function store(key: string | null): void {
-  try {
-    if (key) localStorage.setItem(OP_KEY_STORAGE, key);
-    else localStorage.removeItem(OP_KEY_STORAGE);
-  } catch {
-    // Storage blocked: the key still works until the page is closed.
-  }
+// Google sent the browser back with an account that is not an admin.
+if (loginDenied(location.hash)) {
+  panel.notice.textContent = 'That Google account is not an admin here.';
+  panel.notice.hidden = false;
+  history.replaceState(null, '', location.pathname + location.search);
 }
 
-let key = loadStored();
-let state: OpState = { status: key ? 'connecting' : 'nokey', data: null };
+let state: OpState = { status: 'connecting', data: null };
 let generation = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** The operator is editing the settings: reads do not overwrite the form. */
@@ -62,74 +63,68 @@ function noteEpoch(next: OpState): void {
   lastEpoch = epoch;
 }
 let playerList: OpPlayer[] = [];
+let adminList: OpAdmin[] = [];
 let hiding = false;
+let adminBusy = false;
+let linkBusy = false;
 
 function show(): void {
   panel.render(state);
-  if (state.data && (!dirty || !filledOnce)) {
-    panel.fillForm(state.data.settings, state.data.packs);
-    filledOnce = true;
+  if (state.data) {
+    panel.renderLinks(opView(state.data).links, (l) => void revoke(l));
+    if (!dirty || !filledOnce) {
+      panel.fillForm(state.data.settings, state.data.packs);
+      filledOnce = true;
+    }
   }
 }
 
-/** 401: stop reading, hide what was shown, and ask for the key again. */
-function lostKey(): void {
+/** 401 or sign-out: stop reading, hide what was shown, offer the sign-in. */
+function signedOut(): void {
   clearTimeout(timer);
   playerList = [];
+  adminList = [];
   generation++;
-  state = { status: 'unauthorized', data: null };
+  state = { status: 'signedout', data: null };
+  dirty = false;
   filledOnce = false;
   show();
-  panel.keyInput.focus();
+  panel.signIn.focus();
 }
 
 async function refresh(): Promise<void> {
   clearTimeout(timer);
   const mine = ++generation;
   show();
-  if (!key) return;
   const abort = new AbortController();
   const stop = setTimeout(() => abort.abort(), OP_TIMEOUT_MS);
-  // One time limit covers both reads, so a stalled second read cannot stop the panel (review 07, R2).
+  // One time limit covers every read, so a stalled one cannot stop the panel (review 07, R2).
   let next: OpState;
-  let list: Awaited<ReturnType<typeof fetchPlayers>> = null;
+  let players: Awaited<ReturnType<typeof fetchPlayers>> = null;
+  let admins: Awaited<ReturnType<typeof fetchAdmins>> = null;
   try {
-    next = await pollState(doFetch, key, state, abort.signal);
-    if (mine === generation && next.status === 'ok') list = await fetchPlayers(doFetch, key, abort.signal);
+    next = await pollState(doFetch, state, abort.signal);
+    if (mine === generation && next.status === 'ok') {
+      [players, admins] = await Promise.all([fetchPlayers(doFetch, abort.signal), fetchAdmins(doFetch, abort.signal)]);
+    }
   } finally {
     clearTimeout(stop);
   }
-  if (mine !== generation) return; // a new key or a newer read took over
-  if (next.status === 'unauthorized' || list === 'unauthorized') return lostKey();
+  if (mine !== generation) return; // a newer read took over
+  if (next.status === 'signedout' || players === 'unauthorized' || admins === 'unauthorized') return signedOut();
   noteEpoch(next);
   state = next;
   show();
-  if (list) {
-    playerList = list;
+  if (players) {
+    playerList = players;
     showPlayers();
+  }
+  if (admins) {
+    adminList = admins;
+    showAdmins();
   }
   timer = setTimeout(() => void refresh(), OP_POLL_MS);
 }
-
-function useKey(value: string | null): void {
-  key = value;
-  playerList = [];
-  store(key);
-  state = { status: key ? 'connecting' : 'nokey', data: null };
-  dirty = false;
-  filledOnce = false;
-  void refresh();
-}
-
-panel.keyForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  useKey(panel.keyInput.value.trim() || null);
-});
-panel.connect.addEventListener('click', () => useKey(panel.keyInput.value.trim() || null));
-panel.lock.addEventListener('click', () => {
-  panel.keyInput.value = '';
-  useKey(null);
-});
 
 for (const el of [panel.eventName, panel.prizes, panel.pack, panel.revive, panel.bank, ...panel.diffs]) {
   el.addEventListener('input', () => (dirty = true));
@@ -139,13 +134,37 @@ for (const el of [panel.eventName, panel.prizes, panel.pack, panel.revive, panel
 async function run(method: 'PUT' | 'POST', path: string, body: unknown): Promise<CommandResult> {
   const abort = new AbortController();
   const stop = setTimeout(() => abort.abort(), COMMAND_TIMEOUT_MS);
-  const result = await sendCommand(doFetch, key ?? '', method, path, body, abort.signal);
+  const result = await sendCommand(doFetch, method, path, body, abort.signal);
   clearTimeout(stop);
   return result;
 }
 
+// Sign out: the server ends the session and clears the cookie.
+panel.signOut.addEventListener('click', async () => {
+  if (panel.signOut.disabled) return;
+  panel.signOut.disabled = true;
+  panel.accountMsg.textContent = 'Signing out…';
+  const result = await run('POST', LOGOUT_PATH, {});
+  panel.signOut.disabled = false;
+  if (result.kind === 'retry') {
+    panel.accountMsg.textContent = 'No answer from the server. Press Sign out again.';
+    return;
+  }
+  if (result.kind === 'rejected') {
+    panel.accountMsg.textContent = `Not signed out: ${result.error}.`;
+    return;
+  }
+  panel.accountMsg.textContent = '';
+  signedOut();
+});
+
+// The link leaves the page; an old "not an admin" note should not wait for it.
+panel.signIn.addEventListener('click', () => {
+  panel.notice.hidden = true;
+});
+
 async function save(): Promise<void> {
-  if (!key || panel.save.disabled) return;
+  if (!state.data || panel.save.disabled) return;
   const form = panel.readForm();
   const problem = settingsProblem(form);
   if (problem) {
@@ -158,7 +177,7 @@ async function save(): Promise<void> {
   panel.saveMsg.textContent = 'Saving…';
   const result = await run('PUT', SETTINGS_PATH, body);
   panel.save.disabled = false;
-  if (result.kind === 'unauthorized') return lostKey();
+  if (result.kind === 'unauthorized') return signedOut();
   if (result.kind === 'retry') {
     panel.saveMsg.textContent = 'No answer from the server. Press SAVE SETTINGS again; it sends the same change.';
     return;
@@ -197,7 +216,7 @@ panel.cancel.addEventListener('click', () => {
   panel.reset.hidden = false;
 });
 panel.confirm.addEventListener('click', async () => {
-  if (!key || panel.confirm.disabled) return;
+  if (!state.data || panel.confirm.disabled) return;
   const body = { changeId: resetPending.idFor(RESET_PATH, {}) };
   panel.confirm.disabled = true;
   panel.cancel.disabled = true;
@@ -205,7 +224,7 @@ panel.confirm.addEventListener('click', async () => {
   const result = await run('POST', RESET_PATH, body);
   panel.confirm.disabled = false;
   panel.cancel.disabled = false;
-  if (result.kind === 'unauthorized') return lostKey();
+  if (result.kind === 'unauthorized') return signedOut();
   if (result.kind === 'retry') {
     resetUnsure = true;
     panel.resetMsg.textContent = 'No answer from the server. Press Confirm reset again; it will not start a second new event.';
@@ -229,14 +248,14 @@ function showPlayers(): void {
 }
 
 async function hide(p: OpPlayer, hidden: boolean): Promise<void> {
-  if (!key || hiding) return;
+  if (!state.data || hiding) return;
   hiding = true;
   const what = { playerId: p.playerId, hidden };
   const body = { changeId: hidePending.idFor(HIDE_PATH, what), ...what };
   panel.playersMsg.textContent = hidden ? `Hiding ${p.nick}…` : `Showing ${p.nick} again…`;
   const result = await run('POST', HIDE_PATH, body);
   hiding = false;
-  if (result.kind === 'unauthorized') return lostKey();
+  if (result.kind === 'unauthorized') return signedOut();
   if (result.kind === 'retry') {
     panel.playersMsg.textContent = 'No answer from the server. Press the button again; it sends the same change.';
     return;
@@ -248,5 +267,118 @@ async function hide(p: OpPlayer, hidden: boolean): Promise<void> {
 
 panel.search.addEventListener('input', showPlayers);
 
-panel.keyInput.value = key ?? '';
+// ---- admins ----
+
+function showAdmins(): void {
+  panel.renderAdmins(adminList, (a) => void removeAdmin(a));
+}
+
+async function addAdmin(): Promise<void> {
+  if (!state.data || adminBusy) return;
+  const email = panel.adminEmail.value.trim();
+  const problem = adminEmailProblem(email);
+  if (problem) {
+    panel.adminsMsg.textContent = problem;
+    return;
+  }
+  adminBusy = true;
+  panel.addAdmin.disabled = true;
+  panel.adminsMsg.textContent = `Adding ${email}…`;
+  const result = await run('POST', ADMINS_PATH, { email });
+  adminBusy = false;
+  panel.addAdmin.disabled = false;
+  if (result.kind === 'unauthorized') return signedOut();
+  if (result.kind === 'retry') {
+    panel.adminsMsg.textContent = 'No answer from the server. Press Add again.';
+    return;
+  }
+  if (result.kind === 'rejected') {
+    panel.adminsMsg.textContent = result.error === 'invalid' ? 'Not added: that is not a valid email address.' : `Not added: ${result.error}.`;
+    return;
+  }
+  panel.adminEmail.value = '';
+  panel.adminsMsg.textContent = `${email} can sign in now.`;
+  void refresh();
+}
+
+async function removeAdmin(a: OpAdmin): Promise<void> {
+  if (!state.data || adminBusy || a.owner) return;
+  adminBusy = true;
+  panel.adminsMsg.textContent = `Removing ${a.email}…`;
+  const result = await run('POST', ADMINS_REMOVE_PATH, { email: a.email });
+  adminBusy = false;
+  if (result.kind === 'unauthorized') return signedOut();
+  if (result.kind === 'retry') {
+    panel.adminsMsg.textContent = 'No answer from the server. Press Remove again.';
+    return;
+  }
+  if (result.kind === 'rejected') {
+    panel.adminsMsg.textContent = result.status === 409 ? 'The owner cannot be removed.'
+      : result.status === 404 ? `${a.email} is not an admin any more.` : `Not removed: ${result.error}.`;
+  } else {
+    panel.adminsMsg.textContent = `${a.email} is removed.`;
+  }
+  void refresh();
+}
+
+panel.adminForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  void addAdmin();
+});
+panel.addAdmin.addEventListener('click', () => void addAdmin());
+
+// ---- iPad links ----
+
+async function newLink(): Promise<void> {
+  if (!state.data || linkBusy) return;
+  const label = panel.linkLabel.value.trim();
+  const problem = linkLabelProblem(label);
+  if (problem) {
+    panel.linksMsg.textContent = problem;
+    return;
+  }
+  linkBusy = true;
+  panel.newLink.disabled = true;
+  panel.linksMsg.textContent = 'Creating the link…';
+  const result = await run('POST', LINKS_PATH, { label });
+  linkBusy = false;
+  panel.newLink.disabled = false;
+  if (result.kind === 'unauthorized') return signedOut();
+  if (result.kind === 'retry') {
+    // No changeId here: a second press could make a second link, so look first.
+    panel.linksMsg.textContent = 'No answer from the server. Check the list before pressing New link again.';
+    void refresh();
+    return;
+  }
+  if (result.kind === 'rejected') {
+    panel.linksMsg.textContent = `Not created: ${result.error}.`;
+    return;
+  }
+  panel.linkLabel.value = '';
+  panel.linksMsg.textContent = `Link "${label}" created. Open it once on that iPad.`;
+  void refresh();
+}
+
+async function revoke(l: LinkView): Promise<void> {
+  if (!state.data || linkBusy) return;
+  linkBusy = true;
+  panel.linksMsg.textContent = `Revoking "${l.label}"…`;
+  const result = await run('POST', LINKS_REVOKE_PATH, { id: l.id });
+  linkBusy = false;
+  if (result.kind === 'unauthorized') return signedOut();
+  if (result.kind === 'retry') {
+    panel.linksMsg.textContent = 'No answer from the server. Press Revoke again.';
+    return;
+  }
+  panel.linksMsg.textContent = result.kind === 'ok' ? `Link "${l.label}" is revoked.`
+    : result.status === 404 ? `Link "${l.label}" was already revoked.` : `Not revoked: ${result.error}.`;
+  void refresh();
+}
+
+panel.linkForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  void newLink();
+});
+panel.newLink.addEventListener('click', () => void newLink());
+
 void refresh();

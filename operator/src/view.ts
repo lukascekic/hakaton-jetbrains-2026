@@ -3,8 +3,8 @@
 // only while the operator is not editing it. Server text goes in through
 // textContent only, never as markup (I8).
 import type { OpStateResponse } from '@hakaton/contract';
-import type { OpPlayer, Settings } from './command';
-import { opView, statusText, type OpState } from './logic';
+import { EMAIL_MAX, LABEL_MAX, type OpAdmin, type OpPlayer, type Settings } from './command';
+import { LOGIN_PATH, opView, statusText, type LinkView, type OpState } from './logic';
 
 type Doc = Pick<Document, 'createElement'>;
 
@@ -36,9 +36,10 @@ function toggle(doc: Doc, label: string): { row: HTMLLabelElement; box: HTMLInpu
 }
 
 export const CHECKLIST = [
-  'Enter the operator key and press Connect.',
+  'Press Sign in with Google and pick an admin account.',
   'Press START NEW EVENT, then Confirm reset.',
   'Pick the content pack and press SAVE SETTINGS.',
+  'If iPad links is empty, type a label there and press New link.',
   'Press Open booth screen. Click the booth screen once: it goes full screen.',
   'Keep the Mac awake: in Terminal run caffeinate -d and leave that window open.',
 ];
@@ -53,20 +54,34 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
   const title = h(doc, 'div', 'top');
   title.append(h(doc, 'span', 'op-title', 'Settings · Kodee Jump'));
 
-  // key
-  const keyInput = h(doc, 'input');
-  keyInput.type = 'password';
-  keyInput.autocomplete = 'off';
-  keyInput.spellcheck = false;
-  const connect = button(doc, 'Connect', 'btn primary');
-  const lock = button(doc, 'Lock');
-  const keyForm = h(doc, 'form', 'op-key');
-  const keyRow = h(doc, 'div', 'op-two');
-  keyRow.append(connect, lock);
-  keyForm.append(field(doc, 'Operator key', keyInput), keyRow);
+  // sign-in: a plain link, so the browser goes to Google and comes back
+  const notice = h(doc, 'div', 'op-msg');
+  notice.setAttribute('role', 'alert');
+  notice.hidden = true;
+  const signIn = h(doc, 'a', 'btn primary', 'Sign in with Google');
+  signIn.href = LOGIN_PATH;
+  const signedOut = h(doc, 'div', 'op-signin');
+  signedOut.append(signIn, h(doc, 'div', 'op-note dim', 'Use the Google account an admin added to this panel.'));
+  signedOut.hidden = true;
+
+  // who is signed in
+  const meEmail = h(doc, 'b');
+  const meOwner = h(doc, 'i', 'op-tag', 'owner');
+  const signOut = button(doc, 'Sign out');
+  const accountMsg = h(doc, 'div', 'op-msg');
+  const account = h(doc, 'div', 'op-account');
+  {
+    const who = h(doc, 'div', 'op-pinfo');
+    const line = h(doc, 'span', undefined, 'Signed in as');
+    const name = h(doc, 'div');
+    name.append(meEmail, meOwner);
+    who.append(line, name);
+    account.append(who, signOut);
+  }
+  account.hidden = true;
   const status = h(doc, 'div', 'pill');
 
-  // everything that needs a key
+  // everything that needs a session
   const main = h(doc, 'div', 'op-main');
 
   // event and game settings
@@ -110,8 +125,30 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
   const open = h(doc, 'a', 'btn', 'Open booth screen');
   open.target = '_blank';
   open.rel = 'noopener noreferrer';
-  const noLink = h(doc, 'div', 'op-note dim', 'The server gave no valid booth screen address.');
+  const noLink = h(doc, 'div', 'op-note dim');
   const awake = h(doc, 'div', 'op-note dim', AWAKE_NOTE);
+
+  // iPad links: one per iPad, each with its own display key
+  const links = h(doc, 'div', 'op-links');
+  const linkLabel = h(doc, 'input');
+  linkLabel.maxLength = LABEL_MAX;
+  linkLabel.autocomplete = 'off';
+  const newLink = button(doc, 'New link', 'btn primary');
+  const linkForm = h(doc, 'form', 'op-add');
+  linkForm.append(field(doc, 'Link label', linkLabel), newLink);
+  const linksMsg = h(doc, 'div', 'op-msg');
+
+  // admins: who may sign in to this panel
+  const admins = h(doc, 'div', 'op-admins');
+  const adminEmail = h(doc, 'input');
+  adminEmail.type = 'email';
+  adminEmail.maxLength = EMAIL_MAX;
+  adminEmail.autocomplete = 'off';
+  adminEmail.spellcheck = false;
+  const addAdmin = button(doc, 'Add', 'btn primary');
+  const adminForm = h(doc, 'form', 'op-add');
+  adminForm.append(field(doc, 'Admin email', adminEmail), addAdmin);
+  const adminsMsg = h(doc, 'div', 'op-msg');
 
   // now
   const statDefs: [keyof OpStateResponse['stats'], string][] = [
@@ -161,6 +198,11 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     open,
     noLink,
     awake,
+    h(doc, 'h3', undefined, 'iPad links'),
+    links,
+    linkForm,
+    h(doc, 'div', 'op-note dim', 'Open a link once on its iPad. Revoke it and that iPad stops showing the booth screen.'),
+    linksMsg,
     h(doc, 'h3', undefined, 'Now'),
     statsBox,
     health,
@@ -172,13 +214,18 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     players,
     h(doc, 'div', 'op-note dim', 'Hides the player everywhere, also after a nickname change.'),
     playersMsg,
+    h(doc, 'h3', undefined, 'Admins'),
+    admins,
+    adminForm,
+    h(doc, 'div', 'op-note dim', 'An admin signs in with that Google account. The owner cannot be removed.'),
+    adminsMsg,
     h(doc, 'h3', undefined, 'How to run'),
     list,
     reset,
     confirmRow,
     resetMsg,
   );
-  root.replaceChildren(title, keyForm, status, main);
+  root.replaceChildren(title, notice, signedOut, account, accountMsg, status, main);
 
   function readForm(): Settings {
     const checked = diffs.find((r) => r.checked);
@@ -216,22 +263,28 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     const text = statusText(state.status);
     status.textContent = text ?? `Server OK · ${state.data ? state.data.stats.playingNow : 0} playing`;
     status.className = text ? 'pill off' : 'pill';
+    signedOut.hidden = state.status !== 'signedout';
     main.hidden = state.data === null;
+    account.hidden = state.data === null;
     const data = state.data;
     if (!data) {
-      // Locked or key refused: nothing from the last session stays in the page,
-      // least of all the booth screen link with its display key (review 07, R3).
+      // Signed out or session refused: nothing from the last session stays in the
+      // page, least of all a booth screen link with its display key (review 07, R3).
       open.removeAttribute('href');
-      for (const el of [hours, players]) el.replaceChildren();
-      for (const el of [saveMsg, resetMsg, playersMsg]) el.textContent = '';
+      for (const el of [hours, players, links, admins]) el.replaceChildren();
+      for (const el of [saveMsg, resetMsg, playersMsg, linksMsg, adminsMsg, meEmail]) el.textContent = '';
       confirmRow.hidden = true;
       reset.hidden = false;
       return;
     }
+    meEmail.textContent = data.me ? data.me.email : '';
+    meOwner.hidden = !data.me?.owner;
     const view = opView(data);
     if (view.tabletUrl) open.href = view.tabletUrl;
+    else open.removeAttribute('href');
     open.hidden = view.tabletUrl === null;
-    noLink.hidden = view.tabletUrl !== null;
+    noLink.textContent = view.noLink ?? '';
+    noLink.hidden = view.noLink === null;
     statDefs.forEach(([k], i) => (statEls[i].textContent = String(data.stats[k])));
     health.textContent = view.health;
     hours.replaceChildren(
@@ -271,9 +324,59 @@ export function buildPanel(doc: Doc, root: HTMLElement) {
     if (list.length === 0) players.replaceChildren(h(doc, 'div', 'op-note dim', 'No players.'));
   }
 
+  /** One row per iPad link, newest first, with a Revoke button. */
+  function renderLinks(list: readonly LinkView[], onRevoke: (link: LinkView) => void): void {
+    links.replaceChildren(
+      ...list.map((l) => {
+        const row = h(doc, 'div', 'op-player op-link');
+        const info = h(doc, 'div', 'op-pinfo');
+        info.append(h(doc, 'b', undefined, l.label));
+        if (l.url) {
+          const a = h(doc, 'a', 'mono', l.url);
+          a.href = l.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          info.append(a);
+        } else {
+          info.append(h(doc, 'span', undefined, 'No valid address'));
+        }
+        const b = button(doc, 'Revoke');
+        b.addEventListener('click', () => onRevoke(l));
+        row.append(info, b);
+        return row;
+      }),
+    );
+    if (list.length === 0) links.replaceChildren(h(doc, 'div', 'op-note dim', 'No iPad links.'));
+  }
+
+  /** One row per admin; every admin but the owner has a Remove button. */
+  function renderAdmins(list: readonly OpAdmin[], onRemove: (admin: OpAdmin) => void): void {
+    admins.replaceChildren(
+      ...list.map((a) => {
+        const row = h(doc, 'div', 'op-player op-admin');
+        const info = h(doc, 'div', 'op-pinfo');
+        const marks = h(doc, 'span', 'op-marks');
+        if (a.owner) marks.append(h(doc, 'i', 'op-tag', 'owner'));
+        if (a.signedIn) marks.append(h(doc, 'i', 'op-tag on', 'signed in'));
+        info.append(h(doc, 'b', undefined, a.email), marks);
+        row.append(info);
+        if (!a.owner) {
+          const b = button(doc, 'Remove');
+          b.addEventListener('click', () => onRemove(a));
+          row.append(b);
+        }
+        return row;
+      }),
+    );
+    if (list.length === 0) admins.replaceChildren(h(doc, 'div', 'op-note dim', 'No admins.'));
+  }
+
   return {
     search, playersMsg, renderPlayers,
-    keyInput, keyForm, connect, lock, settingsForm, eventName, prizes, diffs, pack, revive: revive.box, bank: bank.box,
+    notice, signIn, signOut, accountMsg,
+    links, linkForm, linkLabel, newLink, linksMsg, renderLinks,
+    admins, adminForm, adminEmail, addAdmin, adminsMsg, renderAdmins,
+    settingsForm, eventName, prizes, diffs, pack, revive: revive.box, bank: bank.box,
     save, saveMsg, reset, confirmRow, cancel, confirm, resetMsg, readForm, fillForm, render,
   };
 }

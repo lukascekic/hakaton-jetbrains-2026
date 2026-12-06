@@ -1,6 +1,7 @@
 // Booth screen in three real engines, without starting a server: page.route
 // serves the built dist/web and answers /api/tablet itself.
 // Run after `npm run build`:  node tablet/test/e2e.mjs [screenshot dir]
+// E2E_BROWSERS=webkit,chromium picks the engines (default: all three).
 // Exit code 1 if any check fails.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
@@ -12,6 +13,8 @@ const KEY = 'display-key-e2e';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 const OURS = { 'Content-Type': 'application/json', 'X-Contract-Version': '3', 'Cache-Control': 'no-store' };
 const out = process.argv[2] ?? 'e2e-out';
+const ENGINES = { webkit, chromium, firefox };
+const WANTED = (process.env.E2E_BROWSERS ?? 'webkit,chromium,firefox').split(',').map((s) => s.trim()).filter(Boolean);
 mkdirSync(out, { recursive: true });
 
 const nicks = ['Mika', 'Ana', 'Kodee-4821', 'Jova', 'Kodee-3310', 'Lena', 'Kodee-9077', 'Zoka'];
@@ -91,7 +94,9 @@ async function layoutFits(page) {
   });
 }
 
-for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefox', firefox]]) {
+for (const name of WANTED) {
+  const type = ENGINES[name];
+  if (!type) throw new Error(`unknown engine ${name}`);
   const browser = await type.launch();
   for (const size of [{ width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
     const tag = `${name} ${size.width}x${size.height}`;
@@ -138,6 +143,22 @@ for (const [name, type] of [['webkit', webkit], ['chromium', chromium], ['firefo
     await offline.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
     check(!(await offline.isVisible()), `${name}: criterion 4, back without a touch`);
     check(problems.filter((p) => !p.includes('502')).length === 0, `${name}: no errors through the outage ${problems.join(' | ')}`);
+    await context.close();
+  }
+
+  // Task 10: the link is revoked after a good picture. A 401 leaves only
+  // "Display key not valid", and nothing of the old picture stays in the page.
+  {
+    let revoked = false;
+    const refused = (route) => route.fulfill({ status: 401, body: JSON.stringify({ error: 'unauthorized', message: 'x' }), headers: OURS });
+    const { context, page, problems } = await open(browser, { width: 1024, height: 768 }, (r) => (revoked ? refused(r) : fine(r)));
+    await page.getByText('RECORD', { exact: true }).waitFor({ timeout: 5000 });
+    revoked = true;
+    await page.getByText('Display key not valid').waitFor({ timeout: 4000 });
+    check(!(await page.locator('.s-screen').isVisible()) && (await page.locator('.c-screen').isVisible()), `${name}: 401 after a picture shows only the key screen`);
+    check(await page.evaluate(() => !document.body.textContent.includes('Mika') && !document.body.textContent.includes('Hakaton 2026')), `${name}: 401 leaves nothing of the old picture in the page`);
+    check(!(await page.getByText('offline — showing last data').isVisible()), `${name}: 401 is not shown as offline`);
+    check(problems.filter((p) => !p.includes('401')).length === 0, `${name}: no errors after a 401 ${problems.join(' | ')}`);
     await context.close();
   }
 
