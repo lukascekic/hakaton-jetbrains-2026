@@ -70,6 +70,10 @@ const CSS = `
 .kj-row .m { width: 16px; flex: none; color: var(--ok); font-size: 12px; text-align: center; }
 .kj-row.caret { background: var(--panel); }
 .kj-row .kw { color: var(--kw); } .kj-row .str { color: var(--str); } .kj-row .fn { color: var(--fn); } .kj-row .cmt { color: var(--cmt); }
+/* The nickname in val player = "…": a text field that looks like the string (16 px, so iOS does not zoom). */
+.kj-nick { font: 400 16px/1 var(--mono); color: var(--str); background: transparent; border: 0; border-bottom: 1px dashed var(--str); padding: 0; margin: 0; width: 17ch; outline: none; caret-color: var(--str); -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+.kj-nick:focus { border-bottom-style: solid; background: var(--panel); }
+.kj-nick:disabled { opacity: 0.6; }
 .kj-title {
   position: absolute; left: 46px; top: 18px; margin: 0; font: 700 40px/0.95 var(--mono); letter-spacing: -0.02em;
   background: var(--jb-gradient); -webkit-background-clip: text; background-clip: text; color: transparent;

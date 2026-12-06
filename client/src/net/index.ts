@@ -409,6 +409,31 @@ export function reportPosition(height: number): void {
   void call('POST', '/api/pos', body).catch(() => undefined);
 }
 
+export type NickChange = 'saved' | 'invalid' | 'failed';
+
+/**
+ * Changes the nickname (ugovor, section 2): POST /api/player with a new
+ * changeId, sent while the entry screen edits the name (Luka, 2026-12-06).
+ * The phone keeps the new name only after the server saved it; on 'failed'
+ * the player may try again, which is a new change.
+ */
+export async function changeNick(nick: string): Promise<NickChange> {
+  const name = nick.trim();
+  if (!NICK_RE.test(name)) return 'invalid';
+  const id = identityNow();
+  try {
+    const res = await call('POST', '/api/player', { changeId: uuid4(), playerId: id.playerId, nick: name });
+    if (res.status === 200) {
+      put(K_NICK, name);
+      id.nick = name;
+      return 'saved';
+    }
+    return res.status === 400 ? 'invalid' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 /** Subscribes to state changes of every run this page sends. Returns an unsubscribe function. */
 export function onRunState(listener: (s: RunState) => void): () => void {
   listeners.add(listener);

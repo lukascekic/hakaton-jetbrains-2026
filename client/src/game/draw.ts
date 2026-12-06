@@ -58,6 +58,11 @@ const KICK_MS = 120;
 /** The screen edge pulses this many steps before the swarm speeds up (half a second). */
 const PULSE_STEPS = 30;
 
+/** The protection counter on the Problems bar: whole seconds left, never 0 while it lasts. */
+export function protectedLabel(stepsLeft: number): string {
+  return `// protected ${Math.max(1, Math.ceil(stepsLeft / 60))} s`;
+}
+
 /** Dot-matrix letters, 5 columns by 7 rows, for the dotted "AIR" on the AIR button (Luka, 2026-12-06). */
 const DOT_ROWS = 7;
 const DOT_GLYPHS: Record<string, readonly string[]> = {
@@ -810,7 +815,10 @@ export class Renderer {
     ctx.fillRect(0, top, WORLD_W, h);
     ctx.fillStyle = '#33252a';
     ctx.fillRect(0, top, WORLD_W, PROBLEMS_BAR_H);
-    ctx.fillStyle = C.error;
+    // While the first-15-s protection (or the 2 s after a revive) lasts, a fall
+    // puts Kodee back: the line is green, not red (Luka, 2026-12-06).
+    const protectedSteps = v.graceLeft;
+    ctx.fillStyle = protectedSteps > 0 ? C.ok : C.error;
     ctx.fillRect(0, top, WORLD_W, 2);
     ctx.font = `700 13px ${UI}`;
     ctx.fillStyle = C.text;
@@ -830,6 +838,12 @@ export class Renderer {
     ctx.fillStyle = C.editor;
     ctx.textAlign = 'center';
     ctx.fillText(label, cx + cw / 2, my + 1);
+    if (protectedSteps > 0) {
+      ctx.font = `400 12px ${MONO}`;
+      ctx.fillStyle = C.ok;
+      ctx.textAlign = 'left';
+      ctx.fillText(protectedLabel(protectedSteps), cx + cw + 12, my + 1);
+    }
     const at = (now - this.arrowsAt) / ARROWS_MS;
     if (at >= 0 && at < 1) {
       ctx.font = `700 11px ${MONO}`;

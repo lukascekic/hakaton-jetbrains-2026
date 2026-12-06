@@ -7,7 +7,7 @@
 import type { RoundConfig, RoundDescriptor } from '@hakaton/contract';
 import { replay, restore, shapeOf, SIM_VERSION, view, type GateLogEntry, type Input } from '@hakaton/sim';
 import { startGame } from './game/game';
-import { initNet, loadRound, onRunState, reportPosition, submitRun, type RoundInfo, type RunState } from './net';
+import { changeNick, initNet, loadRound, onRunState, reportPosition, submitRun, type RoundInfo, type RunState } from './net';
 import { dropFrozen, frozenRun, offerBank, onFall, recruitMission, type Fall, type FallResult, type Mission } from './ui/hall-port';
 import { pickLesson } from './ui/lesson';
 import { continueFrom, runRound, type RoundPlan, type StartGame } from './ui/round';
@@ -216,7 +216,7 @@ async function boot(): Promise<void> {
   if (!versionOk(info)) return;
   if (mission === null && (await resumeFrozen(info))) return;
   // loadRound may have brought the server's nickname into the identity.
-  const entry = showStart(app, { nick: me.nick, reviveFor: mission?.forNick ?? null }, () => {
+  const entry = showStart(app, { nick: me.nick, reviveFor: mission?.forNick ?? null, rename: changeNick }, () => {
     startRound(info, mission);
     entry.close();
   });

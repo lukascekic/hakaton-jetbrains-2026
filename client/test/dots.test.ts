@@ -23,3 +23,12 @@ describe('dotMatrix', () => {
     expect(dotMatrix('A?').on).toEqual(dotMatrix('A').on);
   });
 });
+
+describe('protectedLabel', () => {
+  it('counts whole seconds down and never shows 0 while the protection lasts', async () => {
+    const { protectedLabel } = await import('../src/game/draw');
+    expect(protectedLabel(900)).toBe('// protected 15 s');
+    expect(protectedLabel(61)).toBe('// protected 2 s');
+    expect(protectedLabel(1)).toBe('// protected 1 s');
+  });
+});
