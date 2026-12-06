@@ -32,7 +32,10 @@ function buildPatterns() {
     { name: 'bearer-token', re: /\bBearer\s+[A-Za-z0-9._~+/-]{24,}=*/ },
     // A token carried in a URL, after # ? or &. This is how the probe write
     // token travels to the phone, and how one was pasted into a chat.
-    { name: 'token-in-url', re: /[#?&](?:t|token|access_token|key|api_key|apikey|secret)=[A-Za-z0-9._~-]{16,}/ },
+    { name: 'token-in-url', re: /[#?&](?:t|token|access_token|key|api_key|apikey|secret)=([A-Za-z0-9._~-]{16,})/ },
+    // A header or field whose name ends in token, key or secret, followed by
+    // a long value that contains a digit (so property paths do not match).
+    { name: 'token-field', re: /\b[A-Za-z-]*(?:token|api-key|apikey|secret)["']?\s*[:=]\s*["']?(?=[A-Za-z0-9._~+/-]*\d)([A-Za-z0-9._~+/-]{16,})/i },
     // A URL that carries user and password before the host; the password
     // part must look like a value, and a few documentation words are skipped.
     { name: 'url-with-password', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`<>{}$]+:(?!(?:password|passwd|secret|changeme|example|placeholder)@)[^\s@/'"`<>{}$*.]{6,}@[A-Za-z0-9.-]+/ },
@@ -41,7 +44,7 @@ function buildPatterns() {
     // NAME=value, or "NAME": "value", where the value has at least 8
     // characters and is not a placeholder. No space is allowed after "=", so
     // an empty NAME= followed by other text is not a finding.
-    patterns.push({ name: `env:${name}`, re: new RegExp(`\\b${name}["']?(?:=|\\s*:\\s*)["']?(?![<$\\[{(.]|changeme|example|placeholder|redacted)[A-Za-z0-9+/_-]{8,}`, 'i') });
+    patterns.push({ name: `env:${name}`, re: new RegExp(`\\b${name}["']?(?:=|\\s*:\\s*)["']?(?![<$\\[{(.]|changeme|example|placeholder|redacted|value\\b|vrednost\\b)([A-Za-z0-9+/_-]{8,})`, 'i') });
   }
   return patterns;
 }
@@ -49,7 +52,8 @@ function buildPatterns() {
 const hashOf = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 // Values that leaked and were then replaced by their owner. The file holds
-// SHA-256 of the matched text, never the value. A listed value is reported,
+// SHA-256 of the value part of the match, so one line covers every form in
+// which the same value appears. The value itself is never stored. A listed value is reported,
 // but it no longer fails the scan: it opens nothing any more.
 function revokedHashes() {
   const file = path.join(DEPLOY_DIR, 'revoked.sha256');
@@ -71,7 +75,7 @@ function scanText(text, label, patterns, findings) {
     const line = lines[i].replace(/\\[nrt"]/g, ' ');
     for (const pattern of patterns) {
       const match = pattern.re.exec(line);
-      if (match) findings.push({ where: `${label}:${i + 1}`, pattern: pattern.name, hash: hashOf(match[0]) });
+      if (match) findings.push({ where: `${label}:${i + 1}`, pattern: pattern.name, hash: hashOf(match[1] ?? match[0]) });
     }
   }
 }
@@ -112,6 +116,7 @@ function selfTest(patterns) {
     'bearer-token': 'Authorization: Bea' + 'rer ' + fill(32, 'x'),
     'url-with-password': 'postgres' + '://user:' + fill(12, 'p') + '@db.internal/app',
     'token-in-url': 'https://example.rs/#' + 't=' + fill(32, '5'),
+    'token-field': 'X-Probe-' + 'Token: ' + fill(31, 'c') + '7',
   };
   for (const name of envNames()) planted[`env:${name}`] = `${name}=` + fill(16, 'k');
 
@@ -138,7 +143,7 @@ function selfTest(patterns) {
   const clean = path.join(dir, 'clean.txt');
   const cleanLines = [];
   for (const name of envNames()) cleanLines.push(`${name}=`, `${name}=<set on the server>`, `${name}=$(openssl rand -hex 16)`);
-  cleanLines.push('https://example.rs/path', 'user@host:/srv/app', '');
+  cleanLines.push('https://example.rs/path', 'user@host:/srv/app', 'secret: process.env.SESSION_SECRET', '');
   fs.writeFileSync(clean, cleanLines.join(String.fromCharCode(10)));
   const cleanFindings = Object.assign([], { notChecked: [] });
   scanFile(clean, 'clean.txt', patterns, cleanFindings);
@@ -186,7 +191,7 @@ function scanRepo(root, label) {
     const added = line.replace(/\\[nrt"]/g, ' ');
     for (const pattern of patterns) {
       const match = pattern.re.exec(added);
-      if (match) findings.push({ where: `${label}-history/${commit}`, pattern: pattern.name, hash: hashOf(match[0]) });
+      if (match) findings.push({ where: `${label}-history/${commit}`, pattern: pattern.name, hash: hashOf(match[1] ?? match[0]) });
     }
   }
   scopes.push(`${label} history: ${commits} commits, all branches`);
