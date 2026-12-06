@@ -1,7 +1,7 @@
 // The phone's link to the server (client/src/net), against a fake fetch and a
 // fake localStorage. Each test loads the module fresh.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RunResponse } from '@hakaton/contract';
+import { CONTRACT_VERSION, type RunResponse } from '@hakaton/contract';
 import type { FinishedRun, RunState } from '../src/net/index';
 
 class MemoryStorage {
@@ -15,7 +15,8 @@ class MemoryStorage {
 }
 const broken = new Proxy({}, { get() { throw new Error('SecurityError: storage is disabled'); } });
 
-const OUR = { 'X-Contract-Version': '3', 'Content-Type': 'application/json' };
+// The server speaks the phone's own contract version; an older one is a separate case (review 06, B2).
+const OUR = { 'X-Contract-Version': String(CONTRACT_VERSION), 'Content-Type': 'application/json' };
 const reply = (status: number, body: unknown, ours = true) =>
   new Response(JSON.stringify(body), { status, headers: ours ? OUR : { 'Content-Type': 'application/json' } });
 
@@ -141,5 +142,40 @@ describe('net', () => {
     await net.initNet();
     const info = await net.loadRound();
     expect(info).toMatchObject({ fromCache: true, round, pack });
+  });
+});
+
+describe('changeNick (Luka, 2026-12-06: the nickname is changed in the code line)', () => {
+  it('sends POST /api/player with a new changeId and keeps the name only after the server saved it', async () => {
+    const storage = new MemoryStorage();
+    const { net, fetchMock } = await freshNet(storage, async () => reply(200, { changeId: 'x', status: 'saved' }));
+    const me = await net.initNet();
+    expect(await net.changeNick('  Mika  ')).toBe('saved');
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe('/api/player');
+    const body = JSON.parse(String(init!.body));
+    expect(body).toMatchObject({ playerId: me.playerId, nick: 'Mika' });
+    expect(body.changeId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(me.nick).toBe('Mika');
+    expect(storage.getItem('game.nick')).toBe('Mika');
+  });
+
+  it('a name the rules refuse is not sent', async () => {
+    const { net, fetchMock } = await freshNet(new MemoryStorage(), async () => reply(200, {}));
+    await net.initNet();
+    const before = fetchMock.mock.calls.length;
+    expect(await net.changeNick('<script>')).toBe('invalid');
+    expect(await net.changeNick('a'.repeat(17))).toBe('invalid');
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+
+  it('no server: failed, and the old name stays', async () => {
+    const storage = new MemoryStorage();
+    const { net } = await freshNet(storage, async () => { throw new TypeError('offline'); });
+    const me = await net.initNet();
+    const old = me.nick;
+    expect(await net.changeNick('Mika')).toBe('failed');
+    expect(me.nick).toBe(old);
+    expect(storage.getItem('game.nick')).toBe(old);
   });
 });

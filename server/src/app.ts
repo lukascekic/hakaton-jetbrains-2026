@@ -5,8 +5,16 @@ import { CONTRACT_VERSION, HEADER_CONTRACT_VERSION, HEADER_SIM_VERSION, SMALL_BO
 import { SIM_VERSION } from '@hakaton/sim';
 import type { Ctx } from './ctx';
 import type { Env } from './env';
+import { applyHallEvent, createHallState } from './hall/revive';
+import { Tower } from './hall/tower';
 import { CACHE_IMMUTABLE, loadPacks, loadStatic, type LoadedPack, type StaticFile } from './files';
+import { opRoutes } from './routes/op';
 import { opStateRoutes } from './routes/opState';
+import { bankRoutes } from './routes/bank';
+import { playerRoutes } from './routes/player';
+import { serviceWorkerRoutes } from './routes/sw';
+import { tableRoutes } from './routes/table';
+import { reviveRoutes } from './routes/revive';
 import { roundRoutes } from './routes/round';
 import { runRoutes } from './routes/run';
 import { tabletRoutes } from './routes/tablet';
@@ -18,6 +26,13 @@ export interface AppDeps {
   env: Env;
   store: EventStore;
   now: () => number;
+  /**
+   * An event is on disk but applying it to the state in memory failed. The
+   * default stops the process: the container starts it again and the state is
+   * rebuilt from the table, so no read is ever served from a half-applied
+   * state (plan decision 11; review 06, finding B3). Tests pass their own.
+   */
+  onApplyError?: (err: unknown, event: StoredEvent) => void;
 }
 
 export interface App {
@@ -28,21 +43,45 @@ export interface App {
   record: (e: NewEvent) => StoredEvent;
 }
 
-export function buildApp({ env, store, now }: AppDeps): App {
+function stopProcess(err: unknown, event: StoredEvent): void {
+  console.error(`event ${event.id} (${event.type}) is written but could not be applied; stopping so the state is rebuilt from the table`, err);
+  process.exit(70);
+}
+
+export function buildApp({ env, store, now, onApplyError }: AppDeps): App {
   const startedAt = now();
   const state = createState();
-  for (const e of store.readAll()) applyEvent(state, e);
+  const hall = createHallState();
+  for (const e of store.readAll()) {
+    applyEvent(state, e);
+    applyHallEvent(hall, e);
+  }
   const record = (e: NewEvent): StoredEvent => {
-    const stored = store.append(e);
-    applyEvent(state, stored);
+    // From the write to the state change: any exception may come after the COMMIT (the
+    // store has steps after it), so the state in memory can no longer be trusted. The
+    // process stops and is rebuilt from the table (review 06, findings B3 and C2).
+    // Handlers never write a key that is already there, so a failing write is never routine.
+    let stored: StoredEvent | null = null;
+    try {
+      stored = store.append(e);
+      applyEvent(state, stored);
+      applyHallEvent(hall, stored);
+    } catch (err) {
+      (onApplyError ?? stopProcess)(err, stored ?? { ...e, id: -1 });
+      throw err;
+    }
     return stored;
   };
 
   const pages = loadStatic(env.staticDir);
   const packs = loadPacks(env.contentDir);
-  const ctx: Ctx = { env, store, state, packs, now, record, runtime: { startedAt, rejected: 0 } };
+  const ctx: Ctx = { env, store, state, hall, tower: new Tower(), packs, now, record, runtime: { startedAt, rejected: 0 } };
   // Hours whose boundary passed while the server was down get hour_final before the first request.
   closeHours(ctx);
+
+  /** Events in the table when a request arrived; P2 cuts only replies whose command wrote one. */
+  const eventsAtStart = new WeakMap<object, number>();
+  const startedAtNs = new WeakMap<object, bigint>();
 
   const fastify = Fastify({
     logger: false,
@@ -56,6 +95,23 @@ export function buildApp({ env, store, now }: AppDeps): App {
       reply.header(HEADER_CONTRACT_VERSION, String(CONTRACT_VERSION));
       reply.header('Cache-Control', 'no-store');
     }
+    eventsAtStart.set(req, state.events);
+    startedAtNs.set(req, process.hrtime.bigint());
+  });
+
+  // Check P2 (ugovor, section 12): a command whose event was written loses its reply.
+  fastify.addHook('onSend', async (req, reply, payload) => {
+    // Criterion 3 of task 06 is measured on the server: time from the request reaching the app to the reply.
+    const t0 = startedAtNs.get(req);
+    if (t0 !== undefined && req.url.startsWith('/api/')) {
+      reply.header('Server-Timing', `app;dur=${(Number(process.hrtime.bigint() - t0) / 1e6).toFixed(2)}`);
+    }
+    const before = eventsAtStart.get(req);
+    if (env.faultDropAfterCommit > 0 && (req.method === 'POST' || req.method === 'PUT') && req.url.startsWith('/api/')
+      && reply.statusCode < 300 && before !== undefined && state.events > before && Math.random() < env.faultDropAfterCommit) {
+      req.raw.socket?.destroy();
+    }
+    return payload;
   });
 
   fastify.addHook('onResponse', async (req, reply) => {
@@ -85,6 +141,12 @@ export function buildApp({ env, store, now }: AppDeps): App {
   runRoutes(fastify, ctx);
   tabletRoutes(fastify, ctx);
   opStateRoutes(fastify, ctx);
+  reviveRoutes(fastify, ctx);
+  opRoutes(fastify, ctx);
+  playerRoutes(fastify, ctx);
+  bankRoutes(fastify, ctx);
+  tableRoutes(fastify, ctx);
+  serviceWorkerRoutes(fastify, ctx, pages);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({
     ok: true,

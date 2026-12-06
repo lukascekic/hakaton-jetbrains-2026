@@ -1,0 +1,74 @@
+{
+  "formatVersion": 1,
+  "packId": "air",
+  "title": "Agents and Air",
+  "lang": "en",
+  "pairs": [
+    {
+      "id": "claims-done",
+      "enemy": { "icon": "mask", "label": "claims done" },
+      "right": { "chip": "Review" },
+      "traps": [
+        { "chip": "Commit", "why": "Commit keeps changes nobody has looked at yet." },
+        { "chip": "Rerun", "why": "A rerun gives a new claim; nothing gets checked." }
+      ],
+      "fixed": "Review diff, then commit",
+      "ask": "What do you check first in an agent's diff?"
+    },
+    {
+      "id": "lost-edits",
+      "enemy": { "icon": "clone", "label": "lost edits" },
+      "right": { "chip": "Copy" },
+      "traps": [
+        { "chip": "Merge", "why": "Merging comes later; in one shared folder the edits are already gone." },
+        { "chip": "Save", "why": "Saving more often won't stop the other agent overwriting the file." }
+      ],
+      "fixed": "New session in worktree",
+      "ask": "When is one shared checkout still fine?"
+    },
+    {
+      "id": "acts-unasked",
+      "enemy": { "icon": "robot", "label": "acts unasked" },
+      "right": { "chip": "Ask" },
+      "traps": [
+        { "chip": "Full", "why": "Full access means fewer questions, not more." },
+        { "chip": "Watch", "why": "Watching doesn't stop it; the command runs before you react." }
+      ],
+      "fixed": "Agent asks before acting",
+      "ask": "Which actions do you let an agent run alone?"
+    },
+    {
+      "id": "self-review",
+      "enemy": { "icon": "ghost", "label": "self review" },
+      "right": { "chip": "Other" },
+      "traps": [
+        { "chip": "Again", "why": "The same agent again repeats its own blind spot." },
+        { "chip": "Skip", "why": "Skipping review ships whatever the first agent missed." }
+      ],
+      "fixed": "Another agent reviews it",
+      "ask": "Which agent do you pair for reviews in Air?"
+    },
+    {
+      "id": "both-waiting",
+      "enemy": { "icon": "clock", "label": "both waiting" },
+      "right": { "chip": "Status" },
+      "traps": [
+        { "chip": "Wait", "why": "Waiting longer won't help; the agent is waiting for your answer." },
+        { "chip": "Kill", "why": "Killing the session throws away work that only needed an answer." }
+      ],
+      "fixed": "Check the session list",
+      "ask": "How many agent sessions do you run at once?"
+    },
+    {
+      "id": "wrong-line",
+      "enemy": { "icon": "bomb", "label": "wrong line" },
+      "right": { "chip": "Note" },
+      "traps": [
+        { "chip": "Redo", "why": "Redoing the whole task can break the parts that were right." },
+        { "chip": "Accept", "why": "Accepting keeps the wrong line in your code." }
+      ],
+      "fixed": "Attach line comments",
+      "ask": "Do you comment line by line or rewrite the prompt?"
+    }
+  ]
+}

@@ -51,14 +51,16 @@ export interface State {
   lastRunTs: Map<string, number>;
   /** "epoch:hour" -> winner from hour_final (null: no winner). */
   finals: Map<string, Winner | null>;
+  /** runIds entered at the booth (task 06); the first entry of a run stands. */
+  banked: Set<string>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   eventName: 'Hakaton 2026',
-  prizes: 'Kodee za rekord sata',
+  prizes: 'Kodee for the record of the hour',
   difficulty: 2,
   packId: 'kotlin',
-  reviveEnabled: false,
+  reviveEnabled: true,
   bankRequired: false,
 };
 
@@ -81,6 +83,7 @@ export function createState(): State {
     runsByHour: new Map(),
     lastRunTs: new Map(),
     finals: new Map(),
+    banked: new Set(),
   };
 }
 
@@ -93,9 +96,12 @@ export function applyEvent(state: State, e: StoredEvent): void {
     case 'event_reset':
       state.epoch += 1;
       break;
-    case 'settings_changed':
-      state.settings = { ...(e.body as { settings: Settings }).settings };
+    case 'settings_changed': {
+      // The outcome carries the settings as accepted (task 06: features not built stay off); the body as sent.
+      const accepted = (e.outcome?.body as { settings?: Settings } | undefined)?.settings;
+      state.settings = { ...(accepted ?? (e.body as { settings: Settings }).settings) };
       break;
+    }
     case 'config_issued': {
       const b = e.body as { configHash: string; config: RoundConfig };
       state.configs.set(b.configHash, b.config);
@@ -130,6 +136,11 @@ export function applyEvent(state: State, e: StoredEvent): void {
         height: out.height, verify: out.verify, mismatch: out.mismatch, why: out.why,
         late: e.ts >= hourBoundary(out.hour),
       });
+      break;
+    }
+    case 'banked': {
+      const out = (e.outcome as { body: { runId: string } }).body;
+      state.banked.add(out.runId);
       break;
     }
     case 'hour_final': {

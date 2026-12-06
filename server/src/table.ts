@@ -15,15 +15,17 @@ export interface TableRow {
 
 /**
  * Rule 1: no old_event, late, old_version or permit_invalid, and banked when
- * the run's config wanted it. The stand is not built yet, so a run that
- * needs_bank never counts; that leaves exactly the runs with why === null.
+ * the run's config wanted it. `why` holds the first reason only, and
+ * needs_bank is the last in priority, so a run with needs_bank has no other
+ * reason: it counts once it is banked (task 06). A booth entry is accepted only
+ * strictly before the hour's boundary, so a banked run also counts for the winner.
  */
-const counts = (r: RunRecord): boolean => r.why === null;
+const counts = (state: State, r: RunRecord): boolean => r.why === null || (r.why === 'needs_bank' && state.banked.has(r.runId));
 
 export function hourTable(state: State, epoch: number, hour: number, keep: (r: RunRecord) => boolean = () => true): TableRow[] {
   const best = new Map<string, RunRecord>();
   for (const r of state.runsByHour.get(hourKey(epoch, hour)) ?? []) {
-    if (!counts(r) || !keep(r) || state.hidden.has(r.playerId)) continue; // rules 1 and 5
+    if (!counts(state, r) || !keep(r) || state.hidden.has(r.playerId)) continue; // rules 1 and 5
     const cur = best.get(r.playerId);
     if (!cur || r.height > cur.height || (r.height === cur.height && r.id < cur.id)) best.set(r.playerId, r); // rule 2
   }
@@ -64,6 +66,19 @@ export function closeHours(ctx: Ctx, ts: number = ctx.now()): void {
     if (ts < hourBoundary(hour)) continue;
     ctx.record({ ts, type: 'hour_final', key: null, epoch, body: { hour, winner: winnerOf(ctx.state, epoch, hour) }, outcome: null });
   }
+}
+
+/**
+ * The first run of an hour can itself arrive at or after that hour's boundary.
+ * closeHours does not see that hour yet (it has no run), so the run handler
+ * calls this right before it records such a run: the hour gets its
+ * hour_final (no winner: a late run never counts) before any action stamped at
+ * or after its boundary (ugovor, section 12; review 06, finding A3). Only for
+ * a run about to be accepted, so a refused one leaves no trace.
+ */
+export function closeHourOf(ctx: Ctx, ts: number, epoch: number, hour: number): void {
+  if (ts < hourBoundary(hour) || ctx.state.finals.has(hourKey(epoch, hour))) return;
+  ctx.record({ ts, type: 'hour_final', key: null, epoch, body: { hour, winner: winnerOf(ctx.state, epoch, hour) }, outcome: null });
 }
 
 const hh = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Belgrade', hour: '2-digit', hourCycle: 'h23' });

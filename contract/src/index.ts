@@ -3,7 +3,7 @@
 // Change this file only together with docs/ugovor.md.
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 
-export const CONTRACT_VERSION = 3;
+export const CONTRACT_VERSION = 4;
 
 export const HEADER_SIM_VERSION = 'X-Sim-Version';
 export const HEADER_CONTRACT_VERSION = 'X-Contract-Version';
@@ -11,14 +11,15 @@ export const HEADER_DISPLAY_KEY = 'X-Display-Key';
 
 // Limits (ugovor, section 1)
 export const MAX_STEPS = 36000;
-export const MAX_INPUTS = 6000;
-export const RUN_BODY_LIMIT = 128 * 1024;
+export const MAX_INPUTS = 36000;
+/** 36000 inputs of at most 16 JSON bytes each, plus the rest of the run (contract v4). */
+export const RUN_BODY_LIMIT = 640 * 1024;
 export const SMALL_BODY_LIMIT = 2 * 1024;
 /** Letters (Latin with Serbian letters, Cyrillic), digits, space, "-" and "_". No \p{..}: it needs the u flag. */
 export const NICK_PATTERN = '^[A-Za-z0-9 _\\-ČĆŽŠĐčćžšđЀ-ӿ]{1,16}$';
 export const NICK_RE = new RegExp(NICK_PATTERN);
-/** The recorder writes at most one MOVE every this many steps (contract v2, change 3). */
-export const MOVE_EVERY_STEPS = 6;
+/** The recorder writes at most one MOVE every this many steps (contract v4: every step, so steering has no lag). */
+export const MOVE_EVERY_STEPS = 1;
 /** The phone waits at most this long for one request (ugovor, section 1). */
 export const REQUEST_TIMEOUT_MS = 8000;
 export const RETRY_DELAYS_SEC = [1, 2, 4, 8, 15] as const;
