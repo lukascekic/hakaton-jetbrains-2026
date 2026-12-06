@@ -1,17 +1,20 @@
 // Which of the two views the booth screen shows, and which table rows are
 // lit (decision B in task 07). Pure: time and rows in, state out.
 //
-// - The views swap every 5 s.
+// - Without new rows the tower is on for 7 s, then the table for 3 s
+//   (changed after review 07, round 1: was 5 s and 5 s).
 // - A new row while the tower is on switches to the table at once, unless
 //   the tower came back from a table that a new row forced; that tower
-//   stays its full 5 s. So between two forced switches the tower is on for
-//   at least 5 s, and in a crowd a new row waits at most 5 s plus one read.
+//   stays its full 7 s. So between two forced switches the tower is on for
+//   at least 7 s, and in a crowd a new row waits at most 7 s plus one read.
 // - A new row lights up for 3 s from the moment the table is visible. The
-//   table stays until the newest light ends, but never past 8 s.
+//   table stays until the newest light ends, but never past 6 s (its own
+//   3 s plus one full light).
 
-export const VIEW_MS = 5000;
+export const TOWER_MS = 7000;
+export const TABLE_MS = 3000;
 export const HIGHLIGHT_MS = 3000;
-const MAX_TABLE_MS = VIEW_MS + HIGHLIGHT_MS;
+const MAX_TABLE_MS = TABLE_MS + HIGHLIGHT_MS;
 
 export type View = 'tower' | 'table';
 
@@ -75,7 +78,7 @@ function showTable(s: Rotation, now: number, forced: boolean): Rotation {
 }
 
 function tableEnds(s: Rotation): number {
-  return Math.max(s.since + VIEW_MS, Math.min(s.litUntil, s.since + MAX_TABLE_MS));
+  return Math.max(s.since + TABLE_MS, Math.min(s.litUntil, s.since + MAX_TABLE_MS));
 }
 
 /** Moves the rotation to `now`, with the rows that arrived since the last call. */
@@ -85,7 +88,7 @@ export function advance(prev: Rotation, now: number, added: readonly string[]): 
   if (s.view === 'table' && s.pending.length > 0 && now < s.since + MAX_TABLE_MS) {
     // Visible at once: light them now. A table that lit rows was forced by
     // them, so the tower after it is not cut short. Rows that come at or after
-    // the 8 s cap stay pending for the next table (review 07, R1).
+    // the 6 s cap stay pending for the next table (review 07, R1).
     s = { ...s, lit: [...(now < s.litUntil ? s.lit : []), ...s.pending], litUntil: now + HIGHLIGHT_MS, pending: [], forced: true };
   }
 
@@ -94,9 +97,9 @@ export function advance(prev: Rotation, now: number, added: readonly string[]): 
     if (s.view === 'tower') {
       if (s.pending.length > 0 && s.interruptible) {
         s = showTable(s, now, true);
-      } else if (now - s.since >= VIEW_MS) {
-        const at = s.since + VIEW_MS;
-        s = showTable(s, Math.max(at, now - VIEW_MS), s.pending.length > 0);
+      } else if (now - s.since >= TOWER_MS) {
+        const at = s.since + TOWER_MS;
+        s = showTable(s, Math.max(at, now - TABLE_MS), s.pending.length > 0);
         if (s.lit.length > 0) s = { ...s, litUntil: Math.max(s.litUntil, now + HIGHLIGHT_MS) };
       } else {
         break;
@@ -104,7 +107,7 @@ export function advance(prev: Rotation, now: number, added: readonly string[]): 
     } else {
       const end = tableEnds(s);
       if (now < end) break;
-      s = { ...s, view: 'tower', since: Math.max(end, now - VIEW_MS), interruptible: !s.forced, forced: false };
+      s = { ...s, view: 'tower', since: Math.max(end, now - TOWER_MS), interruptible: !s.forced, forced: false };
     }
   }
   return s;
@@ -117,6 +120,6 @@ export function litAt(s: Rotation, now: number): Set<string> {
 
 /** Share of the current view already shown, 0..1, for the progress line. */
 export function progress(s: Rotation, now: number): number {
-  const length = s.view === 'tower' ? VIEW_MS : tableEnds(s) - s.since;
+  const length = s.view === 'tower' ? TOWER_MS : tableEnds(s) - s.since;
   return Math.min(1, Math.max(0, (now - s.since) / length));
 }
