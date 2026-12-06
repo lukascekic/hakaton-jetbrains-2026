@@ -40,9 +40,8 @@ deploy bbb2222; expect "second deploy is accepted and pulls a data copy first" 0
 deploy ccc3333 --drill-broken; expect "a version that exits on start is refused and the last good one comes back" 1 $? "Restored and verified: bbb2222"
 [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && [ ! -d "$W/srv/state/lock" ] && ok "still bbb2222, lock released" || bad "state after broken deploy"
 
-export HAKATON_FORCE_FAIL=existing; deploy ddd4444; code=$?; unset HAKATON_FORCE_FAIL
-expect "right version but a failing existing-services check is refused" 1 $code "Restored and verified: bbb2222"
-grep -q "NOT ACCEPTED: ddd4444 failed existing" "$W/out" && [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && ok "only the existing-services check failed; back on bbb2222" || bad "state after forced failure"
+deploy ddd4444 --drill-existing; expect "right version but a failing existing-services check is refused" 1 $? "Restored and verified: bbb2222"
+grep -q "NOT ACCEPTED: ddd4444-drill failed existing" "$W/out" && [ "$(state current)" = bbb2222 ] && [ "$(version)" = bbb2222 ] && ok "only the existing-services check failed; back on bbb2222" || bad "state after forced failure"
 
 HAKATON_DIR="$W/srv" sh deploy/remote.sh lock "someone else, test" > /dev/null
 deploy eee5555; expect "a second deploy at the same time stops" 3 $? "holds the lock"

@@ -82,6 +82,17 @@ case "$cmd" in
   latest-backup)
     ls -1 "$DIR/backups" 2>/dev/null | grep -E '^[0-9]{8}T[0-9]{6}Z$' | sort | tail -n 1
     ;;
+  restore-test)
+    # restore-test [name]: mount one data copy read-only into a throwaway
+    # container with no network, and read every file in it. The live data and
+    # the running game are not touched.
+    name="${1:-$(ls -1 "$DIR/backups" 2>/dev/null | grep -E '^[0-9]{8}T[0-9]{6}Z$' | sort | tail -n 1)}"
+    [ -n "$name" ] && [ -d "$DIR/backups/$name" ] || { echo "no such data copy: ${name:-none}"; exit 5; }
+    echo "data copy: $name"
+    docker run --rm --network none --read-only --user 1000:1000 \
+      -v "$DIR/backups/$name:/data:ro" -v "$DIR/inspect.js:/inspect.js:ro" \
+      node:22.23.5-alpine node /inspect.js 2>&1 | grep -v -e ExperimentalWarning -e trace-warnings
+    ;;
   prune)
     # Keep the five newest of OUR images, plus current and previous. Remove by
     # exact name only; never a general prune.

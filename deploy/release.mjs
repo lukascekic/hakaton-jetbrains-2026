@@ -22,7 +22,7 @@ export async function connect() {
   // Ship our own files. They are written in place (cat >), because one of
   // them is mounted into a container as a single file.
   await remote.run(`mkdir -p '${remote.dir}'`);
-  for (const [local, name] of [['remote.sh', 'remote.sh'], ['compose.yml', 'compose.yml'], ['backup/backup.js', 'backup.js']]) {
+  for (const [local, name] of [['remote.sh', 'remote.sh'], ['compose.yml', 'compose.yml'], ['backup/backup.js', 'backup.js'], ['backup/inspect.js', 'inspect.js']]) {
     const res = await remote.run(`cat > '${remote.dir}/${name}'`, { input: fs.readFileSync(path.join(DEPLOY_DIR, local)) });
     if (res.code !== 0) fail(`could not copy ${local} to the server: ${res.out}`);
   }

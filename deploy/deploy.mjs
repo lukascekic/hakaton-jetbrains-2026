@@ -8,14 +8,18 @@
 // to it, and keeps it only if three checks pass. Otherwise it brings back the
 // last version that passed, by itself, and says what failed.
 //
-//   --drill-broken   checkpoint K2: build an image that exits on start, to
-//                    see the automatic way back
+//   --drill-broken     checkpoint K2: build an image that exits on start, to
+//                      see the automatic way back
+//   --drill-existing   checkpoint K2: a healthy image with the right version,
+//                      while the existing-services check is made to fail
 import { spawn } from 'node:child_process';
 import { REPO_ROOT, fail, git } from './lib.mjs';
 import { config, connect, lock, unlock, getState, verify, describe, restore, say } from './release.mjs';
 import { pullBackup } from './pull-backup.mjs';
 
 const drillBroken = process.argv.includes('--drill-broken');
+const drillExisting = process.argv.includes('--drill-existing');
+if (drillExisting) process.env.HAKATON_FORCE_FAIL = 'existing';
 
 if (git(['status', '--porcelain']) !== '') fail('the working folder has uncommitted changes. Commit first: only committed work is deployed.');
 git(['fetch', '--quiet', 'origin']);
@@ -23,7 +27,8 @@ if (git(['branch', '-r', '--contains', 'HEAD']) === '') fail('this commit is not
 
 // HAKATON_TEST_TAG names the version in the local dry run, and only there.
 const sha = (process.env.HAKATON_SSH === 'local' && process.env.HAKATON_TEST_TAG) || git(['rev-parse', '--short', 'HEAD']);
-const tag = drillBroken ? `${sha}-broken` : sha;
+// A drill gets its own tag, so it never replaces the image of the real version.
+const tag = drillBroken ? `${sha}-broken` : drillExisting ? `${sha}-drill` : sha;
 const remote = await connect();
 await lock(remote, `deploy ${tag}`);
 
