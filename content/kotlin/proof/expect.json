@@ -1,0 +1,53 @@
+{
+  "null-user": {
+    "before.kt": { "throws": "NullPointerException" },
+    "nocompile.kt": { "compileError": "Only safe (?.) or non-null asserted (!!.) calls are allowed" },
+    "after.kt": { "stdout": "null" },
+    "trap-1.kt": { "throws": "NullPointerException" },
+    "trap-2.kt": { "throws": "NullPointerException" }
+  },
+  "bad-cast": {
+    "before.kt": { "stdout": "meow", "throws": "ClassCastException" },
+    "after.kt": { "stdout": "meow" },
+    "trap-1.kt": { "stdout": "meow", "throws": "ClassCastException" },
+    "trap-2.kt": { "compileError": "Unresolved reference 'meow'" }
+  },
+  "missed-case": {
+    "before.kt": { "stdout": "unknown" },
+    "nocompile.kt": { "compileError": "Add the 'is Triangle' branch" },
+    "after.kt": { "stdout": "triangle" },
+    "trap-1.kt": { "stdout": "unknown" },
+    "trap-2.kt": { "compileError": "Add an 'else' branch" }
+  },
+  "twins-differ": {
+    "before.kt": { "stdout": "false" },
+    "after.kt": { "stdout": "true" },
+    "trap-1.kt": { "stdout": "false" },
+    "trap-2.kt": { "stdout": "false" }
+  },
+  "leaked-file": {
+    "before.kt": { "stdout": "k open=true" },
+    "after.kt": { "stdout": "k open=false" },
+    "trap-1.kt": { "stdout": "k open=true" },
+    "trap-2.kt": { "stdout": "k open=true" }
+  },
+  "reassigned": {
+    "before.kt": { "stdout": "30" },
+    "nocompile.kt": { "compileError": "'val' cannot be reassigned" },
+    "after.kt": { "stdout": "3" },
+    "trap-1.kt": { "stdout": "30" },
+    "trap-2.kt": { "stdout": "30" }
+  },
+  "loop-removal": {
+    "before.kt": { "throws": "ConcurrentModificationException" },
+    "after.kt": { "stdout": "[2, 4]" },
+    "trap-1.kt": { "throws": "ConcurrentModificationException" },
+    "trap-2.kt": { "stdout": "[null, 2, null, 4]" }
+  },
+  "stuck-thread": {
+    "before.kt": { "stdout": "first-done,second-ran" },
+    "after.kt": { "stdout": "second-ran,first-done" },
+    "trap-1.kt": { "stdout": "first-done,second-ran" },
+    "trap-2.kt": { "stdout": "first-done,second-ran" }
+  }
+}
