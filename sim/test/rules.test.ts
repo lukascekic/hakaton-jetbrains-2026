@@ -144,12 +144,32 @@ describe('gates', () => {
 
   it('a round uses 4 pairs in circles; a smaller pack repeats its pairs', () => {
     const six = shapeOf({ pairs: [1, 2, 3, 4, 5, 6].map(() => ({ traps: [{}] })) });
-    const log = botRun(round, six, noSwarm, 20000).log;
+    // The pack's pairs start at row 2; rows 0 and 1 are the practice rows.
+    const log = botRun(round, six, noSwarm, 20000).log.slice(2);
+    expect(log.every((e) => e.pairIndex >= 0)).toBe(true);
     const used = new Set(log.map((e) => e.pairIndex));
     expect(used.size).toBe(4);
     for (let i = 0; i + 4 <= log.length; i += 4) expect(new Set(log.slice(i, i + 4).map((e) => e.pairIndex)).size).toBe(4);
     const one = shapeOf({ pairs: [{ traps: [{}] }] });
-    expect(botRun(round, one, noSwarm, 6000).log.every((e) => e.pairIndex === 0)).toBe(true);
+    expect(botRun(round, one, noSwarm, 6000).log.slice(2).every((e) => e.pairIndex === 0)).toBe(true);
+  });
+
+  it('rows 0 and 1 are practice rows: pairIndex -1 and -2, two plates, the bulb over the right plate', () => {
+    const twoTraps = shapeOf({ pairs: [1, 2, 3, 4].map(() => ({ traps: [{}, {}] })) });
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const r: RoundRef = { seed, simVersion: 2 };
+      const first = view(createRun(r, twoTraps, { ...noSwarm, threeGatesFromRow: 1 })).gateRows[0]!;
+      expect(first.pairIndex).toBe(-1);
+      expect(first.plates.length).toBe(2);
+      expect(first.bulbPlate).toBe(first.plates.findIndex((p) => p.choice === 0));
+      expect(first.plates.map((p) => p.choice).sort()).toEqual([0, 1]);
+      const log = botRun(r, twoTraps, { ...noSwarm, threeGatesFromRow: 1 }, 20000, { pick: 'random', seed }).log;
+      expect(log.length).toBeGreaterThanOrEqual(3);
+      expect(log.slice(0, 2).map((e) => [e.pairIndex, e.plates, e.bulb])).toEqual([[-1, 2, true], [-2, 2, true]]);
+      // Row 2 is the first row of a real pair: the bulb stands on it.
+      expect(log[2]!.pairIndex).toBeGreaterThanOrEqual(0);
+      expect(log[2]!.bulb).toBe(true);
+    }
   });
 
   it('the announcement starts when Kodee is 600 px below the row', () => {

@@ -9,7 +9,7 @@
 // 15 s of protection, the IDE bulb, Air stairs and CONTINUE after a fall.
 import tuning from '../../design/tuning.json' with { type: 'json' };
 
-export const SIM_VERSION = 5;
+export const SIM_VERSION = 6;
 
 export type Input = readonly [step: number, kind: number, value: number];
 export interface RoundRef { seed: number; simVersion: number }
@@ -42,6 +42,7 @@ export interface ViewGateRow {
   /** Bottom edge of the band. */
   readonly y: number;
   readonly bandH: number;
+  /** Pair of the pack; negative for a practice row (TUTORIAL_ROWS): -1 "select true", -2 "select red". */
   readonly pairIndex: number;
   readonly plates: readonly ViewPlate[];
   /** Index into plates of the plate under the IDE bulb, or null. */
@@ -477,6 +478,9 @@ function generate(s: RunState): void {
 
 // ---------------------------------------------------------------- gate rows
 
+/** Practice rows at the start of every round, before the pack's pairs (pairIndex -1, -2). */
+export const TUTORIAL_ROWS = 2;
+
 function nextPair(s: RunState): number {
   if (s.reusePair >= 0) {
     const p = s.reusePair;
@@ -509,10 +513,16 @@ function createRow(s: RunState, rowY: number): void {
   const c = s.cfg;
   const id = s.nextRowId;
   s.nextRowId += 1;
-  const pairIndex = nextPair(s);
-  const traps = clamp(s.traps[pairIndex] ?? 1, 1, 2);
+  // The first TUTORIAL_ROWS rows of a round are practice rows (Luka, 2026-12-06):
+  // pairIndex -1 ("select true"), then -2 ("select red"). Two plates, the bulb
+  // over the right one; they use no pair of the pack, so the pack's pairs,
+  // their order and their first-row bulbs start at row 2 as before. A practice
+  // row dropped by Air comes back, since only a passed row counts.
+  const tutorial = s.gateLog.length < TUTORIAL_ROWS;
+  const pairIndex = tutorial ? -1 - s.gateLog.length : nextPair(s);
+  const traps = tutorial ? 1 : clamp(s.traps[pairIndex] ?? 1, 1, 2);
   const rowNo = s.gateLog.length + 1;
-  const three = c.threeFrom > 0 && rowNo >= c.threeFrom && traps === 2;
+  const three = !tutorial && c.threeFrom > 0 && rowNo >= c.threeFrom && traps === 2;
   const count = three ? 3 : 2;
   // The first row's right plate comes from the seed. Every later row mixes in
   // the step and x of the landing that schedules it, so a place remembered
@@ -529,10 +539,13 @@ function createRow(s: RunState, rowY: number): void {
     plates.push({ x: c.gMargin + Math.imul(i, w + gap), w, choice, state: 'idle' });
   }
   let bulbPlate: number | null = null;
-  const bit = 1 << (pairIndex & 31);
-  const first = (s.seenPairs & bit) === 0;
-  s.seenPairs |= bit;
-  if (first) {
+  let first = false;
+  if (!tutorial) {
+    const bit = 1 << (pairIndex & 31);
+    first = (s.seenPairs & bit) === 0;
+    s.seenPairs |= bit;
+  }
+  if (tutorial || first) {
     bulbPlate = rightPos;
   } else if (s.bulbRowsLeft > 0) {
     bulbPlate = rightPos;
@@ -571,6 +584,12 @@ function dropPending(s: RunState): void {
   const row = s.pending;
   if (row === null) return;
   s.pending = null;
+  // A practice row (pairIndex < 0) is made again from the gate count; it holds no pair or bulb.
+  if (row.pairIndex < 0) {
+    s.rows = s.rows.filter((r) => r !== row);
+    for (const p of s.platforms) if (p.rowId === row.id) retire(s, p);
+    return;
+  }
   s.reusePair = row.pairIndex;
   if (row.first) s.seenPairs &= ~(1 << (row.pairIndex & 31));
   else if (row.bulbPlate !== null) s.bulbRowsLeft += 1;

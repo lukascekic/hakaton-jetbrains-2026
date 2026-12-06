@@ -140,7 +140,8 @@ describe('adversarial: right plate fairness and anti-memory across 500 seeds', (
 
     // Memory bot on rows without bulb must stay <= 90% (and well below it).
     // lead, 2026-12-06: was 1500; with the bulb on every pair's first row (Luka) fewer rows are without it.
-    expect(memTotal).toBeGreaterThan(1200);
+    // lead, 2026-12-06: tutorial rows 0 and 1 (Luka): was 1200; the two practice rows with the bulb leave fewer rows without it.
+    expect(memTotal).toBeGreaterThan(800);
     const memShare = memRight / memTotal;
     expect(memShare, `memory bot hit rate ${(memShare * 100).toFixed(1)}% (${memRight}/${memTotal})`).toBeLessThanOrEqual(0.9);
   }, 180000);
