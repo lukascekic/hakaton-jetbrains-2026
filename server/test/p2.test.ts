@@ -179,7 +179,8 @@ it('P2: both replies for a continued run show the same outcome and the permit is
   const recruitShape = await roundShape(instance, recruitRound);
   const mission = botRun(recruitRound.round, recruitShape, recruitRound.config.sim, 900);
   expect(mission.steps).toBe(900);
-  const ready = await post(instance, `${path}/ready`, { playerId: recruit, round: recruitRound.round, ...mission });
+  // Only the two fields the contract knows: the bot of sim version 2 returns more (merge with task 05).
+  const ready = await post(instance, `${path}/ready`, { playerId: recruit, round: recruitRound.round, steps: mission.steps, inputs: mission.inputs });
   expect(ready.statusCode).toBe(200);
 
   const shape = await roundShape(instance, descriptor);

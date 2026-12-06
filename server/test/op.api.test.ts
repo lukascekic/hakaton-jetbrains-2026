@@ -11,6 +11,7 @@ import { replay, shapeOf } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
 import { DEV_OPERATOR_KEY, readEnv } from '../src/env';
+import { BANK_READY, REVIVE_READY } from '../src/hall/features';
 import { DEFAULT_SETTINGS } from '../src/state';
 import { EventStore } from '../src/store';
 
@@ -121,14 +122,18 @@ describe('settings', () => {
     expect(m.store.readAll().filter((e) => e.type === 'settings_changed')).toHaveLength(0);
   });
 
-  it('keep a feature that is not built switched off, and say so (plan decision 12)', async () => {
+  it('keep a feature switched off while its switch in features.ts is off, and say so (plan decision 12)', async () => {
     const m = makeApp();
+    const want = { reviveEnabled: REVIVE_READY, bankRequired: BANK_READY };
     const res = await op(m, 'PUT', '/api/op/settings', settings({ reviveEnabled: true, bankRequired: true }));
     expect(res.statusCode).toBe(200);
-    expect(res.json().settings).toMatchObject({ reviveEnabled: false, bankRequired: false });
-    expect((await opState(m)).settings).toMatchObject({ reviveEnabled: false, bankRequired: false });
+    expect(res.json().settings).toMatchObject(want);
+    expect((await opState(m)).settings).toMatchObject(want);
     const round = (await m.app.fastify.inject({ method: 'GET', url: `/api/round?player=${randomUUID()}` })).json() as RoundResponse;
-    expect(round.config).toMatchObject({ reviveEnabled: false, bankRequired: false });
+    expect(round.config).toMatchObject(want);
+    // Asking for off is always off.
+    await op(m, 'PUT', '/api/op/settings', settings({ reviveEnabled: false, bankRequired: false }));
+    expect((await opState(m)).settings).toMatchObject({ reviveEnabled: false, bankRequired: false });
   });
 
   it('answer a repeated change with the first outcome, and another body with 409', async () => {
@@ -288,7 +293,7 @@ describe('settings in the event table', () => {
     const change = settings({ reviveEnabled: true, bankRequired: true, difficulty: 3 });
     expect((await op(m, 'PUT', '/api/op/settings', change)).statusCode).toBe(200);
     const e = m.store.readAll().find((x) => x.type === 'settings_changed')!;
-    expect((e.body as { settings: { reviveEnabled: boolean; bankRequired: boolean } }).settings).toMatchObject({ reviveEnabled: false, bankRequired: false });
+    expect((e.body as { settings: { reviveEnabled: boolean; bankRequired: boolean } }).settings).toMatchObject({ reviveEnabled: REVIVE_READY, bankRequired: BANK_READY });
     // The same request again still gets the stored outcome.
     const again = await op(m, 'PUT', '/api/op/settings', change);
     expect(again.statusCode).toBe(200);

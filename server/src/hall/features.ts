@@ -5,8 +5,9 @@
 // POST /api/bank does not exist, and no run waits on a revive the server
 // cannot finish.
 //
-// Revive: the paths exist, but a revived run needs CONTINUE in sim/ (task 05)
-// and the permit check in POST /api/run. Booth entry: POST /api/bank is not
-// built yet. Flip each to true in the commit that makes it work.
-export const REVIVE_READY = false;
-export const BANK_READY = false;
+// Both are on since task 05 was merged (2026-12-06, decision F): sim/ has
+// CONTINUE, the game calls the hall layer through client/src/ui/hall-port.ts,
+// and a revived run was replayed end to end with the server's own result.
+// Set one back to false to keep that feature off whatever the panel asks.
+export const REVIVE_READY = true;
+export const BANK_READY = true;
