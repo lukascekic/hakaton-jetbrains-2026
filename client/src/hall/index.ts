@@ -9,6 +9,7 @@ import { HEADER_CONTRACT_VERSION, REQUEST_TIMEOUT_MS, type RoundConfig, type Rou
 import type { Input } from '@hakaton/sim';
 import qrcode from 'qrcode-generator';
 import { initNet, onRunState } from '../net';
+import { enterCode, type BoothResult } from './booth';
 import { claimMission, reviveIdFrom, reviveFlow, type Deps, type Fall, type FallResult, type FallView, type Mission, type Reply } from './flow';
 import { newestFrozen, removeFrozen, type FrozenRun, type KeyValue } from './frozen';
 
@@ -216,4 +217,46 @@ export async function recruitMission(): Promise<Mission | null> {
   return claimMission(reviveId, { playerId: me.playerId, nick: me.nick, locked }, { call });
 }
 
-export type { FrozenRun, RoundConfig, RoundDescriptor, Input };
+/**
+ * After a run is accepted with why "needs_bank": the code screen, a keypad of
+ * digits like a phone's (docs/dizajn.md, tel-upis). Resolves when the player
+ * entered the code or closed the screen. Sent only while the screen is open.
+ */
+export function offerBank(response: { runId: string; why: string | null }, host: HTMLElement): Promise<BoothResult | null> {
+  if (response.why !== 'needs_bank') return Promise.resolve(null);
+  return new Promise((done) => {
+    const box = el('div', PANEL);
+    const title = el('p', 'margin:0;font-weight:700;font-size:20px', 'Enter the booth code');
+    const hint = el('p', 'margin:0', 'Three digits from the iPad at the booth.');
+    const shown = el('p', 'margin:0;font:700 36px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:12px', '_ _ _');
+    const pad = el('div', 'display:grid;grid-template-columns:repeat(3,72px);gap:10px');
+    const digits: number[] = [];
+    let busy = false;
+    const render = () => { shown.textContent = [0, 1, 2].map((i) => (digits[i] ?? '_')).join(' '); };
+    const finish = (r: BoothResult | null) => { host.replaceChildren(); done(r); };
+    const submit = async () => {
+      busy = true;
+      const me = await initNet();
+      const r = await enterCode(digits, response, me, { call: (m, p, b) => call(m, p, b), uuid: () => crypto.randomUUID(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)) });
+      busy = false;
+      digits.length = 0;
+      render();
+      if (r.kind === 'banked') { hint.textContent = r.onTable ? 'Entered. You are on the table.' : 'Entered.'; setTimeout(() => finish(r), 1500); return; }
+      if (r.kind === 'wrong') hint.textContent = `Wrong code. ${r.attemptsLeft} tries left this minute.`;
+      else if (r.kind === 'wait') hint.textContent = `Too many tries. Wait ${r.seconds} s.`;
+      else if (r.kind === 'offline') hint.textContent = 'No connection. Try again.';
+      else { hint.textContent = r.message; setTimeout(() => finish(r), 2500); }
+    };
+    const key = (label: string, onTap: () => void) => {
+      const b = el('button', `${BUTTON};min-width:0;width:72px;height:56px;background:#393b40;color:#dfe1e5;font-size:22px`, label);
+      b.onclick = () => { if (!busy) onTap(); };
+      return b;
+    };
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) pad.append(key(String(n), () => { if (digits.length < 3) { digits.push(n); render(); if (digits.length === 3) void submit(); } }));
+    pad.append(key('⌫', () => { digits.pop(); render(); }), key('0', () => { if (digits.length < 3) { digits.push(0); render(); if (digits.length === 3) void submit(); } }), key('✕', () => finish(null)));
+    box.append(title, hint, shown, pad);
+    host.replaceChildren(box);
+  });
+}
+
+export type { FrozenRun, RoundConfig, RoundDescriptor, Input, BoothResult };
