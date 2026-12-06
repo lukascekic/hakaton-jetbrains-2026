@@ -1,6 +1,6 @@
 # Ugovor
 
-**Verzija ugovora: 1** · nacrt 4, 2026-12-06 · posle drugog kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
+**Verzija ugovora: 1** · nacrt 5, 2026-12-06 · posle trećeg kruga pregleda. Razlozi za odluke su u `docs/arhitektura.md`; brojevi I1 do I10 upućuju na invarijante iz tog fajla.
 
 Ovaj fajl je dovoljan da se napišu server i klijent koji se nikad nisu videli. Ako nešto fali, to je greška ugovora: javi Luki, ne pretpostavljaj.
 
@@ -243,7 +243,7 @@ Runda sa drugom verzijom simulacije, runda od pre reseta i runda koja kasni se n
 | `why` | Značenje |
 |---|---|
 | `old_event` | Opis runde je od pre reseta. Runda pripada svom, starom događaju |
-| `late` | Runda je stigla više od 120 s posle kraja svog sata |
+| `late` | Runda je stigla na granici svog sata ili posle nje. Granica sata je kraj tog sata plus 120 s (vidi „Granica sata" niže) |
 | `old_version` | Verzija simulacije u rundi nije serverova |
 | `permit_invalid` | Runda je nastavljena bez važeće dozvole, a server nije mogao da je ponovi do pada |
 | `needs_bank` | Treba upis na štandu. Važi ako je u `config` te runde `bankRequired` bilo `true` |
@@ -263,12 +263,19 @@ Tabela jednog sata u jednom događaju pravi se ovako, i dva servera iz istih dog
 
 Svaki red nosi `verify`, pa se vidi koji rezultat je server izračunao, a koji je samo primio.
 
-**Kada je tabela konačna, i ko je dobitnik sata.**
+**Granica sata.** Za svaki sat postoji jedna granica: kraj tog sata plus 120 s. Ista granica važi za rundu, za upis na štandu i za dobitnika.
 
-- Tabela sata je konačna 120 s posle kraja tog sata. Do tada runda tog sata još može da stigne i da se upiše na štandu; posle toga ne može (`late`, odnosno `hour_closed`).
-- U tom trenutku server upisuje događaj `hour_final` sa dobitnikom. Dobitnik se posle toga ne menja, ni posle restarta ni posle promene režima.
-- **Dobitnik sata se bira samo među rundama sa `verify: "replay"`.** Od rundi iz pravila 1 uzmu se samo one koje je server ponovio, pa se na njih primene pravila 2 do 5. Dobitnik je prvi u tom redu, ili `null` ako takvih rundi nema.
-- Zato u rezervnom režimu tabela može da pokazuje i samo primljene rezultate, a nagradu ipak odlučuje samo ono što je server izračunao. Dva igrača sa istim najboljim redom na tabeli mogu imati različitog dobitnika, jer se za dobitnika gleda najbolja ponovljena runda svakog igrača.
+- Vreme radnje je `ts` njenog događaja. Server ga uzima unutar neprekinutog koraka obrade (odeljak 1), pa dve radnje nikad nemaju sporan redosled.
+- Runda tog sata je na vreme ako je njen `ts` strogo manji od granice. Inače je `late`.
+- Upis na štandu za rundu tog sata se prima ako je njegov `ts` strogo manji od granice. Inače je odgovor 422 `hour_closed`.
+
+**Dobitnik sata.**
+
+- Na početku svakog koraka obrade, pre same komande, server proverava da li je za neki sat granica prošla, a događaj `hour_final` još ne postoji. Ako jeste, prvo upisuje `hour_final`. Isto radi pri pokretanju, pre nego što primi prvi zahtev. Zato nijedna radnja sa `ts` na granici ili posle nje ne može da stigne pre `hour_final`.
+- Za jedan događaj i jedan sat postoji najviše jedan `hour_final`. Ako već postoji, server ga posle restarta samo pročita.
+- Dobitnik se računa iz događaja čiji je `ts` strogo manji od granice. **Bira se samo među rundama sa `verify: "replay"`:** od rundi iz pravila 1 uzmu se one koje je server ponovio, pa se na njih primene pravila 2 do 5. Dobitnik je prvi u tom redu, ili `null` ako takvih rundi nema. Igrači sakriveni pre granice se ne računaju.
+- Dobitnik se posle toga ne menja: ni posle restarta, ni posle promene režima, ni kad operater kasnije sakrije igrača. Kasnije sakrivanje menja samo prikaz tabele.
+- Zato u rezervnom režimu tabela može da pokazuje i samo primljene rezultate, a nagradu ipak odlučuje samo ono što je server izračunao.
 
 **`GET /api/table?player={playerId}&hour={hour}`** · `hour` sme da se izostavi i tada važi tekući sat. Tabela je uvek za tekući događaj.
 
@@ -286,9 +293,9 @@ Svaki red nosi `verify`, pa se vidi koji rezultat je server izračunao, a koji j
 ```
 
 - `top` ima najviše deset redova.
-- `closesInSec` je vreme do kraja sata, i 0 za sat koji je prošao. `final` postaje `true` 120 s posle kraja sata.
+- `closesInSec` je vreme do kraja sata, i 0 za sat koji je prošao. `final` je `true` od granice sata.
 - `winner` je `null` dok tabela nije konačna, i kad dobitnika nema. Inače je `{ "nick": "Mika", "height": 1290 }`.
-- `me` je `null` ako igrač u tom satu nema rundu. `me.rank` je `null` ako nijedna njegova runda nije na tabeli; tada su `me.height` i `me.verify` od njegove najviše prihvaćene runde u tom satu.
+- `me` je `null` ako igrač u tom satu nema rundu. `me.rank` je `null` ako nijedna njegova runda nije na tabeli; tada su `me.height` i `me.verify` od njegove najviše prihvaćene runde u tom satu. Pri istoj visini uzima se runda sa manjim rednim brojem događaja.
 - `verifyMode` je režim u kom server sada radi.
 
 ### Šta igrač vidi
@@ -333,7 +340,7 @@ Odgovor 200:
 - `life` je `null` i pri prvom upisu ako igrač već ima neiskorišćenu dozvolu `life`.
 - `onTable` se računa po pravilima iz odeljka 4.
 
-Greške: 404 `not_found` (nepoznata runda) · 422 `wrong_code`, sa poljem `attemptsLeft` · 422 `not_your_run` · 422 `hour_closed` (sat te runde je prošao pre više od 120 s) · 422 `old_event` · 429 `rate_limited`.
+Greške: 404 `not_found` (nepoznata runda) · 422 `wrong_code`, sa poljem `attemptsLeft` · 422 `not_your_run` · 422 `hour_closed` (upis je stigao na granici sata te runde ili posle nje; odeljak 4) · 422 `old_event` · 429 `rate_limited`.
 
 ### Dozvola za nastavak
 
@@ -396,6 +403,8 @@ Odgovor 200:
 ```json
 { "reviveId": "c2f09a8b-1d3e-4f5a-9b7c-6d5e4f3a2b1c", "state": "claimed", "forNick": "Kodee-4821" }
 ```
+
+Telefon se javlja kao regrut samo ako je svoj identitet napravio pod bravom browsera (odeljak 11). Telefon bez te brave ne šalje ovaj zahtev: igra mu se otvara normalno, a poziv ostaje otvoren za nekog drugog.
 
 Regrut je identitet koji nema nijednu prihvaćenu rundu i nikad ranije nije bio regrut. Svoje jedino pravo da bude regrut troši ovde, i kad poziv posle istekne. Identitet je ono što telefon čuva u svom browseru: garancija je „jednom po sačuvanom identitetu", a ne po fizičkom uređaju.
 
@@ -481,7 +490,7 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega j
 }
 ```
 
-`hours` su tekući sat i do jedanaest prethodnih sati tekućeg događaja, od najstarijeg. `winner` je dobitnik iz događaja `hour_final` (odeljak 4); `null` dok sat nije konačan ili kad dobitnika nema. `top` je prvi red tabele tog sata, sa načinom provere, ili `null`. Kad se `winner` i `top` razlikuju, prvi red tabele nije rezultat koji je server izračunao.
+`hours` su tekući sat i do jedanaest prethodnih sati tekućeg događaja, od najstarijeg. `winner` je dobitnik iz događaja `hour_final` (odeljak 4); `null` dok sat nije konačan ili kad dobitnika nema. `top` je prvi red tabele tog sata kako se sada prikazuje, ili `null`. Da li je prvi red rezultat koji je server izračunao, čita se iz `top.verify`. `winner` i `top` mogu da se razlikuju iz dva razloga: prvi red nije ponovljena runda, ili je operater posle granice sata sakrio igrača. Zapisani dobitnik ostaje isti u oba slučaja.
 
 | Polje | Odakle | Posle restarta |
 |---|---|---|
@@ -500,7 +509,7 @@ Sve putanje traže zaglavlje `Authorization: Bearer {OPERATOR_KEY}`. Bez njega j
 { "players": [ { "playerId": "a3c1e0d2-7b1f-4c55-9d3e-0f6a2b8c4d10", "nick": "Mika", "hidden": false, "runs": 9, "best": { "height": 1290, "verify": "replay" }, "bestReplay": 1290 } ] }
 ```
 
-`best` je najviša prihvaćena runda igrača u tekućem događaju, sa načinom provere. `bestReplay` je njegova najviša runda koju je server ponovio, ili `null`.
+`best` je najviša prihvaćena runda igrača u tekućem događaju, sa načinom provere; pri istoj visini uzima se runda sa manjim rednim brojem događaja. `bestReplay` je visina njegove najviše runde koju je server ponovio, ili `null`.
 
 **`PUT /api/op/settings`** · šalje se svih šest podešavanja. `difficulty` je 1, 2 ili 3.
 
@@ -636,7 +645,7 @@ Ključevi u `localStorage`. Jedan vlasnik po ključu.
 
 **`game.player` u dve kartice.** Čitanje ključa i pravljenje identiteta, ako ga nema, izvršava se pod bravom `navigator.locks.request("game.player", …)`. Kartica ne šalje nijedan zahtev dok iz brave ne izađe sa identitetom. Tako dve kartice otvorene u istom trenutku dobijaju isti `playerId` pre prve upotrebe.
 
-Ako browser nema `navigator.locks`, kartica koja ne nađe ključ napravi `playerId`, upiše ga, pročita ključ ponovo i koristi ono što u njemu piše. U tom slučaju dve kartice otvorene u istom trenutku mogu jednom da pošalju dva različita identiteta. To se prihvata i ponaša se kao dva uređaja.
+Ako browser nema `navigator.locks`, kartica koja ne nađe ključ napravi `playerId`, upiše ga, pročita ključ ponovo i koristi ono što u njemu piše. U tom slučaju dve kartice otvorene u istom trenutku mogu jednom da pošalju dva različita identiteta. Takav telefon zato igra normalno, ali se ne javlja kao regrut (odeljak 6). Tako pravilo „jednom po sačuvanom browseru" važi i za njega.
 
 ## 12. Server iznutra, koliko treba alatima
 
@@ -661,7 +670,7 @@ Jedna tabela, u koju se samo dodaje (I4):
 | `server_started` | pri svakom pokretanju procesa | `{ "simVersion": 1, "verifyMode": "replay" }` |
 | `config_issued` | prvi put kad server izda opis runde sa tim `configHash` | `{ "configHash": "b71d04aa", "config": { … ceo `config` iz odeljka 3 … } }` |
 | `pack_seen` | prvi put kad server izda opis runde sa tim `packHash` | `{ "packId": "kotlin", "packHash": "3f9a1c2e", "shape": { "trapsPerPair": [1] } }` |
-| `hour_final` | 120 s posle kraja sata u kom je bilo bar jedne runde; ako je server tada bio ugašen, pri sledećem pokretanju | `{ "hour": 495921, "winner": { "playerId": "a3c1…", "nick": "Mika", "height": 1290, "runId": "5b0e…" } }`; `winner` je `null` kad dobitnika nema |
+| `hour_final` | za sat u kom je bilo bar jedne runde: u prvom koraku obrade na granici sata ili posle nje, pre same komande; ako je server tada bio ugašen, pri pokretanju, pre prvog zahteva. Najviše jedan po događaju i satu | `{ "hour": 495921, "winner": { "playerId": "a3c1…", "nick": "Mika", "height": 1290, "runId": "5b0e…" } }`; `winner` je `null` kad dobitnika nema |
 
 Iz `config_issued` i `pack_seen` nezavisan čitač za svaku rundu nalazi tačno ona podešavanja i onaj oblik paketa koje navode `configHash` i `packHash` u njenom opisu runde.
 
@@ -698,6 +707,7 @@ Iz ovoga nezavisan čitač dobija svaku potvrđenu rundu, njen ishod, redosled, 
 | Oživljavanje regrutom | `reviveEnabled` je `false`; telefon ne zove `/api/revive` | sve ostalo |
 | Upis na štandu | `bankRequired` je `false`; `why` nikad nije `needs_bank`; `bank.code` je `null` | sve ostalo |
 | Tabela regruta | `recruiters` je prazan niz | sve ostalo |
+| Rezervni režim provere | `VERIFY_MODE` je uvek `replay`; server ne pravi `lenient`. Tada je `verify` uvek `replay` ili `none`, greška `impossible` se ne javlja, a `maxHeight` se ne koristi. Pravi se samo ako provera P5 pokaže da se simulacija razilazi | sve ostalo |
 | Izazov i „duh" | nisu u verziji 1 ugovora | — |
 
 ## 14. Šta ugovor čeka od taska 02
@@ -717,3 +727,4 @@ Nijedan odgovor ne menja oblik poruka u ovom fajlu.
 | 1, nacrt 2 | 2026-12-06 | Posle falsifier-a: sačuvan ishod se vraća pre provera po trenutnim pravilima · runda sa starom verzijom, od pre reseta ili zakasnela se potvrđuje · način provere se pamti uz rundu · 408 se ponavlja; računa se samo odgovor sa našim zaglavljem · jedan ključ po komandi na telefonu · 6000 poteza i 128 KB |
 | 1, nacrt 3 | 2026-12-06 | Posle prvog kruga pregleda: ključ radnje sadrži vrstu komande · promena nadimka ima `changeId`, a runde i položaji više ne menjaju nadimak · `restore`, `shapeOf`, `PackShape` i `View` u interfejsu simulacije · izvoz je NDJSON, sa primerom · pravila za tabelu sata, izjednačenje i rekord · tabela „šta server radi sa rundom"; `verify` ima i vrednost `none`; `why` ima `old_version` i `permit_invalid` · pristup se proverava pre sačuvanog ishoda · dozvola u stanju `ready` ne ističe · jedna runda donosi najviše jedan život · otvaranje oživljavanja nosi opis runde · sakrivanje po `playerId`; `GET /api/op/players` · poreklo svakog polja statistike · adresa u primerima nije goli domen; `Cache-Control: no-store` |
 | 1, nacrt 4 | 2026-12-06 | Posle drugog kruga pregleda: sadržaj događaja `config_issued`, `pack_seen` i `hour_final`, sa primerima u izvozu; vreme u primeru usklađeno sa satom · ocena runde je odvojena od mesta na tabeli · tabela je konačna 120 s posle kraja sata; dobitnik sata se bira samo među ponovljenim rundama i pamti se · `verify` uz `me` i u panelu; `hours` u stanju panela · vrsta poteza se tumači samo za rundu iste verzije · reset završava oživljavanja u stanjima `open` i `claimed` · identitet se pravi pod bravom · promene nadimka važe redom prijema |
+| 1, nacrt 5 | 2026-12-06 | Posle trećeg kruga pregleda: jedna granica sata za rundu, upis i dobitnika, sa strogim poređenjem; `hour_final` se upisuje pre prve radnje na granici ili posle nje · sakrivanje posle granice ne menja dobitnika · izjednačenje za `me` i `best` · telefon bez brave browsera se ne javlja kao regrut · rezervni režim je na spisku onoga što sme da se iseče |
