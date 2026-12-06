@@ -54,10 +54,12 @@ export function winnerOf(state: State, epoch: number, hour: number): Winner | nu
 
 /**
  * Writes hour_final for every hour with at least one run whose boundary has
- * passed. Called at the start of every /api request and once at start.
+ * passed. Called at the start of every /api request and once at start, and by
+ * a command handler with the one clock reading it then uses as the ts of its
+ * own event: so no action stamped at or after a boundary can be written before
+ * that hour's hour_final (task 06, challenge finding 3).
  */
-export function closeHours(ctx: Ctx): void {
-  const ts = ctx.now();
+export function closeHours(ctx: Ctx, ts: number = ctx.now()): void {
   for (const [k, runs] of ctx.state.runsByHour) {
     if (ctx.state.finals.has(k)) continue;
     const { epoch, hour } = runs[0]!;

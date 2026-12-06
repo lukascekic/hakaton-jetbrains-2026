@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RoundResponse } from '@hakaton/contract';
-import { shapeOf } from '@hakaton/sim';
+import { replay, shapeOf } from '@hakaton/sim';
 import { botRun } from '../../sim/test/bot';
 import { buildApp } from '../src/app';
 import { RECRUIT_STEPS, REVIVE_TTL_MS } from '../src/hall/revive';
@@ -196,5 +196,94 @@ describe('revive paths', () => {
     expect(soon.json()).toMatchObject({ error: 'rate_limited', retryAfterSec: 6 });
     m.clock.t += 6000;
     expect((await post(m, '/api/revive', await openBody(m, playerId))).statusCode).toBe(200);
+  });
+});
+
+describe('run with a revive permit (I9)', () => {
+  /** A fallen player, a recruit who answers and survives 900 steps: the permit is ready. */
+  async function readyRevive(m: Made, atStep = 100) {
+    const open = { ...(await openBody(m)), atStep };
+    expect((await post(m, '/api/revive', open)).statusCode).toBe(200);
+    const recruit = randomUUID();
+    expect((await post(m, `/api/revive/${open.reviveId}/claim`, { playerId: recruit, nick: 'Kodee-9077' })).statusCode).toBe(200);
+    expect((await post(m, `/api/revive/${open.reviveId}/ready`, await readyBody(m, recruit))).statusCode).toBe(200);
+    return open;
+  }
+
+  /** The fallen player's run: the bot's inputs plus one CONTINUE at the given step. */
+  function runBody(m: Made, open: Awaited<ReturnType<typeof readyRevive>>, opts: { runId?: string; continueAt?: number; permit?: boolean; continues?: number } = {}) {
+    const r = open.round;
+    const config = m.app.state.configs.get(r.configHash)!;
+    const shape = shapeOf(m.app.packs.get('kotlin')!.json);
+    const ref = { seed: r.seed, simVersion: r.simVersion };
+    const { inputs, steps } = botRun(ref, shape, config.sim, 1500);
+    const at = opts.continueAt ?? open.atStep;
+    expect(steps).toBeGreaterThan(at + 1);
+    const extra = Array.from({ length: opts.continues ?? 1 }, (_, i) => [at + i, 3, 0] as [number, number, number]);
+    const all = [...inputs.map((x) => [x[0], x[1], x[2]] as [number, number, number]), ...extra].sort((a, b) => a[0] - b[0]);
+    const end = replay(ref, shape, config.sim, all, steps, true);
+    return {
+      runId: opts.runId ?? open.runId, playerId: open.playerId, nick: open.nick, round: r, steps, inputs: all,
+      claim: { height: end.height, hash: end.hash },
+      ...(opts.permit === false ? {} : { permit: { kind: 'revive', id: open.reviveId } }),
+    };
+  }
+
+  it('spends a ready permit once, in the event that accepts the run', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await readyRevive(m);
+    const body = runBody(m, open);
+    const first = await post(m, '/api/run', body);
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toMatchObject({ permitUsed: true, verify: 'replay' });
+    expect((await status(m, open.reviveId)).state).toBe('used');
+
+    // The same run sent again gets its first outcome; still one event.
+    const again = await post(m, '/api/run', body);
+    expect(again.json()).toEqual(first.json());
+    expect(eventsOf(m, 'run_accepted')).toHaveLength(1);
+
+    // Another run with the same permit finds it used: it ends where the player fell.
+    m.clock.t += 6000;
+    const second = await post(m, '/api/run', runBody(m, open, { runId: randomUUID() }));
+    expect(second.statusCode).toBe(200);
+    expect(second.json()).toMatchObject({ permitUsed: false, mismatch: true, verify: 'replay' });
+  });
+
+  it('does not take a permit at another fall step, and leaves it ready', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await readyRevive(m);
+    const res = await post(m, '/api/run', runBody(m, open, { continueAt: open.atStep + 1 }));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ permitUsed: false, mismatch: true });
+    expect((await status(m, open.reviveId)).state).toBe('ready');
+  });
+
+  it('refuses a CONTINUE without a permit, a permit without a CONTINUE, and two CONTINUEs', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await readyRevive(m);
+    const noPermit = await post(m, '/api/run', runBody(m, open, { permit: false }));
+    expect(noPermit.statusCode).toBe(400);
+    const noContinue = await post(m, '/api/run', runBody(m, open, { continues: 0 }));
+    expect(noContinue.statusCode).toBe(400);
+    const twice = await post(m, '/api/run', runBody(m, open, { continues: 2 }));
+    expect(twice.statusCode).toBe(400);
+    expect(eventsOf(m, 'run_accepted')).toHaveLength(0);
+    expect((await status(m, open.reviveId)).state).toBe('ready');
+  });
+
+  it('keeps a spent permit spent after a restart', async () => {
+    const m = makeApp();
+    enableRevives(m);
+    const open = await readyRevive(m);
+    const body = runBody(m, open);
+    const first = (await post(m, '/api/run', body)).json();
+    m.store.close();
+    const m2 = makeApp(m.dir, m.clock);
+    expect((await status(m2, open.reviveId)).state).toBe('used');
+    expect((await post(m2, '/api/run', body)).json()).toEqual(first);
   });
 });

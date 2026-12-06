@@ -255,3 +255,30 @@ describe('export', () => {
     expect(res.body).toBe('');
   });
 });
+
+describe('hour boundary', () => {
+  it('writes hour_final before a run stamped at the boundary, also when the request started before it', async () => {
+    const m = makeApp();
+    await playRun(m, randomUUID(), 'Mika'); // the hour has a run, so it gets a winner record
+    const playerId = randomUUID();
+    const r = (await m.app.fastify.inject({ method: 'GET', url: `/api/round?player=${playerId}` })).json() as RoundResponse;
+    const shape = shapeOf(m.app.packs.get('kotlin')!.json);
+    const ref = { seed: r.round.seed, simVersion: r.round.simVersion };
+    const { inputs, steps } = botRun(ref, shape, r.config.sim, 1500);
+    const end = replay(ref, shape, r.config.sim, inputs, steps, false);
+    const body = { runId: randomUUID(), playerId, nick: 'Kasni', round: r.round, steps, inputs, claim: { height: end.height, hash: end.hash } };
+
+    // The first clock reading of the request (the onRequest hook) is 1 ms before the boundary, every later one at it.
+    const boundary = (HOUR + 1) * 3_600_000 + 120_000;
+    let readings = 0;
+    Object.defineProperty(m.clock, 't', { get: () => (readings++ === 0 ? boundary - 1 : boundary) });
+    const res = await m.app.fastify.inject({ method: 'POST', url: '/api/run', headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
+    expect(res.json()).toMatchObject({ why: 'late', onTable: false });
+
+    const events = m.store.readAll();
+    const final = events.findIndex((e) => e.type === 'hour_final' && (e.body as { hour: number }).hour === HOUR);
+    const late = events.findIndex((e) => e.key === `run:${body.runId}`);
+    expect(final).toBeGreaterThanOrEqual(0);
+    expect(final).toBeLessThan(late);
+  });
+});
