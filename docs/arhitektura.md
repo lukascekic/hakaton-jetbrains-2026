@@ -61,7 +61,7 @@ Na ove tvrdnje se oslanjaju svi taskovi izrade. Pregled i testovi ih proveravaju
 
 **Odluka.** Server ponavlja rundu i njegova visina je rezultat (I3).
 
-1. Zapis runde nosi opis runde koji je izdao server: seme, verziju simulacije, otisak paketa i otisak podešavanja, sa potpisom servera. Telefon seme nikad ne izmišlja.
+1. Zapis runde nosi opis runde koji je izdao server: seme, sat, verziju simulacije, otisak paketa i otisak podešavanja, sa potpisom servera. Telefon seme nikad ne izmišlja. Server opis ne pamti, nego mu proveri potpis, pa i ovo preživljava restart bez upisa. Podrazumevano svi u istom satu dobijaju isto seme; `docs/dizajn.md` može da traži više staza po satu bez promene ugovora.
 2. **Paket i podešavanja su podaci.** Server čuva svaku verziju koju je izdao i rundu ponavlja sa onom koju runda navodi. Operater zato sme da menja težinu usred događaja.
 3. **Kod simulacije mora da se poklopi.** Runda sa drugom verzijom simulacije se odbija sa razlogom koji igrač vidi, a telefon preuzima novu verziju. To pogađa samo runde oko objave nove verzije.
 4. **Neslaganje pri istoj verziji:** upisuje se serverova visina, runda nosi oznaku `mismatch`, telefon prikaže serverov broj, a operater vidi brojač neslaganja.
