@@ -1,0 +1,85 @@
+// POST /api/run (ugovor, sections 1 and 4).
+//
+// From "is this action key known" to record() the handler never awaits, and
+// node:sqlite is synchronous: two equal requests at the same moment are
+// handled one after the other, like two requests one after the other.
+import type { FastifyInstance } from 'fastify';
+import { canonicalJson, INPUT_MOVE, inputsInOrder, RUN_BODY_LIMIT, RunRequest, type RunResponse } from '@hakaton/contract';
+import { replay, SIM_VERSION } from '@hakaton/sim';
+import { fail, type Ctx } from '../ctx';
+import { roundSigOk } from '../sign';
+import { hourBoundary } from '../state';
+
+/** One run per player every 5 s (ugovor, section 1). */
+export const RUN_EVERY_MS = 5000;
+
+export function runRoutes(fastify: FastifyInstance, ctx: Ctx): void {
+  fastify.post<{ Body: RunRequest }>('/api/run', { bodyLimit: RUN_BODY_LIMIT, schema: { body: RunRequest } }, async (req, reply) => {
+    const { state, env } = ctx;
+    const body = req.body;
+
+    // 1. Shape. Size, structure and types are checked by Fastify before this.
+    if (!inputsInOrder(body.inputs, body.steps)) {
+      return fail(reply, 400, 'invalid', 'Inputs must be ordered by step, each step in 0 .. steps - 1.');
+    }
+
+    // 2. A known action key returns the stored outcome, with no further check.
+    const key = `run:${body.runId}`;
+    const prior = ctx.store.findByKey(key);
+    if (prior) {
+      if (canonicalJson(prior.body) !== canonicalJson(body)) {
+        return fail(reply, 409, 'id_conflict', 'This runId was accepted with another body.');
+      }
+      return reply.code(prior.outcome!.status).send(prior.outcome!.body);
+    }
+
+    // 3. Checks by the current state: signature, then rate.
+    const r = body.round;
+    if (!roundSigOk(env.eventSecret, r)) return fail(reply, 422, 'bad_signature', 'Round signature does not match.');
+    const ts = ctx.now();
+    const last = state.lastRunTs.get(body.playerId);
+    if (last !== undefined && ts - last < RUN_EVERY_MS) {
+      return fail(reply, 429, 'rate_limited', 'One run every 5 s.', { retryAfterSec: Math.ceil((last + RUN_EVERY_MS - ts) / 1000) });
+    }
+
+    // 4. Computing. Input kinds are read only for a run of this sim version.
+    const sameVersion = r.simVersion === SIM_VERSION;
+    const config = state.configs.get(r.configHash);
+    let height: number;
+    let verify: RunResponse['verify'];
+    let mismatch = false;
+    if (sameVersion) {
+      if (body.inputs.some((input) => input[1] !== INPUT_MOVE)) {
+        return fail(reply, 400, 'invalid', 'This sim version knows only MOVE inputs.');
+      }
+      const pack = state.packShapes.get(r.packHash);
+      if (!config || !pack) {
+        // A valid signature over hashes this table never recorded: the table is not the one that issued the round.
+        return fail(reply, 422, 'bad_signature', 'The round names a config or pack this server never issued.');
+      }
+      const end = replay({ seed: r.seed, simVersion: r.simVersion }, pack.shape, config.sim, body.inputs, body.steps, false);
+      height = end.height;
+      verify = 'replay';
+      mismatch = end.height !== body.claim.height || end.hash !== body.claim.hash;
+    } else {
+      height = body.claim.height;
+      verify = 'none';
+    }
+
+    // 5. Why it is not on the table, by priority.
+    const why: RunResponse['why'] =
+      r.epoch !== state.epoch ? 'old_event'
+        : ts >= hourBoundary(r.hour) ? 'late'
+          : !sameVersion ? 'old_version'
+            : config?.bankRequired ? 'needs_bank'
+              : null;
+    const out: RunResponse = {
+      runId: body.runId, status: 'accepted', height, verify, mismatch, permitUsed: false,
+      epoch: r.epoch, hour: r.hour, onTable: why === null, why,
+    };
+
+    // 6. One event, then the reply.
+    ctx.record({ ts, type: 'run_accepted', key, epoch: r.epoch, body, outcome: { status: 200, body: out } });
+    return out;
+  });
+}

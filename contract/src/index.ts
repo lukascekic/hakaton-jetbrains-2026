@@ -3,7 +3,7 @@
 // Change this file only together with docs/ugovor.md.
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 
-export const CONTRACT_VERSION = 2;
+export const CONTRACT_VERSION = 3;
 
 export const HEADER_SIM_VERSION = 'X-Sim-Version';
 export const HEADER_CONTRACT_VERSION = 'X-Contract-Version';
@@ -97,7 +97,6 @@ export const RoundResponse = Type.Object({
   packUrl: Type.String(),
   hourClosesInSec: Type.Integer({ minimum: 0 }),
   nick: Type.Union([Nick, Type.Null()]),
-  lives: Type.Array(Type.Object({ lifeId: Uuid }, strict)),
 }, strict);
 export type RoundResponse = Static<typeof RoundResponse>;
 
@@ -114,7 +113,7 @@ export const RunRequest = Type.Object({
   inputs: Type.Array(InputTuple, { maxItems: MAX_INPUTS }),
   claim: Type.Object({ height: Type.Integer({ minimum: 0 }), hash: Hex8 }, strict),
   permit: Type.Optional(Type.Object({
-    kind: Type.Union([Type.Literal('revive'), Type.Literal('life')]),
+    kind: Type.Literal('revive'), // contract v3: no 'life' permits
     id: Uuid,
   }, strict)),
 }, strict);

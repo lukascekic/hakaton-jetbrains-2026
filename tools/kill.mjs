@@ -81,7 +81,7 @@ try {
   check(first !== null, 'the container starts and /healthz answers');
   if (!first) throw new Error(docker(['logs', run], { allowFail: true }));
   check(first.body.commit === sha, `/healthz commit is the build argument (${first.body.commit})`);
-  check(first.contract === '2', `/healthz carries X-Contract-Version 2 (${first.contract})`);
+  check(first.contract === '3', `/healthz carries X-Contract-Version 3 (${first.contract})`);
   const page = await fetch(`${base}/`);
   check(page.ok && page.headers.get('cache-control') === 'no-cache', 'the game page is served with Cache-Control: no-cache');
 
