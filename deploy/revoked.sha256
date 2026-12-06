@@ -1,0 +1,4 @@
+# Values that leaked and were then replaced by their owner.
+# One per line: SHA-256 of the value, then what it was. Never the value.
+# Add a line only after the old value is proven dead.
+955aa1fd315f93f94835e37bb4e9bae4f50b12cb78d81a6d44fed83d9f21d021  probe write token, pasted into the chat 2026-12-06 02:19, replaced on the server by 02:28; the old value returns 401 (checked 02:31)
