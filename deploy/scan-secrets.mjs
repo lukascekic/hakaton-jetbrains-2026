@@ -1,18 +1,30 @@
 #!/usr/bin/env node
-// Acceptance criterion 5: no secret in the repo, its history, or the session
-// records that are on this laptop.
+// Acceptance criterion 5: no secret in the repo, its history, the task state
+// repo, or the session records that are on this laptop.
 //
-//   node deploy/scan-secrets.mjs --self-test          prove the scanner finds planted values
-//   node deploy/scan-secrets.mjs [session-dir ...]    scan repo, history and session records
+//   node deploy/scan-secrets.mjs --self-test
+//   node deploy/scan-secrets.mjs [--repo <other repo>]... <session folder or file>...
 //
 // Prints file, line and the pattern name. It never prints the matched value.
-// What it cannot read it reports as NOT CHECKED; that is not a pass.
+//
+// Exit codes: 0 nothing live found and everything asked for was read ·
+// 1 a possible secret · 5 a source was not read (no session folder given, a
+// folder missing, git failed). "Not read" is never a pass; --allow-unchecked
+// turns 5 into 0 for a run that knowingly covers less.
+//
+// What this can and cannot show: it finds the patterns below in the sources
+// it reads. A secret in another shape, or in a record kept elsewhere, is not
+// found. A value listed in revoked.sha256 was replaced by its owner; it is
+// reported, and it remains in the record.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { DEPLOY_DIR, REPO_ROOT, fail } from './lib.mjs';
+
+const hashOf = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 // Names declared in .env.example: any of them followed by a real value is a finding.
 function envNames() {
@@ -23,6 +35,8 @@ function envNames() {
     .filter(Boolean);
 }
 
+// Where a pattern has a capture group, the group is the secret value. The hash
+// is taken of the value, so every form of the same value gives the same hash.
 function buildPatterns() {
   const patterns = [
     { name: 'private-key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
@@ -46,17 +60,40 @@ function buildPatterns() {
     // an empty NAME= followed by other text is not a finding.
     patterns.push({ name: `env:${name}`, re: new RegExp(`\\b${name}["']?(?:=|\\s*:\\s*)["']?(?![<$\\[{(.]|changeme|example|placeholder|redacted|value\\b|vrednost\\b)([A-Za-z0-9+/_-]{8,})`, 'i') });
   }
-  return patterns;
+  // Every match on a line counts, not only the first: one line of a session
+  // record can hold a whole conversation.
+  return patterns.map((p) => ({ name: p.name, re: new RegExp(p.re.source, p.re.flags.includes('g') ? p.re.flags : `${p.re.flags}g`) }));
 }
 
-const hashOf = (text) => crypto.createHash('sha256').update(text).digest('hex');
+function scanLine(line, where, patterns, findings) {
+  // Session records are JSON: a value that followed a line break is stored
+  // right after the two characters \n. Turn such escapes into spaces, or the
+  // word-boundary anchors would miss it.
+  const text = line.replace(/\\[nrt"]/g, ' ');
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern.re)) {
+      findings.push({ where, pattern: pattern.name, hash: hashOf(match[1] ?? match[0]) });
+    }
+  }
+}
 
-// Values that leaked and were then replaced by their owner. The file holds
-// SHA-256 of the value part of the match, so one line covers every form in
-// which the same value appears. The value itself is never stored. A listed value is reported,
-// but it no longer fails the scan: it opens nothing any more.
-function revokedHashes() {
-  const file = path.join(DEPLOY_DIR, 'revoked.sha256');
+function scanFile(file, label, patterns, findings, notChecked) {
+  let text;
+  try {
+    const buffer = fs.readFileSync(file);
+    if (buffer.subarray(0, 8000).includes(0)) return; // binary
+    text = buffer.toString('utf8');
+  } catch (err) {
+    notChecked.push(`${label} (${err.code || err.message})`);
+    return;
+  }
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) scanLine(lines[i], `${label}:${i + 1}`, patterns, findings);
+}
+
+// Values that leaked and were then replaced by their owner: SHA-256 of the
+// value, then what it was. A listed value is reported but does not fail the run.
+function readRevoked(file = path.join(DEPLOY_DIR, 'revoked.sha256')) {
   const map = new Map();
   if (!fs.existsSync(file)) return map;
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
@@ -66,31 +103,19 @@ function revokedHashes() {
   return map;
 }
 
-function scanText(text, label, patterns, findings) {
-  const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    // Session records are JSON: a value that followed a line break is stored
-    // right after the two characters \n. Turn such escapes into spaces, or
-    // the word-boundary anchors would miss it.
-    const line = lines[i].replace(/\\[nrt"]/g, ' ');
-    for (const pattern of patterns) {
-      const match = pattern.re.exec(line);
-      if (match) findings.push({ where: `${label}:${i + 1}`, pattern: pattern.name, hash: hashOf(match[1] ?? match[0]) });
-    }
+// Splits findings into live and replaced. Two different values at the same
+// place under the same pattern are two findings.
+function classify(findings, revoked) {
+  const live = [];
+  const dead = [];
+  const seen = new Set();
+  for (const f of findings) {
+    const key = `${f.where}|${f.pattern}|${f.hash}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    (revoked.has(f.hash) ? dead : live).push(f);
   }
-}
-
-function scanFile(file, label, patterns, findings) {
-  let text;
-  try {
-    const buffer = fs.readFileSync(file);
-    if (buffer.subarray(0, 8000).includes(0)) return; // binary
-    text = buffer.toString('utf8');
-  } catch (err) {
-    findings.notChecked.push(`${label} (${err.code || err.message})`);
-    return;
-  }
-  scanText(text, label, patterns, findings);
+  return { live, dead };
 }
 
 function listFiles(dir) {
@@ -101,6 +126,35 @@ function listFiles(dir) {
     else if (entry.isFile()) out.push(full);
   }
   return out;
+}
+
+// Working tree (tracked, and untracked but not ignored) and every line ever
+// added on any branch.
+function scanRepo(root, label, patterns, findings, notChecked, scopes) {
+  let files;
+  try {
+    files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8').split('\0').filter(Boolean);
+  } catch {
+    notChecked.push(`${label} at ${root} (not a git repository)`);
+    return;
+  }
+  for (const file of files) scanFile(path.join(root, file), `${label}/${file}`, patterns, findings, notChecked);
+  scopes.push(`${label} working tree: ${files.length} files`);
+
+  const history = spawnSync('git', ['log', '--all', '-p', '--no-color', '--format=commit %h'], { cwd: root, maxBuffer: 1 << 30 });
+  if (history.status !== 0) {
+    notChecked.push(`${label} history (git log failed)`);
+    return;
+  }
+  let commit = '?';
+  let commits = 0;
+  for (const line of history.stdout.toString('utf8').split('\n')) {
+    if (line.startsWith('commit ')) { commit = line.slice(7); commits++; continue; }
+    if (!line.startsWith('+') || line.startsWith('+++')) continue;
+    scanLine(line, `${label}-history/${commit}`, patterns, findings);
+  }
+  scopes.push(`${label} history: ${commits} commits, all branches`);
 }
 
 function selfTest(patterns) {
@@ -121,34 +175,43 @@ function selfTest(patterns) {
   for (const name of envNames()) planted[`env:${name}`] = `${name}=` + fill(16, 'k');
 
   let failed = false;
+  const check = (pass, text) => { console.log(`${pass ? 'ok  ' : 'FAIL'}  ${text}`); if (!pass) failed = true; };
+  const scanOne = (file) => { const findings = []; scanFile(file, path.basename(file), patterns, findings, []); return findings; };
+
   for (const [name, value] of Object.entries(planted)) {
     const file = path.join(dir, `${name.replace(/[^a-z0-9]/gi, '_')}.txt`);
     fs.writeFileSync(file, `line one\n${value}\nline three\n`);
-    const findings = Object.assign([], { notChecked: [] });
-    scanFile(file, path.basename(file), patterns, findings);
-    const hit = findings.some((f) => f.pattern === name && f.where.endsWith(':2'));
-    console.log(`${hit ? 'ok  ' : 'FAIL'}  planted ${name} ${hit ? 'found on line 2' : 'NOT found'}`);
-    if (!hit) failed = true;
+    check(scanOne(file).some((f) => f.pattern === name && f.where.endsWith(':2')), `planted ${name} found on line 2`);
   }
-  // The same must hold through the two other routes: a JSON session record
-  // (one long escaped line) and a line added in git history.
+
+  // A JSON session record: one long escaped line.
   const session = path.join(dir, 'session.jsonl');
   fs.writeFileSync(session, JSON.stringify({ role: 'user', text: `here it is\n${planted['github-token']}\n` }) + '\n');
-  const sessionFindings = Object.assign([], { notChecked: [] });
-  scanFile(session, 'session.jsonl', patterns, sessionFindings);
-  const sessionHit = sessionFindings.some((f) => f.pattern === 'github-token');
-  console.log(`${sessionHit ? 'ok  ' : 'FAIL'}  planted value inside a JSON session record ${sessionHit ? 'found' : 'NOT found'}`);
-  if (!sessionHit) failed = true;
+  check(scanOne(session).some((f) => f.pattern === 'github-token'), 'planted value inside a JSON session record found');
 
-  const clean = path.join(dir, 'clean.txt');
+  // Two different tokens on ONE line, the first already replaced by its owner:
+  // the second must still be reported as live.
+  const first = fill(32, '5');
+  const second = fill(31, '5') + '6';
+  const twoFile = path.join(dir, 'two.jsonl');
+  fs.writeFileSync(twoFile, JSON.stringify({ text: `https://example.rs/#${'t'}=${first} then https://example.rs/#${'t'}=${second}` }) + '\n');
+  const two = classify(scanOne(twoFile), new Map([[hashOf(first), 'replaced, self-test']]));
+  check(two.dead.length === 1 && two.live.length === 1 && two.live[0].hash === hashOf(second),
+    'two tokens on one line, the first replaced: the second is reported as live');
+
   const cleanLines = [];
   for (const name of envNames()) cleanLines.push(`${name}=`, `${name}=<set on the server>`, `${name}=$(openssl rand -hex 16)`);
   cleanLines.push('https://example.rs/path', 'user@host:/srv/app', 'secret: process.env.SESSION_SECRET', '');
+  const clean = path.join(dir, 'clean.txt');
   fs.writeFileSync(clean, cleanLines.join(String.fromCharCode(10)));
-  const cleanFindings = Object.assign([], { notChecked: [] });
-  scanFile(clean, 'clean.txt', patterns, cleanFindings);
-  console.log(`${cleanFindings.length === 0 ? 'ok  ' : 'FAIL'}  clean file gives ${cleanFindings.length} findings`);
-  if (cleanFindings.length !== 0) failed = true;
+  check(scanOne(clean).length === 0, 'clean file gives no findings');
+
+  // A run that could not read a session record must not exit 0.
+  const self = fileURLToPath(import.meta.url);
+  const noSession = spawnSync(process.execPath, [self], { encoding: 'utf8' });
+  check(noSession.status === 5, `a run without a session folder exits 5, not 0 (got ${noSession.status})`);
+  const missing = spawnSync(process.execPath, [self, path.join(dir, 'no-such-folder')], { encoding: 'utf8' });
+  check(missing.status === 5, `a run with a missing session folder exits 5, not 0 (got ${missing.status})`);
 
   fs.rmSync(dir, { recursive: true, force: true });
   if (failed) fail('self-test failed: the scanner cannot be trusted as it is.');
@@ -161,82 +224,43 @@ if (process.argv.includes('--self-test')) {
   process.exit(0);
 }
 
-const findings = Object.assign([], { notChecked: [] });
+const findings = [];
+const notChecked = [];
 const scopes = [];
 
-// Working tree (tracked, and untracked but not ignored) and every line ever
-// added on any branch.
-function scanRepo(root, label) {
-  let files;
-  try {
-    files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root })
-      .toString('utf8').split('\0').filter(Boolean);
-  } catch {
-    findings.notChecked.push(`${label} at ${root} (not a git repository)`);
-    return;
-  }
-  for (const file of files) scanFile(path.join(root, file), `${label}/${file}`, patterns, findings);
-  scopes.push(`${label} working tree: ${files.length} files`);
-
-  const history = spawnSync('git', ['log', '--all', '-p', '--no-color', '--format=commit %h'], { cwd: root, maxBuffer: 1 << 30 });
-  if (history.status !== 0) {
-    findings.notChecked.push(`${label} history (git log failed)`);
-    return;
-  }
-  let commit = '?';
-  let commits = 0;
-  for (const line of history.stdout.toString('utf8').split('\n')) {
-    if (line.startsWith('commit ')) { commit = line.slice(7); commits++; continue; }
-    if (!line.startsWith('+') || line.startsWith('+++')) continue;
-    const added = line.replace(/\\[nrt"]/g, ' ');
-    for (const pattern of patterns) {
-      const match = pattern.re.exec(added);
-      if (match) findings.push({ where: `${label}-history/${commit}`, pattern: pattern.name, hash: hashOf(match[1] ?? match[0]) });
-    }
-  }
-  scopes.push(`${label} history: ${commits} commits, all branches`);
-}
-
 // 1. This repo. 2. Other repos named with --repo, e.g. the task state repo.
-scanRepo(REPO_ROOT, 'repo');
+scanRepo(REPO_ROOT, 'repo', patterns, findings, notChecked, scopes);
 const args = process.argv.slice(2);
 const sessionArgs = [];
 for (let k = 0; k < args.length; k++) {
-  if (args[k] === '--repo') { scanRepo(path.resolve(args[++k]), `repo:${path.basename(args[k])}`); continue; }
+  if (args[k] === '--repo') { const root = path.resolve(args[++k]); scanRepo(root, `repo:${path.basename(root)}`, patterns, findings, notChecked, scopes); continue; }
   if (!args[k].startsWith('--')) sessionArgs.push(args[k]);
 }
 
 // 3. Session records given as arguments (folders or files).
 if (sessionArgs.length === 0) {
-  findings.notChecked.push('session records (no folder given)');
+  notChecked.push('session records (no folder given)');
 } else {
   for (const arg of sessionArgs) {
-    if (!fs.existsSync(arg)) { findings.notChecked.push(`session records ${arg} (does not exist)`); continue; }
+    if (!fs.existsSync(arg)) { notChecked.push(`session records ${arg} (does not exist)`); continue; }
     const files = fs.statSync(arg).isDirectory() ? listFiles(arg) : [arg];
-    for (const file of files) scanFile(file, `session/${path.basename(file)}`, patterns, findings);
+    for (const file of files) scanFile(file, `session/${path.basename(file)}`, patterns, findings, notChecked);
     scopes.push(`session records: ${files.length} files under ${arg}`);
   }
 }
 
 console.log('checked:');
 for (const scope of scopes) console.log(`  ${scope}`);
-if (findings.notChecked.length) {
+if (notChecked.length) {
   console.log('NOT CHECKED:');
-  for (const item of findings.notChecked) console.log(`  ${item}`);
+  for (const item of notChecked) console.log(`  ${item}`);
 }
-const revoked = revokedHashes();
+
 const printHashes = process.argv.includes('--print-hashes');
-const live = [];
-const dead = [];
-const seen = new Set();
-for (const f of findings) {
-  const key = `${f.where}  ${f.pattern}`;
-  if (seen.has(key)) continue;
-  seen.add(key);
-  (revoked.has(f.hash) ? dead : live).push(f);
-}
+const revoked = readRevoked();
+const { live, dead } = classify(findings, revoked);
 if (dead.length) {
-  console.log('replaced values still present in the records (they open nothing any more):');
+  console.log('replaced values still present in the records (they open nothing any more, and they remain there):');
   for (const f of dead) console.log(`  ${f.where}  ${f.pattern}  [${revoked.get(f.hash)}]`);
 }
 if (live.length) {
@@ -246,4 +270,8 @@ if (live.length) {
   for (const f of live) console.log(`  ${f.where}  ${f.pattern}${printHashes ? `  sha256=${f.hash}` : ''}`);
   fail(`${live.length} possible secrets. Stop: the owner replaces each real one before anything is released.`);
 }
-console.log(findings.notChecked.length ? 'no live findings in what was checked; see NOT CHECKED above' : 'no live findings');
+if (notChecked.length && !process.argv.includes('--allow-unchecked')) {
+  console.log('no live findings in what was read, but not everything was read: this is not a pass');
+  process.exit(5);
+}
+console.log(notChecked.length ? 'no live findings in what was read (some sources knowingly not read)' : 'no live findings');

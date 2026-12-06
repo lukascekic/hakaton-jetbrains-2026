@@ -74,8 +74,12 @@ function freeBytes(dir) {
 function runOnce() {
   const files = listFiles(DATA_DIR);
   const size = files.reduce((sum, f) => sum + fs.statSync(path.join(DATA_DIR, f)).size, 0);
-  // Refuse to start a copy that could fill the disk.
-  if (freeBytes(BACKUP_DIR) < size * 2 + 16 * 1024 * 1024) throw new Error('not enough free space for a copy');
+  // Refuse to start a copy that could fill the disk. The two BACKUP_TEST_*
+  // variables exist only for deploy/test/backup-full-disk.sh.
+  const margin = Number(process.env.BACKUP_TEST_MARGIN_BYTES ?? 16 * 1024 * 1024);
+  if (!process.env.BACKUP_TEST_SKIP_SPACE_CHECK && freeBytes(BACKUP_DIR) < size * 2 + margin) {
+    throw new Error('not enough free space for a copy');
+  }
 
   const name = stamp();
   const tmp = path.join(BACKUP_DIR, `tmp-${name}`);
