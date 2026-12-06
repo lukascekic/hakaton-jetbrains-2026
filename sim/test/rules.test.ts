@@ -321,7 +321,10 @@ describe('swarm and protection', () => {
       if (v.step <= 900) expect(v.swarm).toBeNull();
       if (v.swarm === null) return;
       const elapsed = v.step - 1 - 900;
-      const speed = Math.min(1536, 192 + 64 * Math.floor(elapsed / 600));
+      // From the tuning file, so the test follows a change of numbers (Luka, 2026-12-06).
+      const startU = (normal.swarmStartSpeed! * 64) / 15;
+      const every = (normal.swarmStepEveryMs! * 3) / 50;
+      const speed = Math.min(1536, startU + 64 * Math.floor(elapsed / every));
       expect(v.swarm.speed).toBe(speed);
       if (before.swarm && v.swarm.speed > before.swarm.speed) speeds += 1;
       expect(v.swarm.y).toBeGreaterThanOrEqual(v.bestY - 320 * PX);

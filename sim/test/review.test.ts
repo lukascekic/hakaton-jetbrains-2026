@@ -174,7 +174,7 @@ describe('swarm pulse (review, item 4)', () => {
         if (v.swarm.speed > before.swarm.speed) {
           ups += 1;
           expect(before.swarm.nextStepIn, `step ${k}`).toBe(1);
-          expect(v.swarm.nextStepIn).toBe(600);
+          expect(v.swarm.nextStepIn).toBe((normal.swarmStepEveryMs! * 3) / 50);
         } else {
           expect(v.swarm.nextStepIn, `step ${k}`).toBe(before.swarm.nextStepIn - 1);
         }
