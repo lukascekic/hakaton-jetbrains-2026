@@ -58,9 +58,60 @@ const KICK_MS = 120;
 /** The screen edge pulses this many steps before the swarm speeds up (half a second). */
 const PULSE_STEPS = 30;
 
-const KODEE_BOX = 64;
-/** In the official pictures the feet sit at 84% of the height (design/ekrani-igra.html). */
-const KODEE_FEET = 0.84;
+/** Kodee's figure is this tall on screen (docs/dizajn.md §3: about 50 px), whatever the picture. */
+const KODEE_FIGURE_H = 50;
+/** Pictures are measured once at this size. */
+const FIGURE_RASTER = 256;
+
+/**
+ * The official pictures (kodee-regular 150x150, kodee-jumping 800x800) hold
+ * the figure at different sizes and places inside their square. Drawn into the
+ * same box, a change of picture made Kodee jump and resize. Each picture is
+ * measured once: its figure box (non-transparent pixels) is drawn at the same
+ * height, feet at the bottom, centred on the figure.
+ */
+interface Figure { readonly src: CanvasImageSource; readonly sx: number; readonly sy: number; readonly sw: number; readonly sh: number }
+const figures = new WeakMap<HTMLImageElement, Figure>();
+
+export function figureBox(alpha: Uint8ClampedArray, n: number): { x0: number; y0: number; w: number; h: number } | null {
+  let x0 = n;
+  let y0 = n;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      if (alpha[(y * n + x) * 4 + 3]! > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < x0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function figureOf(img: HTMLImageElement): Figure {
+  const known = figures.get(img);
+  if (known !== undefined) return known;
+  const n = FIGURE_RASTER;
+  let fig: Figure = { src: img, sx: 0, sy: 0, sw: img.naturalWidth || n, sh: img.naturalHeight || n };
+  try {
+    const c = document.createElement('canvas');
+    c.width = n;
+    c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (g !== null) {
+      g.drawImage(img, 0, 0, n, n);
+      const box = figureBox(g.getImageData(0, 0, n, n).data, n);
+      if (box !== null) fig = { src: c, sx: box.x0, sy: box.y0, sw: box.w, sh: box.h };
+    }
+  } catch {
+    // A picture that cannot be measured is drawn whole.
+  }
+  figures.set(img, fig);
+  return fig;
+}
 const CODE_TILE_H = 22;
 const PLAIN_BAR_H = tuning.platforms.thicknessPx;
 const STAIR_X = [tuning.air.marginPx, tuning.air.marginPx + tuning.air.stairWidthPx + tuning.air.columnGapPx,
@@ -602,7 +653,9 @@ export class Renderer {
     ctx.rotate(tilt);
     ctx.scale(scale, scale);
     if (img !== null) {
-      ctx.drawImage(img, -KODEE_BOX / 2, -KODEE_BOX * KODEE_FEET, KODEE_BOX, KODEE_BOX);
+      const f = figureOf(img);
+      const w = (f.sw * KODEE_FIGURE_H) / f.sh;
+      ctx.drawImage(f.src, f.sx, f.sy, f.sw, f.sh, -w / 2, -KODEE_FIGURE_H, w, KODEE_FIGURE_H);
     } else {
       // stand-in until the picture arrives
       roundRect(ctx, -18, -44, 36, 44, 10);

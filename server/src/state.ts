@@ -57,7 +57,7 @@ export interface State {
 
 export const DEFAULT_SETTINGS: Settings = {
   eventName: 'Hakaton 2026',
-  prizes: 'Kodee za rekord sata',
+  prizes: 'Kodee for the record of the hour',
   difficulty: 2,
   packId: 'kotlin',
   reviveEnabled: false,
