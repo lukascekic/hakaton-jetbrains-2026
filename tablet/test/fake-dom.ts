@@ -6,6 +6,23 @@ export class FakeEl {
   children: FakeEl[] = [];
   className = '';
   readonly attrs: Record<string, string> = {};
+  readonly styles: Record<string, string> = {};
+  readonly style = { setProperty: (name: string, value: string) => void (this.styles[name] = value) };
+  readonly classList = {
+    add: (name: string) => this.classList.toggle(name, true),
+    contains: (name: string) => this.className.split(' ').includes(name),
+    toggle: (name: string, force?: boolean) => {
+      const set = new Set(this.className.split(' ').filter(Boolean));
+      const on = force ?? !set.has(name);
+      if (on) set.add(name);
+      else set.delete(name);
+      this.className = [...set].join(' ');
+      return on;
+    },
+  };
+  hidden = false;
+  src = '';
+  alt = '';
   private ownText = '';
 
   constructor(tagName: string) {
@@ -59,4 +76,11 @@ export class FakeEl {
 
 export const fakeDoc = {
   createElement: (tag: string) => new FakeEl(tag),
+  createElementNS: (_ns: string, tag: string) => new FakeEl(tag),
 };
+
+/** Visible text: hidden elements and everything under them are left out. */
+export function visibleText(el: FakeEl): string {
+  if (el.hidden) return '';
+  return el.children.length > 0 ? el.children.map(visibleText).join('') : el.textContent;
+}
