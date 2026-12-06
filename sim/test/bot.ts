@@ -83,7 +83,7 @@ export function botRun(round: RoundRef, shape: PackShape, config: SimConfig, max
     const v = view(run);
     if (!v.alive) break;
     const live = v.platforms.filter((p) => !p.gone && p.kind !== 'fake');
-    if (live.some((p) => p.y === v.y)) lastLand = v.y;
+    if (v.events.some((e) => e.kind === 'land' || e.kind === 'continue')) lastLand = v.y;
     const now: Input[] = [];
     if (!options.idle && k % 6 === 0) {
       // After a launch the platforms near the top of the flight are the ones to land on.
