@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { DEPLOY_DIR, REPO_ROOT, fail } from './lib.mjs';
 
 // Names declared in .env.example: any of them followed by a real value is a finding.
@@ -29,6 +30,9 @@ function buildPatterns() {
     { name: 'api-key', re: /\bsk-[A-Za-z0-9_-]{24,}/ },
     { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
     { name: 'bearer-token', re: /\bBearer\s+[A-Za-z0-9._~+/-]{24,}=*/ },
+    // A token carried in a URL, after # ? or &. This is how the probe write
+    // token travels to the phone, and how one was pasted into a chat.
+    { name: 'token-in-url', re: /[#?&](?:t|token|access_token|key|api_key|apikey|secret)=[A-Za-z0-9._~-]{16,}/ },
     // A URL that carries user and password before the host; the password
     // part must look like a value, and a few documentation words are skipped.
     { name: 'url-with-password', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`<>{}$]+:(?!(?:password|passwd|secret|changeme|example|placeholder)@)[^\s@/'"`<>{}$*.]{6,}@[A-Za-z0-9.-]+/ },
@@ -42,6 +46,22 @@ function buildPatterns() {
   return patterns;
 }
 
+const hashOf = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
+// Values that leaked and were then replaced by their owner. The file holds
+// SHA-256 of the matched text, never the value. A listed value is reported,
+// but it no longer fails the scan: it opens nothing any more.
+function revokedHashes() {
+  const file = path.join(DEPLOY_DIR, 'revoked.sha256');
+  const map = new Map();
+  if (!fs.existsSync(file)) return map;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const match = /^([0-9a-f]{64})\s+(.*)$/.exec(line.trim());
+    if (match) map.set(match[1], match[2]);
+  }
+  return map;
+}
+
 function scanText(text, label, patterns, findings) {
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -50,7 +70,8 @@ function scanText(text, label, patterns, findings) {
     // the word-boundary anchors would miss it.
     const line = lines[i].replace(/\\[nrt"]/g, ' ');
     for (const pattern of patterns) {
-      if (pattern.re.test(line)) findings.push({ where: `${label}:${i + 1}`, pattern: pattern.name });
+      const match = pattern.re.exec(line);
+      if (match) findings.push({ where: `${label}:${i + 1}`, pattern: pattern.name, hash: hashOf(match[0]) });
     }
   }
 }
@@ -90,6 +111,7 @@ function selfTest(patterns) {
     'aws-access-key': 'AK' + 'IA' + fill(16, 'B'),
     'bearer-token': 'Authorization: Bea' + 'rer ' + fill(32, 'x'),
     'url-with-password': 'postgres' + '://user:' + fill(12, 'p') + '@db.internal/app',
+    'token-in-url': 'https://example.rs/#' + 't=' + fill(32, '5'),
   };
   for (const name of envNames()) planted[`env:${name}`] = `${name}=` + fill(16, 'k');
 
@@ -137,17 +159,25 @@ if (process.argv.includes('--self-test')) {
 const findings = Object.assign([], { notChecked: [] });
 const scopes = [];
 
-// 1. Tracked and untracked-but-not-ignored files in the working tree.
-const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: REPO_ROOT })
-  .toString('utf8').split('\0').filter(Boolean);
-for (const file of tracked) scanFile(path.join(REPO_ROOT, file), `repo/${file}`, patterns, findings);
-scopes.push(`repo working tree: ${tracked.length} files`);
+// Working tree (tracked, and untracked but not ignored) and every line ever
+// added on any branch.
+function scanRepo(root, label) {
+  let files;
+  try {
+    files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root })
+      .toString('utf8').split('\0').filter(Boolean);
+  } catch {
+    findings.notChecked.push(`${label} at ${root} (not a git repository)`);
+    return;
+  }
+  for (const file of files) scanFile(path.join(root, file), `${label}/${file}`, patterns, findings);
+  scopes.push(`${label} working tree: ${files.length} files`);
 
-// 2. Every line ever added, on every branch.
-const history = spawnSync('git', ['log', '--all', '-p', '--no-color', '--format=commit %h'], { cwd: REPO_ROOT, maxBuffer: 1 << 30 });
-if (history.status !== 0) {
-  findings.notChecked.push('git history (git log failed)');
-} else {
+  const history = spawnSync('git', ['log', '--all', '-p', '--no-color', '--format=commit %h'], { cwd: root, maxBuffer: 1 << 30 });
+  if (history.status !== 0) {
+    findings.notChecked.push(`${label} history (git log failed)`);
+    return;
+  }
   let commit = '?';
   let commits = 0;
   for (const line of history.stdout.toString('utf8').split('\n')) {
@@ -155,14 +185,23 @@ if (history.status !== 0) {
     if (!line.startsWith('+') || line.startsWith('+++')) continue;
     const added = line.replace(/\\[nrt"]/g, ' ');
     for (const pattern of patterns) {
-      if (pattern.re.test(added)) findings.push({ where: `history/${commit}`, pattern: pattern.name });
+      const match = pattern.re.exec(added);
+      if (match) findings.push({ where: `${label}-history/${commit}`, pattern: pattern.name, hash: hashOf(match[0]) });
     }
   }
-  scopes.push(`git history: ${commits} commits, all branches`);
+  scopes.push(`${label} history: ${commits} commits, all branches`);
+}
+
+// 1. This repo. 2. Other repos named with --repo, e.g. the task state repo.
+scanRepo(REPO_ROOT, 'repo');
+const args = process.argv.slice(2);
+const sessionArgs = [];
+for (let k = 0; k < args.length; k++) {
+  if (args[k] === '--repo') { scanRepo(path.resolve(args[++k]), `repo:${path.basename(args[k])}`); continue; }
+  if (!args[k].startsWith('--')) sessionArgs.push(args[k]);
 }
 
 // 3. Session records given as arguments (folders or files).
-const sessionArgs = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 if (sessionArgs.length === 0) {
   findings.notChecked.push('session records (no folder given)');
 } else {
@@ -180,13 +219,26 @@ if (findings.notChecked.length) {
   console.log('NOT CHECKED:');
   for (const item of findings.notChecked) console.log(`  ${item}`);
 }
-if (findings.length) {
-  console.log('findings (value not shown):');
-  const seen = new Set();
-  for (const f of findings) {
-    const key = `${f.where}  ${f.pattern}`;
-    if (!seen.has(key)) { seen.add(key); console.log(`  ${key}`); }
-  }
-  fail(`${seen.size} possible secrets. Stop: the owner replaces each real one before anything is released.`);
+const revoked = revokedHashes();
+const printHashes = process.argv.includes('--print-hashes');
+const live = [];
+const dead = [];
+const seen = new Set();
+for (const f of findings) {
+  const key = `${f.where}  ${f.pattern}`;
+  if (seen.has(key)) continue;
+  seen.add(key);
+  (revoked.has(f.hash) ? dead : live).push(f);
 }
-console.log(findings.notChecked.length ? 'no findings in what was checked; see NOT CHECKED above' : 'no findings');
+if (dead.length) {
+  console.log('replaced values still present in the records (they open nothing any more):');
+  for (const f of dead) console.log(`  ${f.where}  ${f.pattern}  [${revoked.get(f.hash)}]`);
+}
+if (live.length) {
+  console.log('findings (value not shown):');
+  // The hash is printed only on request, to list a value in revoked.sha256
+  // AFTER its owner has replaced it.
+  for (const f of live) console.log(`  ${f.where}  ${f.pattern}${printHashes ? `  sha256=${f.hash}` : ''}`);
+  fail(`${live.length} possible secrets. Stop: the owner replaces each real one before anything is released.`);
+}
+console.log(findings.notChecked.length ? 'no live findings in what was checked; see NOT CHECKED above' : 'no live findings');
