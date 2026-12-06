@@ -5,7 +5,9 @@
 //
 // When content/<packId>/proof/ exists, it also checks the proof: every pair has its files,
 // REZULTAT.md matches the current files (same hash) and passes for the pair, and the
-// texts on screen appear in the files. Exits with 1 if any pack has a problem.
+// texts on screen appear in the files. When content/<packId>/IZVORI.md exists, every pair
+// needs its own "## <id>" section with at least one https address (task 08, criterion 6).
+// Exits with 1 if any pack has a problem.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +23,30 @@ const MAX_LAST_CHAR_PAIRS = 2;
 const LANG = 'en'; // decisions.md, 2026-12-06: pack texts are in English.
 // Packs whose claims are proven by running code (task 08, criterion 2): the proof folder must exist.
 const PROOF_REQUIRED = ['kotlin'];
+// Packs whose claims rest on documentation (task 08, criterion 6): IZVORI.md must exist.
+const SOURCES_REQUIRED = ['air'];
+
+function checkSources(pack, packFile, problems, notes) {
+  if (typeof pack.packId !== 'string') return;
+  const file = path.join(path.dirname(packFile), pack.packId, 'IZVORI.md');
+  if (!fs.existsSync(file)) {
+    if (SOURCES_REQUIRED.includes(pack.packId)) problems.push(`sources: ${path.relative(process.cwd(), file)} is missing`);
+    return;
+  }
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  // Section body: from "## <id>" up to the next "## " heading.
+  const sections = new Map();
+  for (const part of text.split(/^## /m).slice(1)) {
+    const nl = part.indexOf('\n');
+    sections.set(part.slice(0, nl < 0 ? undefined : nl).trim(), nl < 0 ? '' : part.slice(nl));
+  }
+  for (const pair of pack.pairs) {
+    const body = sections.get(pair.id);
+    if (body === undefined) problems.push(`sources ${pair.id}: no "## ${pair.id}" section in IZVORI.md`);
+    else if (!/https:\/\/\S+/.test(body)) problems.push(`sources ${pair.id}: the section has no https address`);
+  }
+  notes.push(`sources: ${sections.size} sections in IZVORI.md`);
+}
 
 const len = (s) => [...s].length;
 
@@ -194,7 +220,9 @@ function checkPack(packFile) {
   if (lastChar.length > MAX_LAST_CHAR_PAIRS) problems.push(`pairs with a trap that differs from the right chip only at the end: ${lastChar.join(', ')}; at most ${MAX_LAST_CHAR_PAIRS}`);
 
   notes.unshift(`${pairs.length} pairs, ${twoTraps} with two traps, last-character traps: ${lastChar.join(', ') || 'none'}`);
-  checkProof({ ...pack, pairs: pairs.filter((p) => p && typeof p === 'object' && typeof p.id === 'string') }, packFile, problems, notes);
+  const named = { ...pack, pairs: pairs.filter((p) => p && typeof p === 'object' && typeof p.id === 'string') };
+  checkProof(named, packFile, problems, notes);
+  checkSources(named, packFile, problems, notes);
   return { problems, notes };
 }
 
