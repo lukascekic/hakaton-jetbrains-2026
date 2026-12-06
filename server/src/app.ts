@@ -13,6 +13,7 @@ import { opStateRoutes } from './routes/opState';
 import { bankRoutes } from './routes/bank';
 import { playerRoutes } from './routes/player';
 import { serviceWorkerRoutes } from './routes/sw';
+import { tableRoutes } from './routes/table';
 import { reviveRoutes } from './routes/revive';
 import { roundRoutes } from './routes/round';
 import { runRoutes } from './routes/run';
@@ -122,6 +123,7 @@ export function buildApp({ env, store, now }: AppDeps): App {
   opRoutes(fastify, ctx);
   playerRoutes(fastify, ctx);
   bankRoutes(fastify, ctx);
+  tableRoutes(fastify, ctx);
   serviceWorkerRoutes(fastify, ctx, pages);
 
   fastify.get('/healthz', async (): Promise<HealthResponse> => ({

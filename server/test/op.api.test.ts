@@ -295,3 +295,46 @@ describe('settings in the event table', () => {
     expect(m.store.readAll().filter((x) => x.type === 'settings_changed')).toHaveLength(1);
   });
 });
+
+describe('GET /api/table', () => {
+  it('gives the hour table, the player\'s place, and after the boundary the written winner', async () => {
+    const m = makeApp();
+    const mika = randomUUID();
+    const jana = randomUUID();
+    const a = await playRun(m, mika, 'Mika', 3000);
+    const b = await playRun(m, jana, 'Jana', 1200);
+    const get = async (q: string) => (await m.app.fastify.inject({ method: 'GET', url: `/api/table${q}` })).json();
+
+    const now = await get(`?player=${jana}`);
+    expect(now.hour).toBe(HOUR);
+    expect(now.final).toBe(false);
+    expect(now.winner).toBeNull();
+    expect(now.top.map((r: { nick: string }) => r.nick)).toHaveLength(2);
+    const janaRank = now.top.find((r: { nick: string }) => r.nick === 'Jana').rank;
+    expect(now.me).toEqual({ rank: janaRank, height: b.height, verify: 'replay', onTable: true });
+    expect(now.record.height).toBe(Math.max(a.height, b.height));
+    expect((await get('')).me).toBeNull();
+    expect((await get(`?player=${randomUUID()}`)).me).toBeNull();
+
+    // A hidden player is off the table but still sees the own best run.
+    await op(m, 'POST', '/api/op/hide', { changeId: randomUUID(), playerId: jana, hidden: true });
+    expect((await get(`?player=${jana}`)).me).toEqual({ rank: null, height: b.height, verify: 'replay', onTable: false });
+
+    // After the boundary: final, and the winner is the one written in hour_final.
+    m.clock.t = (HOUR + 1) * 3_600_000 + 120_000;
+    const past = await get(`?player=${mika}&hour=${HOUR}`);
+    expect(past.final).toBe(true);
+    expect(past.closesInSec).toBe(0);
+    expect(past.winner).toEqual({ nick: 'Mika', height: a.height });
+    const written = m.store.readAll().filter((e) => e.type === 'hour_final');
+    expect(written).toHaveLength(1);
+    // The current hour is a new, empty table.
+    expect((await get('')).top).toEqual([]);
+  });
+
+  it('refuses a malformed query', async () => {
+    const m = makeApp();
+    expect((await m.app.fastify.inject({ method: 'GET', url: '/api/table?player=x' })).statusCode).toBe(400);
+    expect((await m.app.fastify.inject({ method: 'GET', url: '/api/table?hour=-1' })).statusCode).toBe(400);
+  });
+});

@@ -95,6 +95,12 @@ s = await serve(process.cwd(), 'new');
 if (!s.started) throw new Error(`new version did not start: ${s.err}`);
 const writes = {};
 writes.settings = (await op('PUT', '/api/op/settings', { changeId: randomUUID(), settings: { ...report.before.settings, difficulty: 3, eventName: 'Rollback probe', reviveEnabled: true, bankRequired: true } })).status;
+if (!players[0]) {
+  // With --data the runs are someone else's: take a player from the new version's export.
+  const lines = (await (await fetch(`${base}/api/op/export`, { headers: { authorization: `Bearer ${operatorKey}` } })).text()).trim().split('\n');
+  const run = lines.map((l) => JSON.parse(l)).find((e) => e.type === 'run_accepted');
+  if (run) players.push(run.body.playerId);
+}
 if (players[0]) writes.hide = (await op('POST', '/api/op/hide', { changeId: randomUUID(), playerId: players[0], hidden: true })).status;
 writes.nick = (await fetch(`${base}/api/player`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ changeId: randomUUID(), playerId: randomUUID(), nick: 'Novi' }) })).status;
 report.writes = writes;
