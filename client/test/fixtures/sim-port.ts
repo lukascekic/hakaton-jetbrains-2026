@@ -133,7 +133,7 @@ export function fixtureView(state: FixtureState): View {
     x: px(x), y: px(y), vy, bestY: px(bestY),
     platforms, worldW: WORLD_W, unit: U, playerHalfW: 3072,
     gateRows, announce, swarm, graceLeft: 0,
-    ide: { bulbRowsLeft }, air, events: [], gateLog,
+    ide: { bulbRowsLeft }, air, events: [], gateLog, continueUsed: false, swarmSteps: swarm ? 600 : -1,
   };
 }
 
