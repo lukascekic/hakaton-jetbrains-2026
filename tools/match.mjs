@@ -96,10 +96,22 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
         && b.height === claim.height && claim.height > 0 && played.inputs.length >= 10 && nodeResult.hash === claim.hash;
       check(ok, `${name} run ${i + 1}: ${played.steps} steps, ${played.inputs.length} inputs, height ${claim.height}, alive ${played.result.alive} -> ${res.status} verify ${b.verify} mismatch ${b.mismatch} onTable ${b.onTable}${nodeResult.hash === claim.hash ? '' : ' (Node replay differs)'}`);
     } else if (i === perEngine) {
-      const j = played.inputs.length >> 1;
-      const changed = played.inputs.map((x, k) => (k === j ? [x[0], x[1], (x[2] + 512) % 1024] : x));
-      const res = await send(playerId, round, { steps: played.steps, inputs: changed }, claim);
-      check(res.status === 200 && res.body?.mismatch === true, `${name} control: one changed input -> mismatch ${res.body?.mismatch}`);
+      // One changed input often changes nothing: the next MOVE steers Kodee back
+      // onto the same platform. Take the first input from the middle on whose
+      // change Node's own replay says does change the outcome.
+      const ref = { seed: round.seed, simVersion: round.simVersion };
+      const shape = { trapsPerPair: pack.pairs.map((p) => p.traps.length) };
+      let changed = null;
+      for (let j = played.inputs.length >> 1; j < played.inputs.length && changed === null; j += 1) {
+        const c = played.inputs.map((x, k) => (k === j ? [x[0], x[1], (x[2] + 512) % 1024] : x));
+        if (replay(ref, shape, config.sim, c, played.steps, false).hash !== claim.hash) changed = c;
+      }
+      if (changed === null) {
+        check(false, `${name} control: no single changed input alters this run`);
+      } else {
+        const res = await send(playerId, round, { steps: played.steps, inputs: changed }, claim);
+        check(res.status === 200 && res.body?.mismatch === true, `${name} control: one changed input -> mismatch ${res.body?.mismatch}`);
+      }
     } else {
       const res = await send(playerId, round, played, { height: claim.height + 500, hash: claim.hash });
       check(res.status === 200 && res.body?.mismatch === true && res.body?.height === claim.height, `${name} control: false height ${claim.height + 500} -> server height ${res.body?.height}, mismatch ${res.body?.mismatch}`);

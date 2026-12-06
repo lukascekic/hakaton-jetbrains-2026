@@ -36,6 +36,10 @@ export interface FinishedRun {
   steps: number;
   inputs: readonly Input[];
   claim: { height: number; hash: string };
+  /** Task 06: the revive permit of a continued run (ugovor, section 6). */
+  permit?: { kind: 'revive'; id: string };
+  /** Task 06: a run id chosen before the run ends (a frozen run keeps it). Without it, submitRun makes one. */
+  runId?: string;
 }
 
 /** What the player sees about one run (ugovor, section 4, "Šta igrač vidi"). */
@@ -344,7 +348,7 @@ export async function loadRound(): Promise<RoundInfo> {
 /** Keeps the run and starts sending it. Returns the first state at once; later states go to onRunState. */
 export function submitRun(run: FinishedRun): RunState {
   const id = identityNow();
-  const runId = uuid4();
+  const runId = run.runId ?? uuid4();
   const body: RunRequest = {
     runId,
     playerId: id.playerId,
@@ -353,12 +357,22 @@ export function submitRun(run: FinishedRun): RunState {
     steps: run.steps,
     inputs: run.inputs.map((x) => [x[0], x[1], x[2]] as [number, number, number]),
     claim: { height: run.claim.height, hash: run.claim.hash },
+    ...(run.permit ? { permit: { kind: run.permit.kind, id: run.permit.id } } : {}),
   };
   const key = K_RUN + runId;
   // Kept before the first send (ugovor, section 11).
   const kept = put(key, JSON.stringify({ path: '/api/run', body }));
   void send(key);
   return kept ? { kind: 'saved', runId } : { kind: 'memory', runId };
+}
+
+/**
+ * Task 06: report the height for the iPad tower every 2 s while a run lasts
+ * (POST /api/pos, ugovor, section 5). Never retried, never stored. Task 04
+ * does not send positions; task 06 fills in the body.
+ */
+export function reportPosition(_height: number): void {
+  // Intentionally empty until task 06.
 }
 
 /** Subscribes to state changes of every run this page sends. Returns an unsubscribe function. */

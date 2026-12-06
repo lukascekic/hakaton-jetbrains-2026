@@ -11,10 +11,16 @@
 // task 03 once on the same volume and reads the copy with inspect.js, and
 // times the longest allowed replay inside the same limits.
 //
-// The public mode (ssh, no fault switches) and the round submission come in
-// phase 2, once POST /api/run exists.
+// Phase 2 adds criterion 3 proper: a real run is sent before the kills and must
+// stay on the iPad page (GET /api/tablet) after each of them; and a second
+// container runs with FAULT_EXIT_AFTER_COMMIT=1: the run is written, the
+// process dies before the reply, and the same request after the restart gets
+// the stored outcome, with exactly one run event.
+//
+// The public mode (ssh, no fault switches) comes with the deploy, task 06.
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { replay } from '../sim/src/index.ts';
 
 const args = process.argv.slice(2);
 if (!args.includes('--local')) {
@@ -29,19 +35,51 @@ const volume = `${run}-data`;
 const port = 18000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${port}`;
 const BASE_IMAGE = 'node:22.23.5-alpine';
+const operatorKey = randomBytes(16).toString('hex');
+const eventSecret = randomBytes(32).toString('hex');
+const displayKey = createHmac('sha256', eventSecret).update('display-key:v1').digest('hex').slice(0, 32);
+const faultPort = port + 1000;
+const faultBase = `http://127.0.0.1:${faultPort}`;
 
 const say = (s) => console.log(s);
+function startContainer(name, vol, p, extraEnv = []) {
+  docker(['volume', 'create', vol]);
+  docker(['run', '-d', '--name', name, '--init', '--restart', 'unless-stopped',
+    '--read-only', '--tmpfs', '/tmp', '--memory', '256m', '--cpus', '0.5', '--pids-limit', '128',
+    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+    '-v', `${vol}:/data`, '-p', `127.0.0.1:${p}:8080`,
+    '-e', `OPERATOR_KEY=${operatorKey}`, '-e', `EVENT_SECRET=${eventSecret}`, '-e', 'PUBLIC_URL=https://ka.invalid',
+    ...extraEnv.flatMap((e) => ['-e', e]),
+    image]);
+}
+/** A short real run, played by Node's own sim against the server's round. */
+async function playRun(at) {
+  const playerId = randomUUID();
+  const r = await (await fetch(`${at}/api/round?player=${playerId}`)).json();
+  const pack = await (await fetch(`${at}${r.packUrl}`)).json();
+  const inputs = [];
+  for (let k = 0; k < 600; k += 6) inputs.push([k, 1, (k * 37) % 1024]);
+  const res = replay({ seed: r.round.seed, simVersion: r.round.simVersion }, { trapsPerPair: pack.pairs.map((x) => x.traps.length) }, r.config.sim, inputs, 600, false);
+  const nick = `kill-${playerId.slice(0, 4)}`;
+  return { nick, body: { runId: randomUUID(), playerId, nick, round: r.round, steps: 600, inputs, claim: { height: res.height, hash: res.hash } } };
+}
+const post = (at, body) => fetch(`${at}/api/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function onTablet(at, nick, height) {
+  const res = await fetch(`${at}/api/tablet`, { headers: { 'X-Display-Key': displayKey } });
+  if (!res.ok) return false;
+  return (await res.json()).table.some((row) => row.nick === nick && row.height === height);
+}
 function docker(argv, opts = {}) {
   const r = spawnSync('docker', argv, { encoding: 'utf8', ...opts });
   if (r.status !== 0 && !opts.allowFail) throw new Error(`docker ${argv.join(' ')}\n${r.stderr}`);
   return r.stdout.trim();
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function health(timeoutMs) {
+async function health(timeoutMs, at = base) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     try {
-      const res = await fetch(`${base}/healthz`);
+      const res = await fetch(`${at}/healthz`);
       if (res.ok) return { body: await res.json(), contract: res.headers.get('x-contract-version') };
     } catch { /* not up yet */ }
     await sleep(250);
@@ -67,15 +105,7 @@ const check = (ok, text) => {
 
 try {
   await build();
-  docker(['volume', 'create', volume]);
-  docker(['run', '-d', '--name', run, '--init', '--restart', 'unless-stopped',
-    '--read-only', '--tmpfs', '/tmp', '--memory', '256m', '--cpus', '0.5', '--pids-limit', '128',
-    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
-    '-v', `${volume}:/data`, '-p', `127.0.0.1:${port}:8080`,
-    '-e', `OPERATOR_KEY=${randomBytes(16).toString('hex')}`,
-    '-e', `EVENT_SECRET=${randomBytes(32).toString('hex')}`,
-    '-e', 'PUBLIC_URL=https://ka.invalid',
-    image]);
+  startContainer(run, volume, port);
 
   const first = await health(20000);
   check(first !== null, 'the container starts and /healthz answers');
@@ -85,7 +115,13 @@ try {
   const page = await fetch(`${base}/`);
   check(page.ok && page.headers.get('cache-control') === 'no-cache', 'the game page is served with Cache-Control: no-cache');
 
-  let before = first.body.events;
+  const sent = await playRun(base);
+  const r1 = await post(base, sent.body);
+  const j1 = await r1.json();
+  check(r1.status === 200 && j1.verify === 'replay' && j1.onTable === true, `a real run is accepted: ${r1.status}, height ${j1.height}, verify ${j1.verify}, onTable ${j1.onTable}`);
+  check(await onTablet(base, sent.nick, j1.height), 'the run is on the iPad page');
+
+  let before = (await health(5000))?.body.events ?? first.body.events;
   for (let i = 1; i <= rounds; i += 1) {
     const restarts = Number(docker(['inspect', '-f', '{{.RestartCount}}', run]));
     docker(['exec', run, 'pkill', '-KILL', '-x', 'node']);
@@ -95,6 +131,7 @@ try {
     check(after !== null && restartsAfter === restarts + 1, `kill -9 #${i}: the container came back by itself (restarts ${restarts} -> ${restartsAfter})`);
     check(after !== null && after.body.events === before + 1, `kill -9 #${i}: all ${before} earlier events are there, plus one server_started (${after?.body.events})`);
     before = after?.body.events ?? before;
+    check(after !== null && await onTablet(base, sent.nick, j1.height), `kill -9 #${i}: the run is still on the iPad page (criterion 3)`);
   }
 
   // On the server /srv/hakaton/backups belongs to uid 1000; a fresh volume belongs to root.
@@ -116,12 +153,30 @@ try {
   const bench = docker(['run', '--rm', '--network', 'none', '--memory', '256m', '--cpus', '0.5', image, 'node', 'server.mjs', '--bench-replay']);
   say(`      ${bench}`);
   check(Number(JSON.parse(bench).maxMs) < 500, 'the longest allowed replay takes under 500 ms with half a CPU');
+
+  // Check P3, controlled: the event is committed, the process dies before the reply.
+  startContainer(`${run}-fault`, `${volume}-fault`, faultPort, ['FAULT_EXIT_AFTER_COMMIT=1']);
+  check((await health(20000, faultBase)) !== null, 'the container with FAULT_EXIT_AFTER_COMMIT=1 starts');
+  const f = await playRun(faultBase);
+  let lost = false;
+  try { await post(faultBase, f.body); } catch { lost = true; }
+  check(lost, 'FAULT_EXIT_AFTER_COMMIT: the first send gets no reply');
+  await sleep(500);
+  await health(30000, faultBase);
+  const again = await post(faultBase, f.body);
+  const ja = await again.json();
+  check(again.status === 200 && ja.runId === f.body.runId && ja.verify === 'replay', `after the restart the same request gets the stored outcome (${again.status}, verify ${ja.verify})`);
+  const third = await (await post(faultBase, f.body)).json();
+  check(JSON.stringify(third) === JSON.stringify(ja), 'a third send gets the same answer, word for word');
+  const st = await (await fetch(`${faultBase}/api/op/state`, { headers: { Authorization: `Bearer ${operatorKey}` } })).json();
+  check(st.stats?.runsTotal === 1, `exactly one accepted run in the event table (runsTotal ${st.stats?.runsTotal})`);
+  check(await onTablet(faultBase, f.nick, ja.height), 'that run is on the iPad page');
 } catch (err) {
   failures.push(String(err.message || err));
   console.error(err.message || err);
 } finally {
-  docker(['rm', '-f', run], { allowFail: true });
-  docker(['volume', 'rm', '-f', volume, `${volume}-backups`], { allowFail: true });
+  docker(['rm', '-f', run, `${run}-fault`], { allowFail: true });
+  docker(['volume', 'rm', '-f', volume, `${volume}-backups`, `${volume}-fault`], { allowFail: true });
 }
 say(failures.length === 0 ? `K-A: PASS (${image})` : `K-A: FAIL, ${failures.length} problem(s)`);
 process.exit(failures.length === 0 ? 0 : 1);
