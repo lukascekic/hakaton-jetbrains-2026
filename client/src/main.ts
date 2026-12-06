@@ -18,8 +18,6 @@ const app = document.getElementById('app')!;
 /** How long "The game was updated…" stays before the page loads again. */
 const RELOAD_AFTER_MS = 3000;
 
-// until order 05-2 merges: startGame takes a GameSetup without pack, resume,
-// reserveInputs and onFrame; round.ts passes them already (GameSetupNext).
 const game: StartGame = startGame;
 
 let endScreen: { runId: string; screen: EndScreen } | null = null;

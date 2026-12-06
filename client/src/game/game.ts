@@ -26,8 +26,8 @@ export interface GameSetup {
   resume?: { inputs: readonly Input[]; steps: number };
   /** Keep this many input slots free (1 while a CONTINUE may still come). */
   reserveInputs?: number;
-  /** Called once per drawn frame. */
-  onFrame?: (v: View) => void;
+  /** Called once per drawn frame, with the inputs so far (the recruit reports at step 900). */
+  onFrame?: (v: View, inputs: readonly Input[]) => void;
 }
 export interface GameEnd { steps: number; inputs: readonly Input[]; result: Result; end: EndReason }
 
@@ -154,7 +154,7 @@ export function startGameWith(host: HTMLElement, setup: GameSetup, onEnd: (end: 
       fpsText,
     });
     if (debug.readyAt === null) debug.readyAt = now;
-    setup.onFrame?.(rec.view);
+    setup.onFrame?.(rec.view, rec.inputs);
     if (rec.end !== null && !finished) {
       finished = true;
       stopLoop();

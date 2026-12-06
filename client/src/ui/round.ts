@@ -13,15 +13,7 @@ export const MISSION_STEPS = 900;
 
 export type Permit = { kind: 'revive'; id: string };
 
-// until order 05-2 merges: GameSetup in client/src/game does not have pack,
-// resume, reserveInputs and onFrame yet. After the merge this is GameSetup.
-export type GameSetupNext = GameSetup & {
-  pack: Pack;
-  resume?: { inputs: readonly Input[]; steps: number };
-  reserveInputs?: number;
-  onFrame?: (v: View) => void;
-};
-export type StartGame = (host: HTMLElement, setup: GameSetupNext, onEnd: (end: GameEnd) => void) => () => void;
+export type StartGame = (host: HTMLElement, setup: GameSetup, onEnd: (end: GameEnd) => void) => () => void;
 
 export interface RoundPlan {
   /** Made when the round starts; the same id goes to the hall and to the server. */
@@ -89,9 +81,8 @@ export function runRound(host: HTMLElement, plan: RoundPlan, deps: RoundDeps, on
     void plan.mission.report(plan.round, before, MISSION_STEPS).catch(() => 'failed' as const).then((outcome) => deps.onMission?.(outcome));
   };
 
-  // until order 05-2 merges: onFrame gets only the view. If the game also hands
-  // over its inputs so far, the recruit reports at step 900 sharp; without them
-  // the report waits for the end of the recruit's round (see finish).
+  // The game hands over its inputs so far, so the recruit reports at step 900
+  // sharp; finish() still reports at the end if no frame came after step 900.
   const onFrame = (v: View, inputs?: readonly Input[]): void => {
     deps.reportPosition(v.height);
     if (inputs !== undefined && v.alive && v.step >= MISSION_STEPS) reportMission(inputs);

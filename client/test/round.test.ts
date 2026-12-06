@@ -3,10 +3,10 @@
 import type { Pack, RoundConfig, RoundDescriptor } from '@hakaton/contract';
 import type { Input, Result, View } from '@hakaton/sim';
 import { describe, expect, it, vi } from 'vitest';
-import type { GameEnd } from '../src/game/game';
+import type { GameEnd, GameSetup } from '../src/game/game';
 import type { FinishedRun, RunState } from '../src/net';
 import type { Fall, FallResult, Mission } from '../src/ui/hall-port';
-import { continueFrom, MISSION_STEPS, runRound, type GameSetupNext, type RoundDeps, type RoundDone, type RoundPlan } from '../src/ui/round';
+import { continueFrom, MISSION_STEPS, runRound, type RoundDeps, type RoundDone, type RoundPlan } from '../src/ui/round';
 
 const runId = '5b0e6f1a-93c2-4d7e-8a10-2f3b4c5d6e7f';
 const permit = { kind: 'revive' as const, id: '7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928' };
@@ -28,7 +28,7 @@ const fell = (fellAtStep: number, inputs: readonly Input[], height = 842): GameE
 
 /** A game that records how it was started and ends when the test says so. */
 function fakes(onFall: (fall: Fall) => Promise<FallResult>) {
-  const games: { setup: GameSetupNext; end: (e: GameEnd) => void; removed: boolean }[] = [];
+  const games: { setup: GameSetup; end: (e: GameEnd) => void; removed: boolean }[] = [];
   const falls: Fall[] = [];
   const sent: FinishedRun[] = [];
   const positions: number[] = [];
@@ -144,7 +144,7 @@ describe('the round after a fall', () => {
   it('every frame reports the height', () => {
     const f = fakes(async () => ({ kind: 'end' }));
     runRound(host, f.plan(false), f.deps, f.onDone);
-    f.games[0]!.setup.onFrame!({ step: 5, height: 77, alive: true } as View);
+    f.games[0]!.setup.onFrame!({ step: 5, height: 77, alive: true } as View, []);
     expect(f.positions).toEqual([77]);
   });
 });
@@ -190,7 +190,7 @@ describe("the recruit's mission", () => {
     const { m, reports } = mission();
     const f = fakes(async () => ({ kind: 'end' }));
     runRound(host, f.plan(false, { mission: m }), f.deps, f.onDone);
-    f.games[0]!.setup.onFrame!(frame(950));
+    (f.games[0]!.setup.onFrame as Frame)(frame(950));
     expect(reports).toHaveLength(0);
     f.games[0]!.end(fell(1200, [[0, 1, 512], [900, 1, 700], [1100, 1, 300]]));
     await tick();
