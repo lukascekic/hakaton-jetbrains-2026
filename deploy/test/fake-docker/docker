@@ -1,0 +1,51 @@
+#!/bin/sh
+# Test double for docker. Used only by deploy/test/dry-run.sh, to exercise the
+# deploy tools on a laptop without a server and without a Docker daemon.
+S="${FAKE_DOCKER_STATE:?}"
+mkdir -p "$S/data"
+case "$1 ${2:-}" in
+  "build "*)
+    cat > /dev/null
+    tag=""; broken=0; prev=""
+    for a in "$@"; do
+      [ "$prev" = "-t" ] && tag="$a"
+      [ "$a" = "DRILL_BROKEN=1" ] && broken=1
+      prev="$a"
+    done
+    echo "$tag" >> "$S/images"
+    [ "$broken" = 1 ] && echo "$tag" >> "$S/broken"
+    echo "sha256:fake"
+    ;;
+  "compose up")
+    tag="hakaton-game:$TAG"
+    grep -qx "$tag" "$S/images" 2>/dev/null || { echo "no such image $tag" >&2; exit 1; }
+    [ -f "$S/pid" ] && kill -9 "$(cat "$S/pid")" 2>/dev/null
+    rm -f "$S/pid"
+    echo "$tag" > "$S/running"
+    if grep -qx "$tag" "$S/broken" 2>/dev/null; then
+      echo restarting > "$S/status"
+    else
+      PORT="$FAKE_PORT" DATA_DIR="$S/data" APP_VERSION="$TAG" PROBE_TOKEN=test nohup node "$FAKE_PROBE" >/dev/null 2>&1 &
+      echo $! > "$S/pid"
+      echo running > "$S/status"
+    fi
+    echo " Container hakaton-game Started"
+    ;;
+  "inspect "*)
+    case "$*" in *hakaton-backup*) exit 1 ;; esac
+    [ -f "$S/running" ] || exit 1
+    echo "$(cat "$S/running") $(cat "$S/status") healthy restarts=0"
+    ;;
+  "image inspect") grep -qx "$3" "$S/images" 2>/dev/null ;;
+  "image ls") awk '{a[NR]=$0} END{for(i=NR;i>0;i--)print a[i]}' "$S/images" 2>/dev/null | sed 's/.*://' ;;
+  "image rm") grep -vx "$3" "$S/images" > "$S/images.tmp"; mv "$S/images.tmp" "$S/images" ;;
+  "network inspect") echo "hakaton-game autoservisx-prod-caddy-1" ;;
+  "run "*)
+    # Only the restore test is emulated: read the mounted data copy with inspect.js.
+    src=""
+    for a in "$@"; do case "$a" in *:/data:ro) src="${a%:/data:ro}" ;; esac; done
+    [ -n "$src" ] || { echo "fake docker: unhandled run: $*" >&2; exit 1; }
+    DATA_DIR="$src" node "$FAKE_INSPECT"
+    ;;
+  *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
+esac

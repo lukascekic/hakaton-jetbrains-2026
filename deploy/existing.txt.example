@@ -1,0 +1,9 @@
+# Copy to deploy/existing.txt and list what the server hosted before us.
+# One check per line:   URL  STATUS  WORD  [bust]
+#   WORD  must appear in the response body; "-" skips the body check
+#   bust  adds a unique query parameter, for pages a cache may answer
+# At least one line must reach the application and its database.
+#
+# https://example.rs/              200  SomeWordFromThePage
+# https://www.example.rs/          200  SomeWordFromThePage
+# https://example.rs/api/something 200  someFieldName
